@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ROAD_PARAMS as DEFAULT_PARAMS,
+  ROAD_PARAMS,
+  TRACK_PARAMS,
   computeGeometry,
   distance,
   geometryWarnings,
+  type BikeGeometry,
   type GeometryParams,
 } from "../src/geometry.ts";
 
@@ -22,7 +24,7 @@ const REFERENCE: {
       reach: 389,
       chainStay: 430,
       bbDrop: 72,
-      seattubeCC: 530,
+      seattubeCT: 530,
       seattubeAngle: 73.5,
       headtubeAngle: 72,
       forkLength: 395,
@@ -44,7 +46,7 @@ const REFERENCE: {
       reach: 420,
       chainStay: 430,
       bbDrop: 72,
-      seattubeCC: 530,
+      seattubeCT: 530,
       seattubeAngle: 73.5,
       headtubeAngle: 72,
       forkLength: 395,
@@ -66,7 +68,7 @@ const REFERENCE: {
       reach: 389,
       chainStay: 430,
       bbDrop: 72,
-      seattubeCC: 530,
+      seattubeCT: 530,
       seattubeAngle: 73.5,
       headtubeAngle: 68,
       forkLength: 395,
@@ -88,7 +90,7 @@ const REFERENCE: {
       reach: 389,
       chainStay: 390,
       bbDrop: 20,
-      seattubeCC: 530,
+      seattubeCT: 530,
       seattubeAngle: 73.5,
       headtubeAngle: 72,
       forkLength: 395,
@@ -110,7 +112,7 @@ const REFERENCE: {
       reach: 389,
       chainStay: 430,
       bbDrop: 72,
-      seattubeCC: 450,
+      seattubeCT: 450,
       seattubeAngle: 78,
       headtubeAngle: 72,
       forkLength: 370,
@@ -140,18 +142,93 @@ test("matches the original implementation", () => {
 });
 
 test("respects the input lengths", () => {
-  const g = computeGeometry(DEFAULT_PARAMS);
-  assert.ok(Math.abs(distance(g.r, g.bb) - DEFAULT_PARAMS.chainStay) < 1e-6);
-  assert.ok(Math.abs(distance(g.c, g.f) - DEFAULT_PARAMS.forkLength) < 1e-6);
-  assert.deepEqual(geometryWarnings(DEFAULT_PARAMS, g), []);
+  const g = computeGeometry(ROAD_PARAMS);
+  assert.ok(Math.abs(distance(g.r, g.bb) - ROAD_PARAMS.chainStay) < 1e-6);
+  assert.ok(Math.abs(distance(g.c, g.f) - ROAD_PARAMS.forkLength) < 1e-6);
+  assert.deepEqual(geometryWarnings(ROAD_PARAMS, g), []);
 });
 
 test("warns about impossible bikes", () => {
   const warningsFor = (o: Partial<GeometryParams>) => {
-    const p = { ...DEFAULT_PARAMS, ...o };
+    const p = { ...ROAD_PARAMS, ...o };
     return geometryWarnings(p, computeGeometry(p)).join();
   };
   assert.match(warningsFor({ stack: 450 }), /Head tube too short/);
   assert.match(warningsFor({ forkLength: 300 }), /Fork too short/);
   assert.match(warningsFor({ chainStay: 380 }), /Rear tire/);
+  assert.match(warningsFor({ headtubeAngle: 85 }), /down tube/);
+  assert.match(warningsFor({ forkLength: 360 }), /Fork too short/);
+  assert.match(warningsFor({ headtubeAngle: 85 }), /Negative trail/);
+  assert.match(warningsFor({ bbDrop: 100, crankLength: 185 }), /Low pedals/);
+});
+
+test("the presets can be built", () => {
+  for (const p of [TRACK_PARAMS, ROAD_PARAMS]) {
+    assert.deepEqual(geometryWarnings(p, computeGeometry(p)), []);
+  }
+});
+
+// Published charts, in mm. The head tube is not compared for the first one: its
+// lower headset stack is not listed.
+const CHARTS: {
+  name: string;
+  params: Partial<GeometryParams>;
+  expected: Partial<Record<keyof BikeGeometry, number>>;
+}[] = [
+  {
+    name: "Specialized Tarmac SL8, 56",
+    params: {
+      stack: 565,
+      reach: 395,
+      headtubeAngle: 73.5,
+      seattubeAngle: 73.5,
+      bbDrop: 72,
+      chainStay: 410,
+      forkLength: 370,
+      forkOffset: 44,
+      tireWidth: 26,
+    },
+    expected: {
+      wheelbase: 991,
+      frontCenter: 592,
+      trail: 55,
+      effectiveTopTube: 563,
+    },
+  },
+  {
+    name: "Surly Steamroller, 56",
+    params: {
+      stack: 558.8,
+      reach: 402.3,
+      headtubeAngle: 73.5,
+      seattubeAngle: 73.5,
+      bbDrop: 70,
+      chainStay: 398,
+      forkLength: 375,
+      forkOffset: 38,
+      lowerHeadset: 12,
+      tireWidth: 38,
+    },
+    expected: {
+      wheelbase: 978.6,
+      frontCenter: 591,
+      trail: 63.8,
+      effectiveTopTube: 568,
+      headTubeLength: 136,
+      bbHeight: 279,
+    },
+  },
+];
+
+test("matches the charts of real bikes", () => {
+  for (const { name, params, expected } of CHARTS) {
+    const g = computeGeometry({ ...ROAD_PARAMS, ...params });
+    for (const [key, value] of Object.entries(expected)) {
+      const computed = g[key as keyof BikeGeometry] as number;
+      assert.ok(
+        Math.abs(computed - value) < 1.5,
+        `${name}, ${key}: ${computed} != ${value}`,
+      );
+    }
+  }
 });

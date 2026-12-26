@@ -7,8 +7,8 @@ export interface GeometryParams {
   reach: number;
   chainStay: number;
   bbDrop: number;
-  /** Seat tube length, center of bottom bracket to top */
-  seattubeCC: number;
+  /** Center of the bottom bracket to the top of the seat tube */
+  seattubeCT: number;
   /** Degrees */
   seattubeAngle: number;
   /** Degrees */
@@ -68,6 +68,12 @@ export const wheelRadius = (tireWidth: number): number =>
   RIM_RADIUS + tireWidth;
 export const SEAT_TUBE_RADIUS = 16;
 export const MIN_HEAD_TUBE = 60;
+/** The crown goes that far below its race */
+const CROWN_CLEARANCE = 25;
+/** Half height of the down tube, and some room for the tire */
+const DOWN_TUBE_CLEARANCE = 20;
+/** Below the lowest point of the pedal axle, to lean in a corner */
+const MIN_PEDAL_HEIGHT = 75;
 
 export type BikeStyle = "track" | "road";
 
@@ -76,13 +82,13 @@ export const ROAD_PARAMS: Readonly<GeometryParams> = {
   reach: 389,
   chainStay: 430,
   bbDrop: 72,
-  seattubeCC: 530,
+  seattubeCT: 530,
   seattubeAngle: 73.5,
   headtubeAngle: 72,
   forkLength: 395,
   forkOffset: 52,
   lowerHeadset: 0,
-  tireWidth: 25,
+  tireWidth: 30,
   crankLength: 172.5,
 };
 
@@ -92,7 +98,7 @@ export const TRACK_PARAMS: Readonly<GeometryParams> = {
   reach: 400,
   chainStay: 406,
   bbDrop: 60,
-  seattubeCC: 530,
+  seattubeCT: 530,
   seattubeAngle: 75.5,
   headtubeAngle: 74,
   forkLength: 365,
@@ -117,6 +123,12 @@ export const along = (p: Point, v: Point, k: number): Point => ({
 export const distance = (a: Point, b: Point): number =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const d = { x: b.x - a.x, y: b.y - a.y };
+  const t = ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / (d.x ** 2 + d.y ** 2);
+  return distance(p, along(a, d, Math.max(0, Math.min(1, t))));
+}
+
 export function computeGeometry(p: GeometryParams): BikeGeometry {
   const sta = deg2rad(p.seattubeAngle);
   const hta = deg2rad(p.headtubeAngle);
@@ -126,7 +138,7 @@ export function computeGeometry(p: GeometryParams): BikeGeometry {
 
   const r = { x: 0, y: 0 };
   const bb = { x: Math.sqrt(p.chainStay ** 2 - p.bbDrop ** 2), y: -p.bbDrop };
-  const j = along(bb, seatAxis, p.seattubeCC);
+  const j = along(bb, seatAxis, p.seattubeCT);
   const s = { x: bb.x + p.reach, y: bb.y + p.stack };
 
   // The front axle is on the parallel to the steering axis shifted by the
@@ -178,15 +190,30 @@ export function geometryWarnings(p: GeometryParams, g: BikeGeometry): string[] {
       `Head tube too short (${Math.round(g.headTubeLength)}mm), drawn with ${MIN_HEAD_TUBE}mm`,
     );
   }
-  if (distance(g.c, g.f) < g.wheelRadius + 15) {
+  if (distance(g.c, g.f) < g.wheelRadius + CROWN_CLEARANCE) {
     warnings.push("Fork too short: the front tire hits the crown");
   }
   // Distance from the rear axle to the seat tube axis
   const toSeatTube = Math.abs(g.bb.x * g.seatAxis.y - g.bb.y * g.seatAxis.x);
   if (toSeatTube < g.wheelRadius + SEAT_TUBE_RADIUS) {
-    warnings.push("Rear tire hits the seat tube");
+    warnings.push("Rear tire would hit a straight seat tube");
   }
-  if (p.seattubeCC > p.stack / g.seatAxis.y + 60) {
+  // The down tube joins the head tube a bit above its bottom
+  const toFrontAxle = distanceToSegment(
+    g.f,
+    g.bb,
+    along(g.h, g.steerAxis, -30),
+  );
+  if (toFrontAxle < g.wheelRadius + DOWN_TUBE_CLEARANCE) {
+    warnings.push("Front tire hits the down tube");
+  }
+  if (g.trail < 0) {
+    warnings.push("Negative trail: the steering is unstable");
+  }
+  if (g.bbHeight - p.crankLength < MIN_PEDAL_HEIGHT) {
+    warnings.push("Low pedals: they may hit the ground in corners");
+  }
+  if (p.seattubeCT > p.stack / g.seatAxis.y + 60) {
     warnings.push("Seat tube much higher than the head tube");
   }
   return warnings;

@@ -316,9 +316,13 @@ export function createSaddle(m: Materials): Part {
 const SADDLE_HEIGHT = 745;
 const RAIL_CLAMP = 49;
 
-/** Top of the saddle above the seatpost, on the seat tube axis */
-export const saddlePosition = (p: GeometryParams, g: BikeGeometry): Point =>
-  along(g.bb, g.seatAxis, Math.max(SADDLE_HEIGHT, p.seattubeCC + 110));
+/** Top of the saddle, above its clamp which is on the seat tube axis */
+export function saddlePosition(p: GeometryParams, g: BikeGeometry): Point {
+  const height = Math.max(SADDLE_HEIGHT, p.seattubeCT + 110);
+  const top = along(g.bb, g.seatAxis, height);
+  const x = top.x - (RAIL_CLAMP * g.seatAxis.x) / g.seatAxis.y;
+  return { x, y: top.y };
+}
 
 export function createSeatpost(
   m: Materials,

@@ -88,7 +88,7 @@ function showGeometry(params: GeometryParams): void {
   );
 }
 
-/** Chainstay for which the chain is tight */
+/** Chainstay for a tensioned chain: 0.2 mm less than a taut one */
 function idealChainstay(): number | null {
   const { sprocket, links, wear } = state;
   const ideal = calculateChainstay(
@@ -107,8 +107,8 @@ function showFit(): void {
   const reachable =
     ideal !== null && ideal >= MIN_CHAINSTAY && ideal <= MAX_CHAINSTAY;
   let text = "Chain well tensioned";
-  if (slack < -0.3) text = "Chain too short";
-  else if (slack > 1.5) text = "Chain loose";
+  if (slack < -0.15) text = "Chain too short";
+  else if (slack > 0.3) text = "Chain loose";
   if (Math.abs(slack) > 0.05 && ideal) text += `, tight at ${ideal} mm`;
   byId("fit-text").textContent = text;
   byId<HTMLButtonElement>("fit-button").disabled =
@@ -247,7 +247,7 @@ function setupControls(): void {
         if (key === "chainStay") showFine();
       },
     });
-  const angle = { step: 0.5, unit: "°" };
+  const angle = { step: 0.1, unit: "°" };
   const showCoarse = setupGeometry(
     "chainStay",
     "Chainstay",
@@ -260,13 +260,13 @@ function setupControls(): void {
     setupGeometry("stack", "Stack", 450, 650),
     setupGeometry("reach", "Reach", 300, 450),
     setupGeometry("bbDrop", "Bottom bracket drop", 0, 100),
-    setupGeometry("seattubeCC", "Seat tube", 350, 750),
+    setupGeometry("seattubeCT", "Seat tube (C-T)", 350, 750),
     setupGeometry("seattubeAngle", "Seat tube angle", 65, 90, angle),
     setupGeometry("headtubeAngle", "Head tube angle", 65, 90, angle),
-    setupGeometry("forkLength", "Fork length", 300, 500),
+    setupGeometry("forkLength", "Fork length, straight line", 300, 500),
     setupGeometry("forkOffset", "Fork offset", 0, 70),
     setupGeometry("lowerHeadset", "Lower headset cup", 0, 20),
-    setupGeometry("tireWidth", "Tire width", 20, 35),
+    setupGeometry("tireWidth", "Mounted tire width", 20, 40),
     setupGeometry("crankLength", "Crank length", 155, 185, { step: 2.5 }),
   );
 

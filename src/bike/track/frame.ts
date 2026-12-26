@@ -54,8 +54,8 @@ function createRig(p: GeometryParams, g: BikeGeometry): Rig {
     crownRace: distance(foot, g.c),
     headBottom: distance(foot, g.h),
     headTop: distance(foot, headTubeTop(g)),
-    seatTube: p.seattubeCC,
-    saddleClamp: Math.max(SADDLE_CLAMP, p.seattubeCC + 50),
+    seatTube: p.seattubeCT,
+    saddleClamp: Math.max(SADDLE_CLAMP, p.seattubeCT + 50),
     steer: (s, forward = 0, z = 0) =>
       to3d(along(along(foot, g.steerAxis, -s), g.steerNormal, forward), z),
     seat: (s, z = 0) => to3d(along(g.bb, g.seatAxis, s), z),
@@ -93,7 +93,7 @@ function luggedTube(
 }
 
 function addFork(frame: THREE.Group, rig: Rig, materials: Materials): void {
-  const crown = rig.crownRace - 4;
+  const crown = rig.crownRace - 12;
   const crownPiece = sweep(
     line(rig.steer(crown, 0, -37), rig.steer(crown, 0, 37), 24),
     (t) => {
@@ -199,7 +199,7 @@ function addBottomBracket(
 }
 
 function addHeadset(frame: THREE.Group, rig: Rig, materials: Materials): void {
-  const cup = (s: number, up: 1 | -1) => {
+  const cup = (s: number, height: number, up: 1 | -1) => {
     const geometry = lathe(
       [
         [17, 0],
@@ -210,12 +210,13 @@ function addHeadset(frame: THREE.Group, rig: Rig, materials: Materials): void {
         [0, 11],
       ],
       40,
-    );
+    ).scale(1, 1, height / 11);
     const axis = rig.steerUp.clone().multiplyScalar(up);
     addMesh(frame, aligned(geometry, rig.steer(s), axis), materials.chrome);
   };
-  cup(rig.headTop, 1);
-  cup(rig.headBottom + 2, -1);
+  cup(rig.headTop, 11, 1);
+  const lower = rig.headBottom - rig.crownRace;
+  if (lower > 0.5) cup(rig.headBottom, lower, -1);
 }
 
 function saddleShell(): THREE.BufferGeometry {

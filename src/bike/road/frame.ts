@@ -78,8 +78,7 @@ export function createRoadFrame(m: Materials, g: BikeGeometry): Part {
   addLogo(part, down, downSection);
 
   // Seat tube
-  const seatTop = along(g.j, g.seatAxis, 12);
-  const seat = curveThrough([at(g.bb), at(seatTop)]);
+  const seat = curveThrough([at(g.bb), at(g.j)]);
   part.solid(
     sweep(seat, {
       side: LATERAL,
@@ -101,7 +100,7 @@ export function createRoadFrame(m: Materials, g: BikeGeometry): Part {
     m.paint,
   );
   const clamp = part.solid(disc(20, 0, 13, { chamfer: 2 }), m.black);
-  clamp.position.copy(at(along(g.j, g.seatAxis, 4)));
+  clamp.position.copy(at(along(g.j, g.seatAxis, -8)));
   alignZ(clamp, g.seatAxis);
 
   // Top tube
