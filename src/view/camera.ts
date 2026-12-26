@@ -8,7 +8,8 @@ export type ViewName =
   | "front"
   | "rear"
   | "drivetrain"
-  | "sprocket";
+  | "sprocket"
+  | "derailleur";
 
 /** What the views are centred on, in the axes of the scene */
 export interface Landmarks {
@@ -63,6 +64,14 @@ function getFraming(view: ViewName, landmarks: Landmarks): Framing {
         pitch: 0.2,
         width: 210,
         height: 150,
+      };
+    case "derailleur":
+      return {
+        target: v3(hub.x + 20, hub.y - 62, chain),
+        yaw: -1.12,
+        pitch: 0.03,
+        width: 380,
+        height: 330,
       };
     case "rear":
       return {

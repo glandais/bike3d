@@ -8,7 +8,7 @@ export type Vector = [number, number, number];
 /** Bolt of the rear derailleur on the frame, from the axle */
 export const HANGER: Point = { x: -8, y: -28 };
 /** Fixed pivots of the parallelogram */
-const UPPER_PIVOT: Vector = [-12, -42, 84];
+const UPPER_PIVOT: Vector = [-12, -42, 80];
 /** The derailleur goes down when it goes inwards, to follow the cassette */
 const SLANT = (33 * Math.PI) / 180;
 /** From forward to down: direction of the links in the middle of their stroke */
@@ -19,8 +19,10 @@ const TOOTH = 3.6;
 /** The guide pulley is that far forward of the axle, on the biggest cog */
 const GUIDE_X = 14;
 
-const STROKE: Vector = [0, -Math.sin(SLANT), -Math.cos(SLANT)];
-const ALONG: Vector = [
+/** Direction of the stroke, inwards; the links swing towards it */
+export const STROKE: Vector = [0, -Math.sin(SLANT), -Math.cos(SLANT)];
+/** Direction of the links in the middle of their stroke */
+export const ALONG: Vector = [
   Math.cos(REACH),
   -Math.sin(REACH) * Math.cos(SLANT),
   Math.sin(REACH) * Math.sin(SLANT),

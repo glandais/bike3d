@@ -1,3 +1,4 @@
+import type { RoadDrivetrain } from "./groupsets.ts";
 import type { BikeStyle, GeometryParams } from "./geometry.ts";
 import { calculateChainstay } from "./finder/finder.ts";
 
@@ -8,10 +9,11 @@ export interface Preset {
   year: number;
   style: BikeStyle;
   params: Readonly<GeometryParams>;
-  /** Teeth, the biggest one on a road bike */
-  chainring: number;
   /** Teeth, on a track bike */
+  chainring?: number;
   sprocket?: number;
+  /** The closest one in the list of groupsets, on a road bike */
+  drivetrain?: RoadDrivetrain;
 }
 
 /**
@@ -142,7 +144,7 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2024,
     style: "road",
-    chainring: 48,
+    drivetrain: { groupset: "sram-rival", rings: 1, cassette: "10-36" },
     params: {
       stack: 544,
       reach: 384,
@@ -164,7 +166,7 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2020,
     style: "road",
-    chainring: 48,
+    drivetrain: { groupset: "sram-force", rings: 1, cassette: "10-33" },
     params: {
       stack: 534,
       reach: 387,
@@ -186,7 +188,7 @@ export const PRESETS: readonly Preset[] = [
     size: "M",
     year: 2025,
     style: "road",
-    chainring: 50,
+    drivetrain: { groupset: "shimano-105", rings: 0, cassette: "11-36" },
     params: {
       stack: 584,
       reach: 380,
@@ -208,7 +210,7 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2023,
     style: "road",
-    chainring: 50,
+    drivetrain: { groupset: "shimano-105", rings: 0, cassette: "11-34" },
     params: {
       stack: 550,
       reach: 386,
@@ -230,7 +232,7 @@ export const PRESETS: readonly Preset[] = [
     size: "56",
     year: 2017,
     style: "road",
-    chainring: 50,
+    drivetrain: { groupset: "shimano-tiagra", rings: 0, cassette: "12-28" },
     params: {
       stack: 556,
       reach: 395,

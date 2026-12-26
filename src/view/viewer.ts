@@ -1,8 +1,12 @@
 import * as THREE from "three";
-import { Bike, type BikeSpec, type Display } from "../bike/bike.ts";
+import {
+  Bike,
+  type BikeSpec,
+  type Derailleurs,
+  type Display,
+} from "../bike/bike.ts";
 import { v3 } from "../bike/shapes.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
-import { cogZ } from "../sim/derailleur.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import { BikeCamera, type ViewName } from "./camera.ts";
 import { Studio } from "./studio.ts";
@@ -63,13 +67,14 @@ export class Viewer {
   }
 
   private build(spec: BikeSpec): void {
-    const { geometry: g, style, gear } = spec;
+    const { geometry: g, style, parts } = spec;
+    const cogs = parts.cassette;
     this.bike.update(spec);
     this.camera.setLandmarks({
       hub: v3(-g.bb.x, g.wheelRadius),
       middle: g.wheelbase / 2 - g.bb.x,
       wheelbase: g.wheelbase,
-      chain: style === "track" ? TRACK_CHAIN_LINE : cogZ(gear),
+      chain: style === "track" ? TRACK_CHAIN_LINE : cogs[cogs.length >> 1].z,
     });
   }
 
@@ -77,6 +82,7 @@ export class Viewer {
   render(
     dt: number,
     pose: DrivetrainPose,
+    derailleurs: Derailleurs,
     display: Display,
     { moving, following }: { moving: boolean; following: boolean },
   ): void {
@@ -95,7 +101,7 @@ export class Viewer {
     const viewMoved = this.camera.update(dt, followed, linkAngle);
     if (!moving && !viewMoved && !this.dirty) return;
     this.dirty = false;
-    this.studio.roll(this.bike.move(pose, display));
+    this.studio.roll(this.bike.move(pose, derailleurs, display));
     this.renderer.render(this.scene, this.camera.camera);
     this.drawDuration = performance.now() - start;
   }

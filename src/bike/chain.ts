@@ -7,6 +7,8 @@ import { v3 } from "./shapes.ts";
 import { lathe, plate } from "./tubes.ts";
 
 const MAX_LINKS = 256;
+/** Width over the pins of the drawn chain, mm */
+export const CHAIN_WIDTH = 10;
 const PLATE = 1.1;
 const INNER_Z = 2.6;
 const OUTER_Z = 3.9;
@@ -15,8 +17,8 @@ const WHITE = new THREE.Color("#fff");
 // Brighter than white, as it is multiplied by the color of the steel
 const HIGHLIGHT = new THREE.Color(5, 0.8, 0);
 
-/** Side plate of a link, between two rivets */
-function plateShape(): THREE.Shape {
+/** Side plate of a link; flat: the edge away from the sprockets is straight */
+function plateShape(flat: boolean): THREE.Shape {
   const r = 4.6;
   const waist = 3.5;
   const p = PITCH;
@@ -24,14 +26,20 @@ function plateShape(): THREE.Shape {
   s.absarc(0, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
   s.bezierCurveTo(p / 8, -r, p / 4, -waist, p / 2, -waist);
   s.bezierCurveTo((3 * p) / 4, -waist, (7 * p) / 8, -r, p, -r);
+  if (flat) {
+    s.absarc(p, 0, r, -Math.PI / 2, 0.2, false);
+    s.lineTo(p + r - 0.6, 3.6);
+    s.lineTo(-r + 0.6, 3.6);
+    return s;
+  }
   s.absarc(p, 0, r, -Math.PI / 2, Math.PI / 2, false);
   s.bezierCurveTo((7 * p) / 8, r, (3 * p) / 4, waist, p / 2, waist);
   s.bezierCurveTo(p / 4, waist, p / 8, r, 0, r);
   return s;
 }
 
-function plateAt(z: number): THREE.BufferGeometry {
-  return plate(plateShape(), z - PLATE / 2, z + PLATE / 2, 0.25, 12);
+function plateAt(z: number, flat: boolean): THREE.BufferGeometry {
+  return plate(plateShape(flat), z - PLATE / 2, z + PLATE / 2, 0.25, 12);
 }
 
 /** Cranked plate of the half link closing a chain with an odd length */
@@ -70,7 +78,7 @@ export class ChainView {
   private y = new THREE.Vector3();
   private z = new THREE.Vector3();
 
-  constructor(materials: Materials) {
+  constructor(materials: Materials, flat = false) {
     const { chainOuter, chainInner, steel } = materials;
     const instanced = (g: THREE.BufferGeometry, m: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(g, m, MAX_LINKS);
@@ -83,10 +91,10 @@ export class ChainView {
     const cranked = crankedPlate();
     const crankedLeft = cranked.clone().rotateX(Math.PI);
     this.outer = [OUTER_Z, -OUTER_Z].map((z) =>
-      instanced(plateAt(z), chainOuter),
+      instanced(plateAt(z, flat), chainOuter),
     );
     this.inner = [INNER_Z, -INNER_Z].map((z) =>
-      instanced(plateAt(z), chainInner),
+      instanced(plateAt(z, flat), chainInner),
     );
     this.half = [cranked, crankedLeft].map((g) => instanced(g, chainOuter));
     this.rollers = instanced(

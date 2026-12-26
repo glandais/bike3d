@@ -8,21 +8,25 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "./geometry.ts";
+import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
 import { PRESETS, fitChain, slotAround } from "./presets.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
-import { CASSETTE, DerailleurDrive } from "./sim/derailleur.ts";
 import { FixedDrive } from "./sim/fixed.ts";
+import { RoadDrive } from "./sim/road/drive.ts";
+import type { RoadParts } from "./sim/road/parts.ts";
 import { createState, type AxleSlot, type State } from "./state.ts";
 import {
   byId,
   checkbox,
   color,
   create,
+  select,
   slider,
   type Refresh,
   type SliderOptions,
 } from "./ui/controls.ts";
 import { setupPanels } from "./ui/panel.ts";
+import { Shifter } from "./ui/shifter.ts";
 import type { ViewName } from "./view/camera.ts";
 import { Viewer } from "./view/viewer.ts";
 
@@ -42,24 +46,27 @@ interface GeometryOptions {
 let state: State = createState();
 let geometry: BikeGeometry;
 const fixed = new FixedDrive();
-const derailleur = new DerailleurDrive();
+const road = new RoadDrive();
+let parts: RoadParts;
 const viewer = new Viewer(byId("scene"));
 const refreshers: Refresh[] = [];
 
 const bike = () => state.bikes[state.style];
-const drive = () => (state.style === "track" ? fixed : derailleur);
-const cog = () =>
-  state.style === "track" ? state.sprocket : CASSETTE[state.gear];
+const drive = () => (state.style === "track" ? fixed : road);
 
 /** To call after each change of the dimensions */
 function update(): void {
-  const { params, chainring, paint } = bike();
+  const { params, paint } = bike();
+  const { chainring } = state;
+  parts = roadParts(state.road);
   geometry = computeGeometry(params);
   if (state.style === "track") {
     const { sprocket, links, wear } = state;
     fixed.configure(geometry, { chainring, sprocket, links, wear: wear / 100 });
-  } else {
-    derailleur.configure(geometry, chainring, state.gear);
+  }
+  if (state.style === "road" || !road.links) {
+    const { ring, cog } = state.road;
+    road.configure(geometry, parts, ring, cog);
   }
   viewer.update({
     style: state.style,
@@ -68,8 +75,7 @@ function update(): void {
     chainring,
     slot: { ...state.slot },
     sprocket: state.sprocket,
-    gear: state.gear,
-    cageAngle: derailleur.cageAngle,
+    parts,
     paint,
   });
   document.documentElement.style.setProperty("--accent", paint);
@@ -102,7 +108,7 @@ function showGeometry(params: GeometryParams): void {
 function idealChainstay(): number | null {
   const { sprocket, links, wear } = state;
   const ideal = calculateChainstay(
-    bike().chainring,
+    state.chainring,
     sprocket,
     links,
     wear / 100,
@@ -142,25 +148,35 @@ function showPresets(): void {
 
 /** Puts a real bike, with its drivetrain; an empty name restores the defaults */
 function applyPreset(name: string): void {
-  const defaults = createState().bikes[state.style];
+  const defaults = createState();
   const preset = PRESETS.find((p) => p.name === name);
-  const { params, chainring } = preset ?? defaults;
-  Object.assign(bike(), { params: { ...params }, chainring, preset: name });
-  if (preset?.sprocket) {
-    const { sprocket } = preset;
+  const { params } = preset ?? defaults.bikes[state.style];
+  Object.assign(bike(), { params: { ...params }, preset: name });
+  if (preset?.chainring && preset.sprocket) {
+    const { chainring, sprocket } = preset;
     const { links, chainstay } = fitChain(
       chainring,
       sprocket,
       params.chainStay,
     );
-    Object.assign(state, { sprocket, links, wear: 0 });
+    Object.assign(state, { chainring, sprocket, links, wear: 0 });
     bike().params.chainStay = chainstay;
     state.slot = slotAround(params.chainStay);
   } else if (state.style === "track") {
-    const { sprocket, links, wear, slot } = createState();
-    Object.assign(state, { sprocket, links, wear, slot });
+    const { chainring, sprocket, links, wear, slot } = defaults;
+    Object.assign(state, { chainring, sprocket, links, wear, slot });
+  } else {
+    Object.assign(state.road, preset?.drivetrain ?? defaults.road);
+    fitGear();
   }
   restart();
+}
+
+/** The gear has to exist in the new drivetrain */
+function fitGear(): void {
+  const { chainrings, cassette } = roadParts(state.road);
+  state.road.ring = Math.min(state.road.ring, chainrings.length - 1);
+  state.road.cog = Math.min(state.road.cog, cassette.length - 1);
 }
 
 function refresh(): void {
@@ -219,9 +235,10 @@ function setupControls(): void {
     label: "Chainring",
     min: 28,
     max: 70,
+    only: "track",
     format: (v) => `${v}T`,
-    get: () => bike().chainring,
-    set: (v) => (bike().chainring = v),
+    get: () => state.chainring,
+    set: (v) => (state.chainring = v),
   });
   dimension({
     label: "Sprocket",
@@ -232,15 +249,54 @@ function setupControls(): void {
     get: () => state.sprocket,
     set: (v) => (state.sprocket = v),
   });
-  dimension({
-    label: "Cassette",
-    min: 0,
-    max: CASSETTE.length - 1,
-    format: (v) => `${CASSETTE[v]}T`,
-    only: "road",
-    get: () => state.gear,
-    set: (v) => (state.gear = v),
-  });
+  const choice = (
+    label: string,
+    options: () => [string, string][],
+    get: () => string,
+    set: (value: string) => void,
+  ) =>
+    refreshers.push(
+      select(drivetrain, {
+        label,
+        options,
+        only: "road",
+        get,
+        set: (value) => {
+          set(value);
+          fitGear();
+          restart();
+        },
+      }),
+    );
+  choice(
+    "Groupset",
+    () => GROUPSETS.map(({ id, name }) => [id, name]),
+    () => state.road.groupset,
+    (groupset) => {
+      const { usual } = findGroupset(groupset);
+      Object.assign(state.road, { groupset, ...usual });
+      state.road.ring = 1;
+    },
+  );
+  choice(
+    "Chainrings",
+    () =>
+      findGroupset(state.road.groupset).chainrings.map((rings, i) => [
+        String(i),
+        rings.toReversed().join("/"),
+      ]),
+    () => String(state.road.rings),
+    (rings) => (state.road.rings = Number(rings)),
+  );
+  choice(
+    "Cassette",
+    () =>
+      Object.entries(findGroupset(state.road.groupset).cassettes).map(
+        ([name, teeth]) => [name, `${name} (${teeth.length} cogs)`],
+      ),
+    () => state.road.cassette,
+    (cassette) => (state.road.cassette = cassette),
+  );
   dimension({
     label: "Chain links",
     min: 80,
@@ -381,7 +437,7 @@ function setupControls(): void {
       state.sprocket = found.sprocket;
       state.links = found.links;
       state.wear = 0;
-      bike().chainring = found.chainring;
+      state.chainring = found.chainring;
       bike().params.chainStay = found.chainstay;
       restart();
     },
@@ -402,6 +458,7 @@ function setupControls(): void {
   byId("reset").addEventListener("click", () => {
     state = createState(state.style);
     fixed.reset();
+    road.launch(state.rpm);
     viewer.setView("bike");
     restart();
   });
@@ -420,25 +477,49 @@ function setupControls(): void {
   }
 }
 
+const shifter = new Shifter(byId("gears"), ({ ring, cog }) => {
+  Object.assign(state.road, { ring, cog });
+  update();
+});
+
 const hud = byId("hud");
 
 function showHud(fps: number): void {
-  const { chainring } = bike();
   const wheelSpeed = state.paused ? 0 : drive().pose.wheelSpeed;
-  const ratio = chainring / cog();
+  const [chainring, cog] =
+    state.style === "track"
+      ? [state.chainring, state.sprocket]
+      : [parts.chainrings[road.ring].teeth, parts.cassette[road.cog].teeth];
+  const ratio = chainring / cog;
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
   const lines = [
     `${((wheelSpeed * geometry.wheelRadius * 3.6) / 1000).toFixed(1)} km/h`,
-    `${chainring} × ${cog()} = ${ratio.toFixed(2)}, ${development.toFixed(2)} m`,
+    `${chainring} × ${cog} = ${ratio.toFixed(2)}, ${development.toFixed(2)} m`,
   ];
   if (state.style === "track") {
     const [single, both] = computeSkidPatches(chainring, state.sprocket);
     lines.push(`Skid patches: ${single}, ${both} with both feet`);
   }
+  if (state.style === "road") {
+    const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
+    lines.push(`${rpm.toFixed(0)} rpm${road.shifting ? ", shifting" : ""}`);
+    if (road.slack > 0) lines.push("Chain too long for this gear");
+    if (road.slack < 0) lines.push("Chain too short for this gear");
+    const { rings, cassette } = road;
+    shifter.show(parts, state.road, {
+      ring: rings.newest,
+      cog: cassette.newest,
+    });
+  }
   if (state.debug) {
     lines.push("");
     if (state.style === "track") lines.push(...fixed.debugLines());
-    else lines.push(`Chain links: ${derailleur.links}`);
+    else {
+      lines.push(
+        `Chain links: ${road.links}`,
+        `Lower run: ${road.lowerTension.toFixed(0)} N`,
+      );
+    }
     lines.push(
       `Last draw: ${viewer.drawDuration.toFixed(1)} ms`,
       `FPS: ${fps.toFixed(0)}`,
@@ -456,7 +537,9 @@ let previous = performance.now();
 function frame(now: number): void {
   const elapsed = now - previous;
   previous = now;
-  const moving = !state.paused && state.timeScale > 0 && state.rpm !== 0;
+  const coasting = state.style === "road" && road.pose.wheelSpeed > 0.01;
+  const moving =
+    !state.paused && state.timeScale > 0 && (state.rpm !== 0 || coasting);
   if (moving && elapsed > 0) {
     const dt = Math.min(elapsed, MAX_FRAME) / 1000;
     drive().step((dt * state.timeScale) / 100, state.rpm);
@@ -464,6 +547,7 @@ function frame(now: number): void {
   viewer.render(
     elapsed,
     drive().pose,
+    road,
     {
       frame: state.frame,
       wheels: state.wheels,
@@ -478,5 +562,6 @@ function frame(now: number): void {
 
 setupControls();
 restart();
+road.launch(state.rpm);
 setupPanels((left, right) => viewer.setInsets(left, right));
 requestAnimationFrame(frame);

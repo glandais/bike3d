@@ -22,9 +22,9 @@ const INERTIA = 1.6;
 /** Slowing down of the bike when coasting, per second */
 const DRAG = 0.03;
 /** Inside of the front derailleur cage, from its middle, mm */
-const FRONT_CAGE = 4.2;
+export const FRONT_CAGE = 4.2;
 /** From the axle of the bottom bracket: how far back the front cage is */
-const FRONT_CAGE_X = 38;
+export const FRONT_CAGE_X = 38;
 
 /** Direction of the cage of the rear derailleur, from its guide pulley */
 const CAGE_FORWARD = 0.35;
@@ -167,11 +167,11 @@ export class RoadDrive {
   private key = "";
   /** Sprocket of the cassette which is pulled by the chain */
   private driven = 0;
-  private ring = 0;
-  private cog = 0;
+  /** The wanted gear, as indexes from the smallest sprocket */
+  ring = 0;
+  cog = 0;
   private entries = { rings: Math.PI / 2, cassette: (3 * Math.PI) / 2 };
 
-  /** ring and cog: the wanted gear, as indexes from the smallest sprocket */
   configure(
     g: BikeGeometry,
     parts: RoadParts,

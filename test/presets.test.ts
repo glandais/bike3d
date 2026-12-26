@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeGeometry } from "../src/geometry.ts";
+import { GROUPSETS } from "../src/groupsets.ts";
 import { PRESETS, fitChain } from "../src/presets.ts";
 
 /** Published wheelbase and head tube, in mm */
@@ -31,7 +32,7 @@ test("the presets have the dimensions of the real bikes", () => {
 
 test("the chain of the track presets fits their track ends", () => {
   for (const { name, params, chainring, sprocket } of PRESETS) {
-    if (!sprocket) continue;
+    if (!chainring || !sprocket) continue;
     const { links, chainstay } = fitChain(
       chainring,
       sprocket,
@@ -42,5 +43,14 @@ test("the chain of the track presets fits their track ends", () => {
       Math.abs(chainstay - params.chainStay) < 7,
       `${name} ${chainstay}`,
     );
+  }
+});
+
+test("the drivetrains of the road presets exist", () => {
+  for (const { name, style, drivetrain } of PRESETS) {
+    if (style !== "road") continue;
+    const groupset = GROUPSETS.find((g) => g.id === drivetrain?.groupset);
+    assert.ok(groupset?.chainrings[drivetrain!.rings], name);
+    assert.ok(groupset?.cassettes[drivetrain!.cassette], name);
   }
 });

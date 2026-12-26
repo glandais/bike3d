@@ -21,11 +21,21 @@ export interface Groupset {
   arms: number;
   /** Time to move by one cog, and by one chainring, s */
   shiftTime: { rear: number; front: number };
+  control: RoadParts["control"];
 }
 
-const ELECTRONIC = { rear: 0.07, front: 0.19 };
-const WIRELESS = { rear: 0.15, front: 0.25 };
-const MECHANICAL = { rear: 0.15, front: 0.3 };
+const ELECTRONIC = {
+  shiftTime: { rear: 0.07, front: 0.19 },
+  control: "wire" as const,
+};
+const WIRELESS = {
+  shiftTime: { rear: 0.15, front: 0.25 },
+  control: "wireless" as const,
+};
+const MECHANICAL = {
+  shiftTime: { rear: 0.15, front: 0.3 },
+  control: "cable" as const,
+};
 const SHORT_CAGE = 50;
 const MEDIUM_CAGE = 74;
 const LONG_CAGE = 90;
@@ -65,7 +75,7 @@ const SRAM_12 = {
   cogGap: 10,
   extraLinks: 2,
   arms: 0,
-  shiftTime: WIRELESS,
+  ...WIRELESS,
 };
 
 /**
@@ -85,7 +95,7 @@ export const GROUPSETS: readonly Groupset[] = [
     ],
     cassettes: { "11-34": C11_34, "11-36": C11_36 },
     usual: { rings: 0, cassette: "11-34" },
-    shiftTime: ELECTRONIC,
+    ...ELECTRONIC,
   },
   {
     ...SHIMANO_12,
@@ -98,7 +108,7 @@ export const GROUPSETS: readonly Groupset[] = [
     ],
     cassettes: { "11-30": C11_30, "11-34": C11_34 },
     usual: { rings: 1, cassette: "11-30" },
-    shiftTime: ELECTRONIC,
+    ...ELECTRONIC,
   },
   {
     ...SHIMANO_12,
@@ -115,7 +125,7 @@ export const GROUPSETS: readonly Groupset[] = [
       "11-34": C11_34,
     },
     usual: { rings: 2, cassette: "11-30" },
-    shiftTime: ELECTRONIC,
+    ...ELECTRONIC,
   },
   {
     ...SHIMANO_12,
@@ -134,7 +144,7 @@ export const GROUPSETS: readonly Groupset[] = [
     pitch: 3.95,
     chain: { width: 5.88, flatTop: false },
     chainLine: double(43.5),
-    shiftTime: MECHANICAL,
+    ...MECHANICAL,
   },
   {
     ...SHIMANO_12,
@@ -152,7 +162,7 @@ export const GROUPSETS: readonly Groupset[] = [
     thickness: 1.8,
     chain: { width: 7.3, flatTop: false },
     chainLine: double(43.5),
-    shiftTime: MECHANICAL,
+    ...MECHANICAL,
   },
   {
     ...SHIMANO_12,
@@ -169,7 +179,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chainLine: double(43.5),
     cageLength: SHORT_CAGE,
     arms: 5,
-    shiftTime: MECHANICAL,
+    ...MECHANICAL,
   },
   {
     ...SHIMANO_12,
@@ -181,7 +191,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chainLine: double(47),
     pulleyTeeth: [11, 13],
     extraLinks: 4,
-    shiftTime: MECHANICAL,
+    ...MECHANICAL,
   },
   {
     ...SHIMANO_12,
@@ -197,7 +207,7 @@ export const GROUPSETS: readonly Groupset[] = [
     pulleyTeeth: [13, 13],
     cageLength: LONG_CAGE,
     extraLinks: 4,
-    shiftTime: MECHANICAL,
+    ...MECHANICAL,
   },
   {
     ...SRAM_12,
@@ -271,7 +281,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chain: { width: 5.15, flatTop: false },
     chainLine: double(45.8),
     pulleyTeeth: [12, 12],
-    shiftTime: WIRELESS,
+    ...WIRELESS,
   },
   {
     ...SHIMANO_12,
@@ -298,7 +308,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chain: { width: 4.9, flatTop: false },
     chainLine: double(45.8),
     pulleyTeeth: [14, 14],
-    shiftTime: { rear: 0.165, front: 0.25 },
+    ...WIRELESS,
   },
   {
     ...SHIMANO_12,
@@ -318,7 +328,7 @@ export const GROUPSETS: readonly Groupset[] = [
     pulleyTeeth: [12, 12],
     cageLength: LONG_CAGE,
     extraLinks: 4,
-    shiftTime: MECHANICAL,
+    ...MECHANICAL,
   },
 ];
 
@@ -350,6 +360,7 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     extraLinks: g.extraLinks,
     rearSpeed: g.pitch / g.shiftTime.rear,
     frontSpeed: 5 / g.shiftTime.front,
+    control: g.control,
     chain: g.chain,
     arms: g.arms,
   };

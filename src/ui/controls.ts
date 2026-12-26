@@ -81,3 +81,25 @@ export function color(
   input.addEventListener("input", () => set(input.value));
   return () => (input.value = get());
 }
+
+export interface SelectOptions extends Control<string> {
+  /** Value and text; may depend on the state */
+  options: () => [string, string][];
+}
+
+export function select(
+  parent: HTMLElement,
+  { label, options, get, set, only }: SelectOptions,
+): Refresh {
+  const input = create("select");
+  const row = create("label", { className: "select" }, label, input);
+  if (only) row.dataset.only = only;
+  parent.append(row);
+  input.addEventListener("change", () => set(input.value));
+  return () => {
+    input.replaceChildren(
+      ...options().map(([value, text]) => new Option(text, value)),
+    );
+    input.value = get();
+  };
+}

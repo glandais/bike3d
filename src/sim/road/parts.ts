@@ -16,6 +16,7 @@ export interface RoadParts {
   /** Lateral speed of the derailleurs, mm/s */
   rearSpeed: number;
   frontSpeed: number;
+  control: "cable" | "wire" | "wireless";
   chain: { width: number; flatTop: boolean };
   /** Of the crankset, 0: the chainrings are on the axle */
   arms: number;

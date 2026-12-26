@@ -182,7 +182,6 @@ export function createRoadFrame(m: Materials, g: BikeGeometry): Part {
   part.add(createCaliper(m, caliper, back, REAR_ROTOR_Z));
 
   addBottle(part, m, g, down, topStart, topEnd);
-  addDerailleurHousing(part, m, g);
   return part;
 }
 
@@ -255,23 +254,6 @@ function createCaliper(
   foot.translate(0, -11, -13);
   caliper.solid(foot, m.black);
   return caliper;
-}
-
-function addDerailleurHousing(part: Part, m: Materials, g: BikeGeometry) {
-  const dir = unit(g.r, g.bb);
-  part.solid(
-    sweep(
-      curveThrough([
-        at(along(g.r, dir, 62), 74),
-        at({ x: 18, y: -16 }, 85),
-        at({ x: -20, y: -8 }, 88),
-        at({ x: -34, y: -34 }, 84),
-        at({ x: -14, y: -52 }, 80),
-      ]),
-      { section: ellipse(2.2), radial: 12 },
-    ),
-    m.rubber,
-  );
 }
 
 function addBottle(

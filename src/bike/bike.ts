@@ -7,7 +7,9 @@ import {
 } from "../geometry.ts";
 import type { AxleSlot } from "../state.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
-import { ChainView } from "./chain.ts";
+import type { RearDerailleur } from "../sim/road/drive.ts";
+import type { RoadParts } from "../sim/road/parts.ts";
+import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
 import {
   createHandlebar,
@@ -18,11 +20,11 @@ import {
   saddlePosition,
 } from "./road/cockpit.ts";
 import {
+  FrontDerailleurView,
+  RearDerailleurView,
   createCassette,
-  createDerailleur,
   createRoadCrankset,
   createRoadPedal,
-  type Derailleur,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
 import { createRoadWheel } from "./road/wheel.ts";
@@ -39,16 +41,21 @@ export interface BikeSpec {
   style: BikeStyle;
   params: GeometryParams;
   geometry: BikeGeometry;
-  /** Teeth */
+  /** Teeth, for a track bike */
   chainring: number;
   /** Track ends, for a track bike */
   slot: AxleSlot;
   /** Teeth, for a track bike */
   sprocket: number;
-  /** Index in the cassette and angle of the cage, for a road bike */
-  gear: number;
-  cageAngle: number;
+  /** For a road bike */
+  parts: RoadParts;
   paint: string;
+}
+
+/** Where the derailleurs of the road bike are */
+export interface Derailleurs {
+  rear: RearDerailleur;
+  frontZ: number;
 }
 
 export interface Display {
@@ -104,8 +111,10 @@ export class Bike extends THREE.Group {
   private readonly crankset = new Slot();
   private readonly sprocket = new Slot();
   private readonly pedals = [new Slot(), new Slot()];
-  private readonly derailleur = new Slot<Derailleur["pulleys"] | null>();
+  private readonly rearDerailleur = new Slot<RearDerailleurView | null>();
+  private readonly frontDerailleur = new Slot<FrontDerailleurView | null>();
   private readonly chain = new ChainView(this.materials);
+  private readonly flatTopChain = new ChainView(this.materials, true);
   private readonly skeleton = new THREE.LineSegments(
     new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: "#ff2d55", depthTest: false }),
@@ -125,8 +134,10 @@ export class Bike extends THREE.Group {
       this.crankset,
       this.sprocket,
       ...this.pedals,
-      this.derailleur,
+      this.rearDerailleur,
+      this.frontDerailleur,
       this.chain.group,
+      this.flatTopChain.group,
       this.skeleton,
     );
     this.skeleton.renderOrder = 1;
@@ -143,12 +154,14 @@ export class Bike extends THREE.Group {
     this.frontWheel.position.copy(at(g.f));
     if (style === "track") this.updateTrack(spec);
     else this.updateRoad(spec);
-    this.derailleur.visible = style === "road";
-    this.crankset.build([style, chainring, p.crankLength], () =>
+    this.rearDerailleur.visible = style === "road";
+    this.frontDerailleur.visible = style === "road";
+    const rings = style === "track" ? chainring : spec.parts;
+    this.crankset.build([style, rings, p.crankLength], () =>
       only(
         style === "track"
           ? createTrackCrankset(m, chainring, p.crankLength)
-          : createRoadCrankset(m, chainring, p.crankLength),
+          : createRoadCrankset(m, spec.parts, p.crankLength),
       ),
     );
 
@@ -199,7 +212,7 @@ export class Bike extends THREE.Group {
   }
 
   private updateRoad(spec: BikeSpec): void {
-    const { params: p, geometry: g, gear, cageAngle } = spec;
+    const { params: p, geometry: g, parts } = spec;
     const m = this.materials;
     this.frame.position.x = 0;
     this.rearAxle.build(["road"], () => only());
@@ -221,18 +234,29 @@ export class Bike extends THREE.Group {
     this.rearWheel.build(["road", p.tireWidth], () =>
       only(createRoadWheel(m, "rear", p.tireWidth)),
     );
-    this.sprocket.build(["road"], () => only(createCassette(m)));
+    this.sprocket.build(["road", parts], () => only(createCassette(m, parts)));
     this.pedals.forEach((slot, i) =>
       slot.build(["road"], () => only(createRoadPedal(m, i ? -1 : 1))),
     );
-    this.derailleur.build([gear, cageAngle], () => {
-      const { part, pulleys } = createDerailleur(m, gear, cageAngle);
-      return { objects: [part], extra: pulleys };
+    this.rearDerailleur.build([parts], () => {
+      const view = new RearDerailleurView(m, parts);
+      return { objects: [view], extra: view };
+    });
+    const { seatAxis } = g;
+    this.frontDerailleur.position.copy(at(g.bb));
+    this.frontDerailleur.build([parts, seatAxis], () => {
+      if (parts.chainrings.length < 2) return { objects: [], extra: null };
+      const view = new FrontDerailleurView(m, parts, g);
+      return { objects: [view], extra: view };
     });
   }
 
   /** Moves the parts; returns the distance covered by the bike, in mm */
-  move(pose: DrivetrainPose, display: Display): number {
+  move(
+    pose: DrivetrainPose,
+    derailleurs: Derailleurs,
+    display: Display,
+  ): number {
     const { spec } = this;
     if (!spec) return 0;
     const { params: p, geometry: g, style } = spec;
@@ -248,16 +272,21 @@ export class Bike extends THREE.Group {
         0,
       );
     });
-    this.derailleur.extra?.forEach((pulley, i) => {
-      pulley.rotation.z = pose.pulleys[i];
-    });
+    if (style === "road") {
+      this.rearDerailleur.extra?.move(derailleurs.rear, pose.pulleys);
+      this.frontDerailleur.extra?.move(derailleurs.frontZ);
+    }
     const turn = this.previousWheel - pose.wheel;
     const forward = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.previousWheel = pose.wheel;
     this.frontWheel.rotation.z -= forward;
 
-    this.chain.update(pose, {
-      narrow: style === "road" ? 0.56 : 1,
+    const { width, flatTop } = spec.parts.chain;
+    const flat = style === "road" && flatTop;
+    this.chain.group.visible = !flat;
+    this.flatTopChain.group.visible = flat;
+    (flat ? this.flatTopChain : this.chain).update(pose, {
+      narrow: style === "road" ? width / CHAIN_WIDTH : 1,
       colored: display.debug,
       marked: display.marked || display.debug,
     });
