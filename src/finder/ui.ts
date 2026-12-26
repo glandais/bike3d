@@ -1,8 +1,21 @@
 import { create } from "../ui/controls.ts";
 import { findChainringCombos } from "./finder.ts";
+import {
+  ORDERS,
+  describeRatio,
+  rateSkids,
+  remarksOn,
+  sortCombos,
+  sprocketsOf,
+  wantedGears,
+  type Order,
+} from "./describe.ts";
 import type { ChainringsCombo, FinderInputs, ValidCog } from "./types.ts";
 
-const MAX_RESULTS = 100;
+/** Results shown at once */
+const PAGE = 15;
+/** To give an idea of the speed of a gear */
+const CADENCE = 90;
 
 type RangeName = "cs" | "ratio" | "cog" | "chainring" | "chainLinks";
 
@@ -21,7 +34,7 @@ interface RangeConfig {
 const RANGES: RangeConfig[] = [
   {
     name: "cs",
-    label: "Chainstay (mm)",
+    label: "Chainstay, both ends of the slot (mm)",
     min: 350,
     max: 450,
     step: 1,
@@ -30,7 +43,7 @@ const RANGES: RangeConfig[] = [
   },
   {
     name: "ratio",
-    label: "Target ratio",
+    label: "Gear ratios you want",
     min: 1.5,
     max: 5,
     step: 0.1,
@@ -57,25 +70,13 @@ const RANGES: RangeConfig[] = [
   },
   {
     name: "chainLinks",
-    label: "Chain links",
+    label: "Chain length (links)",
     min: 80,
     max: 130,
     step: 1,
     from: 80,
     to: 130,
   },
-];
-
-const COLUMNS: [string, string][] = [
-  ["Chainrings", ""],
-  ["Links", ""],
-  ["Ratios", ""],
-  ["Score", ""],
-  ["Cov", "Coverage: how much of the target ratio range is achieved"],
-  ["Cnt", "Count: number of available ratios (log scale)"],
-  ["Even", "Evenness: how evenly spaced the ratios are"],
-  ["Reuse", "Reusability: sprockets shared across chainrings"],
-  ["Gap", "Largest gap between two ratios"],
 ];
 
 export interface FoundDrivetrain {
@@ -100,9 +101,20 @@ export class FinderUi {
   private readonly wear = create("input", { type: "number", value: "0.75" });
   private readonly count = create("select");
   private readonly results = create("div", { className: "results" });
+  private readonly criteria = create("details", { open: true });
+  private readonly order = create("select");
+  private readonly wheelRadius: () => number;
+  private inputs: FinderInputs | null = null;
+  private combos: ChainringsCombo[] = [];
 
-  constructor(element: HTMLElement, apply: (found: FoundDrivetrain) => void) {
+  constructor(
+    element: HTMLElement,
+    /** In mm */
+    wheelRadius: () => number,
+    apply: (found: FoundDrivetrain) => void,
+  ) {
     this.element = element;
+    this.wheelRadius = wheelRadius;
     this.apply = apply;
 
     const form = create("form");
@@ -128,9 +140,9 @@ export class FinderUi {
     this.count.value = "2";
     const row = (label: string, field: HTMLElement) =>
       form.append(create("label", { className: "row" }, label, field));
-    row("Max chain wear (%)", this.wear);
-    row("Number of chainrings", this.count);
-    row("Half links (odd link counts)", this.halfLink);
+    row("Chain changed at a wear of (%)", this.wear);
+    row("Chainrings, at most", this.count);
+    row("Accept a half link", this.halfLink);
     form.append(
       create("button", { type: "submit", className: "primary" }, "Find"),
     );
@@ -144,9 +156,23 @@ export class FinderUi {
     close.addEventListener("click", () => this.toggle(false));
     element.append(
       create("header", {}, create("h2", {}, "Chainring finder"), close),
-      form,
+      create(
+        "p",
+        { className: "intro" },
+        "Several gears with a single chain: change the chainring or the " +
+          "sprocket, slide the wheel in its slot, and ride.",
+      ),
+      this.criteria,
       this.results,
     );
+    this.criteria.append(
+      create("summary", {}, "Your bike and your wishes"),
+      form,
+    );
+    for (const [value, text] of Object.entries(ORDERS)) {
+      this.order.add(new Option(text, value));
+    }
+    this.order.addEventListener("change", () => this.show(PAGE));
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") this.toggle(false);
     });
@@ -188,96 +214,160 @@ export class FinderUi {
       this.message(`The minimum is above the maximum: ${names}`);
       return;
     }
-    const combos = findChainringCombos(this.getInputs());
-    if (!combos.length) {
-      this.message("No valid combination. Try wider ranges.");
+    this.inputs = this.getInputs();
+    this.combos = findChainringCombos(this.inputs);
+    if (!this.combos.length) {
+      this.message("Nothing fits. Try wider ranges.");
       return;
     }
-    const head = create(
-      "tr",
-      {},
-      ...COLUMNS.map(([name, title]) => create("th", { title }, name)),
-    );
-    const table = create("table", {}, create("thead", {}, head));
-    for (const combo of combos.slice(0, MAX_RESULTS)) {
-      table.append(this.comboRows(combo));
-    }
-    this.results.replaceChildren(table);
-    if (combos.length > MAX_RESULTS) {
-      this.results.append(
-        create("p", {}, `Best ${MAX_RESULTS} of ${combos.length} results`),
-      );
-    }
+    this.criteria.open = false;
+    this.show(PAGE);
   }
 
   private message(text: string): void {
     this.results.replaceChildren(create("p", {}, text));
   }
 
-  /** One line, and its sprockets once opened */
-  private comboRows(combo: ChainringsCombo): HTMLElement {
-    const percent = (v: number) => (v * 100).toFixed(0) + "%";
-    const ratios = combo.allCogs
-      .filter((c) => c.ratioValid)
-      .map((c) => c.ratio);
-    const from = Math.min(...ratios).toFixed(2);
-    const to = Math.max(...ratios).toFixed(2);
-    const toggle = create("button", { type: "button", className: "toggle" });
-    toggle.textContent = combo.chainrings.join(", ") + "T";
-    toggle.setAttribute("aria-expanded", "false");
-    const row = create(
-      "tr",
-      { className: "combo" },
-      create("td", {}, toggle),
-      ...[
-        String(combo.chainLinks),
-        `${combo.ratioCount} (${from} – ${to})`,
-        percent(combo.score),
-        percent(combo.coverageScore),
-        percent(combo.countScore),
-        percent(combo.evennessScore),
-        percent(combo.reusabilityScore),
-        combo.maxGap.toFixed(2),
-      ].map((text) => create("td", {}, text)),
+  private show(count: number): void {
+    const combos = sortCombos(this.combos, this.order.value as Order);
+    const sort = create("label", { className: "sort" }, "Sort by", this.order);
+    this.results.replaceChildren(
+      create("p", { className: "row" }, `${combos.length} sets of parts`, sort),
+      ...combos.slice(0, count).map((c, i) => this.card(c, i === 0)),
     );
-    const body = create("tbody", {}, row);
-    row.addEventListener("click", () => {
-      const open = body.classList.toggle("open");
-      toggle.setAttribute("aria-expanded", String(open));
-      if (!open) {
-        body.replaceChildren(row);
-        return;
-      }
-      for (const cog of combo.allCogs) {
-        body.append(this.cogRow(cog, combo.chainLinks));
-      }
-    });
-    return body;
+    if (combos.length > count) {
+      const more = create("button", { type: "button" }, "Show more");
+      more.addEventListener("click", () => this.show(count + PAGE));
+      this.results.append(more);
+    }
   }
 
-  private cogRow(cog: ValidCog, links: number): HTMLElement {
-    const { chainring, chainstay } = cog;
-    const button = create("button", {
-      type: "button",
-      className: cog.ratioValid ? "cog" : "cog outside",
-      title: cog.ratioValid ? "" : "Outside the target ratios",
-    });
-    button.textContent = [
-      `${chainring} × ${cog.cog}`,
-      `ratio ${cog.ratio.toFixed(2)}`,
-      `chainstay ${chainstay.toFixed(1)} mm, worn ${cog.chainstayWeared.toFixed(1)}`,
-      `skids ${cog.skidPatchesSingleLegged} / ${cog.skidPatchesAmbidextrous}`,
-    ].join(" · ");
-    button.addEventListener("click", () => {
+  /** A set of parts: what to buy, what is good or not, then its gears */
+  private card(combo: ChainringsCombo, open: boolean): HTMLElement {
+    const inputs = this.inputs!;
+    const gears = wantedGears(combo);
+    const [lightest, biggest] = [gears[0], gears[gears.length - 1]];
+    const range =
+      gears.length === 1
+        ? `1 gear: ${lightest.ratio.toFixed(2)}`
+        : `${gears.length} gears, from ${lightest.ratio.toFixed(2)} to ${biggest.ratio.toFixed(2)}`;
+    const plural = (n: number) => (n > 1 ? "s" : "");
+    const sprockets = sprocketsOf(combo);
+    const rings = combo.chainrings;
+    const half = combo.chainLinks % 2 ? " (with a half link)" : "";
+
+    const card = create("details", { className: "combo", open });
+    card.append(
+      create(
+        "summary",
+        {},
+        create("strong", {}, range),
+        this.ratioScale(gears, inputs),
+        create(
+          "span",
+          { className: "parts" },
+          `Chainring${plural(rings.length)} ${rings.join(" + ")} · ` +
+            `sprocket${plural(sprockets.length)} ${sprockets.join(", ")} · ` +
+            `chain of ${combo.chainLinks} links${half}`,
+        ),
+      ),
+      create(
+        "ul",
+        { className: "remarks" },
+        ...remarksOn(combo, inputs).map(({ good, text }) =>
+          create("li", { className: good ? "good" : "bad" }, text),
+        ),
+      ),
+      ...gears.map((c) => this.gearRow(c, combo.chainLinks)),
+    );
+    const others = combo.allCogs.filter((c) => !c.ratioValid);
+    if (others.length) {
+      card.append(
+        create("p", {}, "These also fit, outside the ratios you want:"),
+        ...others.map((c) => this.gearRow(c, combo.chainLinks)),
+      );
+    }
+    return card;
+  }
+
+  /** The gears on the range of the wanted ratios, a color for each chainring */
+  private ratioScale(gears: ValidCog[], inputs: FinderInputs): HTMLElement {
+    const { ratioMin, ratioMax } = inputs;
+    const scale = create("span", { className: "scale" });
+    scale.setAttribute("aria-hidden", "true");
+    const rings = [...new Set(gears.map((c) => c.chainring))].sort();
+    for (const { ratio, chainring, cog } of gears) {
+      const dot = create("i", { title: `${chainring}×${cog}` });
+      const position = (ratio - ratioMin) / (ratioMax - ratioMin || 1);
+      dot.style.left = `${100 * position}%`;
+      dot.dataset.ring = String(rings.indexOf(chainring));
+      scale.append(dot);
+    }
+    return scale;
+  }
+
+  private gearRow(gear: ValidCog, links: number): HTMLElement {
+    const { chainring, cog, ratio, chainstay, chainstayWeared } = gear;
+    const development = (ratio * 2 * Math.PI * this.wheelRadius()) / 1000;
+    const speed = (development * CADENCE * 60) / 1000;
+    const both = gear.skidPatchesAmbidextrous;
+    const skids = rateSkids(both);
+    const row = create(
+      "button",
+      { type: "button", className: "gear", title: "Put it on the bike" },
+      create("strong", {}, `${chainring}×${cog}`),
+      create(
+        "span",
+        {},
+        describeRatio(ratio),
+        create(
+          "small",
+          {},
+          `${ratio.toFixed(2)} · ${development.toFixed(1)} m per turn · ${speed.toFixed(0)} km/h at ${CADENCE} rpm`,
+        ),
+      ),
+      create("span", { className: `skids ${skids.rating}` }, skids.text),
+      this.slot(chainstay, chainstayWeared),
+    );
+    if (gear.skidPatchesSingleLegged !== both) {
+      row.children[2].append(
+        create(
+          "small",
+          {},
+          `${gear.skidPatchesSingleLegged} with the same foot forward`,
+        ),
+      );
+    }
+    row.addEventListener("click", () => {
       this.results.querySelector(".applied")?.classList.remove("applied");
-      button.classList.add("applied");
+      row.classList.add("applied");
       this.apply({
         chainring,
-        sprocket: cog.cog,
+        sprocket: cog,
         links,
         chainstay: Math.round(chainstay * 100) / 100,
       });
     });
-    return create("tr", {}, create("td", { colSpan: COLUMNS.length }, button));
+    return row;
+  }
+
+  /** Where the axle is in its slot, and how far it goes as the chain wears */
+  private slot(chainstay: number, worn: number): HTMLElement {
+    const { csMin, csMax } = this.inputs!;
+    const length = csMax - csMin || 1;
+    const percent = (v: number) => (100 * (v - csMin)) / length;
+    const axle = create("i");
+    axle.style.left = `${percent(chainstay)}%`;
+    axle.style.width = `${percent(worn) - percent(chainstay)}%`;
+    return create(
+      "span",
+      { className: "slot" },
+      create("span", { className: "track" }, axle),
+      create(
+        "small",
+        {},
+        `Axle ${(chainstay - csMin).toFixed(0)} mm from the front, ${(worn - csMin).toFixed(0)} with a worn chain`,
+      ),
+    );
   }
 }

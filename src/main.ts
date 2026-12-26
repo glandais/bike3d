@@ -338,16 +338,20 @@ function setupControls(): void {
     }),
   );
 
-  const finder = new FinderUi(byId("finder"), (found) => {
-    state.style = "track";
-    state.sprocket = found.sprocket;
-    state.links = found.links;
-    state.wear = 0;
-    bike().chainring = found.chainring;
-    bike().params.chainStay = found.chainstay;
-    bike().preset = "";
-    restart();
-  });
+  const finder = new FinderUi(
+    byId("finder"),
+    () => geometry.wheelRadius,
+    (found) => {
+      state.style = "track";
+      state.sprocket = found.sprocket;
+      state.links = found.links;
+      state.wear = 0;
+      bike().chainring = found.chainring;
+      bike().params.chainStay = found.chainstay;
+      bike().preset = "";
+      restart();
+    },
+  );
   byId("preset").addEventListener("change", (e) =>
     applyPreset((e.target as HTMLSelectElement).value),
   );
