@@ -1,0 +1,27 @@
+# bike3d
+
+A 3D track or road bike (three.js, TypeScript), merging
+[bikegeometry](https://github.com/glandais/bikegeometry) and
+[bikegearing](https://github.com/glandais/bikegearing):
+
+- **Geometry**: the bike is rebuilt live from its stack, reach, angles...
+- **Fixed gear chain**: simulation of the chain of the track bike, link by link
+- **Chainring finder**: chainrings, sprockets and chains which fit a chainstay;
+  a click puts them on the bike
+
+```sh
+npm install
+npm run dev     # local server
+npm test        # Node >= 22.18
+npm run build   # type check and build to dist/
+```
+
+- `src/geometry.ts`: 2D geometry of the bike, without any rendering
+- `src/sim/`: drivetrains. `fixed.ts` puts a `ChainSimulator` on the track bike,
+  `derailleur.ts` is the kinematic drivetrain of the road bike
+- `src/finder/`: chainring finder
+- `src/bike/`: procedural 3D parts, `track/` and `road/`, in mm
+- `src/view/`: studio, camera
+- `src/main.ts`, `src/state.ts`, `src/ui/`: state and controls
+
+Pushes to `main` are deployed by GitHub Actions (Settings > Pages > Source: GitHub Actions).
