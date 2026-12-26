@@ -5,6 +5,7 @@ A 3D track or road bike (three.js, TypeScript), merging
 [bikegearing](https://github.com/glandais/bikegearing):
 
 - **Geometry**: the bike is rebuilt live from its stack, reach, angles...
+- **Presets**: ten real track and road bikes, from their published charts
 - **Fixed gear chain**: simulation of the chain of the track bike, link by link
 - **Chainring finder**: chainrings, sprockets and chains which fit a chainstay;
   a click puts them on the bike
@@ -17,6 +18,7 @@ npm run build   # type check and build to dist/
 ```
 
 - `src/geometry.ts`: 2D geometry of the bike, without any rendering
+- `src/presets.ts`: real bikes
 - `src/sim/`: drivetrains. `fixed.ts` puts a `ChainSimulator` on the track bike,
   `derailleur.ts` is the kinematic drivetrain of the road bike
 - `src/finder/`: chainring finder

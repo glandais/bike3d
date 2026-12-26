@@ -9,6 +9,8 @@ export interface BikeState {
   /** Teeth */
   chainring: number;
   paint: string;
+  /** Name of the preset, empty once its geometry is changed */
+  preset: string;
 }
 
 export interface State {
@@ -38,11 +40,13 @@ export const createState = (style: BikeStyle = "track"): State => ({
       params: { ...DEFAULT_PARAMS.track },
       chainring: 51,
       paint: "#0b5563",
+      preset: "",
     },
     road: {
       params: { ...DEFAULT_PARAMS.road },
       chainring: 46,
       paint: "#8a1c1c",
+      preset: "",
     },
   },
   sprocket: 15,

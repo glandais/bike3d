@@ -8,6 +8,7 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "./geometry.ts";
+import { PRESETS, fitChain } from "./presets.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
 import { CASSETTE, DerailleurDrive } from "./sim/derailleur.ts";
 import { FixedDrive } from "./sim/fixed.ts";
@@ -115,7 +116,41 @@ function showFit(): void {
     !reachable || Math.abs(slack) < 0.005;
 }
 
+function showPresets(): void {
+  byId("preset").replaceChildren(
+    new Option(`Custom ${state.style} bike`, ""),
+    ...PRESETS.filter(({ style }) => style === state.style).map(
+      ({ name, size, year, kind }) =>
+        new Option(`${name}, ${size} (${year}, ${kind})`, name),
+    ),
+  );
+  byId<HTMLSelectElement>("preset").value = bike().preset;
+}
+
+/** Puts a real bike, with its drivetrain; an empty name restores the defaults */
+function applyPreset(name: string): void {
+  const defaults = createState().bikes[state.style];
+  const preset = PRESETS.find((p) => p.name === name);
+  const { params, chainring } = preset ?? defaults;
+  Object.assign(bike(), { params: { ...params }, chainring, preset: name });
+  if (preset?.sprocket) {
+    const { sprocket } = preset;
+    const { links, chainstay } = fitChain(
+      chainring,
+      sprocket,
+      params.chainStay,
+    );
+    Object.assign(state, { sprocket, links, wear: 0 });
+    bike().params.chainStay = chainstay;
+  } else if (state.style === "track") {
+    const { sprocket, links, wear } = createState();
+    Object.assign(state, { sprocket, links, wear });
+  }
+  restart();
+}
+
 function refresh(): void {
+  showPresets();
   for (const show of refreshers) show();
   for (const element of document.querySelectorAll<HTMLElement>("[data-only]")) {
     element.hidden = element.dataset.only !== state.style;
@@ -223,6 +258,8 @@ function setupControls(): void {
     set: (v) => {
       const { params } = bike();
       params.chainStay = Math.floor(params.chainStay) + v;
+      bike().preset = "";
+      showPresets();
       showCoarse();
       update();
     },
@@ -243,6 +280,8 @@ function setupControls(): void {
       get: () => bike().params[key],
       set: (v) => {
         bike().params[key] = v;
+        bike().preset = "";
+        showPresets();
         update();
         if (key === "chainStay") showFine();
       },
@@ -306,12 +345,17 @@ function setupControls(): void {
     state.wear = 0;
     bike().chainring = found.chainring;
     bike().params.chainStay = found.chainstay;
+    bike().preset = "";
     restart();
   });
+  byId("preset").addEventListener("change", (e) =>
+    applyPreset((e.target as HTMLSelectElement).value),
+  );
   byId("open-finder").addEventListener("click", () => finder.toggle());
   byId("fit-button").addEventListener("click", () => {
     const ideal = idealChainstay();
     if (ideal) bike().params.chainStay = ideal;
+    bike().preset = "";
     restart();
   });
   byId("reset").addEventListener("click", () => {

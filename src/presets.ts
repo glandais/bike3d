@@ -1,0 +1,271 @@
+import type { BikeStyle, GeometryParams } from "./geometry.ts";
+import { calculateChainstay } from "./finder/finder.ts";
+
+export interface Preset {
+  name: string;
+  kind: string;
+  size: string;
+  year: number;
+  style: BikeStyle;
+  params: Readonly<GeometryParams>;
+  /** Teeth, the biggest one on a road bike */
+  chainring: number;
+  /** Teeth, on a track bike */
+  sprocket?: number;
+}
+
+/**
+ * Real bikes, from their published charts (makers, shops, bikeinsights.com).
+ * No chart gives the stack of the lower headset: it is deduced from the length
+ * of the head tube. Forks measured along the steering axis were converted to
+ * the straight line. The cranks of both Surly are assumed.
+ */
+export const PRESETS: readonly Preset[] = [
+  {
+    name: "Look 875 Madison RS",
+    kind: "velodrome",
+    size: "M",
+    year: 2020,
+    style: "track",
+    chainring: 50,
+    sprocket: 15,
+    params: {
+      stack: 510,
+      reach: 410,
+      chainStay: 380,
+      bbDrop: 50,
+      seattubeCT: 550,
+      seattubeAngle: 73.5,
+      headtubeAngle: 73,
+      forkLength: 370.5,
+      forkOffset: 43,
+      lowerHeadset: 0.2,
+      tireWidth: 23,
+      crankLength: 170,
+    },
+  },
+  {
+    name: "Specialized Langster",
+    kind: "aluminium",
+    size: "54",
+    year: 2016,
+    style: "track",
+    chainring: 48,
+    sprocket: 17,
+    params: {
+      stack: 517,
+      reach: 390,
+      chainStay: 395,
+      bbDrop: 53,
+      seattubeCT: 500,
+      seattubeAngle: 74,
+      headtubeAngle: 73,
+      forkLength: 371.7,
+      forkOffset: 45,
+      lowerHeadset: 0,
+      tireWidth: 23,
+      crankLength: 167.5,
+    },
+  },
+  {
+    name: "Cinelli Tipo Pista",
+    kind: "street",
+    size: "M",
+    year: 2018,
+    style: "track",
+    chainring: 48,
+    sprocket: 17,
+    params: {
+      stack: 542,
+      reach: 400,
+      chainStay: 392,
+      bbDrop: 55,
+      seattubeCT: 530,
+      seattubeAngle: 74.4,
+      headtubeAngle: 73.5,
+      forkLength: 368.7,
+      forkOffset: 35,
+      lowerHeadset: 1.3,
+      tireWidth: 25,
+      crankLength: 165,
+    },
+  },
+  {
+    name: "All-City Big Block",
+    kind: "steel",
+    size: "55",
+    year: 2021,
+    style: "track",
+    chainring: 46,
+    sprocket: 17,
+    params: {
+      stack: 567,
+      reach: 408,
+      chainStay: 396,
+      bbDrop: 58,
+      seattubeCT: 550,
+      seattubeAngle: 74.5,
+      headtubeAngle: 74.5,
+      forkLength: 375,
+      forkOffset: 32,
+      lowerHeadset: 13.5,
+      tireWidth: 28,
+      crankLength: 165,
+    },
+  },
+  {
+    name: "Surly Steamroller",
+    kind: "all-round",
+    size: "56",
+    year: 2018,
+    style: "track",
+    chainring: 45,
+    sprocket: 18,
+    params: {
+      stack: 558.8,
+      reach: 402.3,
+      chainStay: 398,
+      bbDrop: 70,
+      seattubeCT: 560,
+      seattubeAngle: 73.5,
+      headtubeAngle: 73.5,
+      forkLength: 375,
+      forkOffset: 38,
+      lowerHeadset: 12,
+      tireWidth: 32,
+      crankLength: 170,
+    },
+  },
+  {
+    name: "Specialized Tarmac SL8",
+    kind: "race",
+    size: "54",
+    year: 2024,
+    style: "road",
+    chainring: 48,
+    params: {
+      stack: 544,
+      reach: 384,
+      chainStay: 410,
+      bbDrop: 72,
+      seattubeCT: 473,
+      seattubeAngle: 74,
+      headtubeAngle: 73,
+      forkLength: 372.6,
+      forkOffset: 44,
+      lowerHeadset: 0,
+      tireWidth: 26,
+      crankLength: 172.5,
+    },
+  },
+  {
+    name: "Specialized Venge",
+    kind: "aero",
+    size: "54",
+    year: 2020,
+    style: "road",
+    chainring: 48,
+    params: {
+      stack: 534,
+      reach: 387,
+      chainStay: 410,
+      bbDrop: 72,
+      seattubeCT: 495,
+      seattubeAngle: 74,
+      headtubeAngle: 73,
+      forkLength: 365.7,
+      forkOffset: 44,
+      lowerHeadset: 0.5,
+      tireWidth: 26,
+      crankLength: 172.5,
+    },
+  },
+  {
+    name: "Merida Scultura Endurance",
+    kind: "endurance",
+    size: "M",
+    year: 2025,
+    style: "road",
+    chainring: 50,
+    params: {
+      stack: 584,
+      reach: 380,
+      chainStay: 418,
+      bbDrop: 66,
+      seattubeCT: 510,
+      seattubeAngle: 73.5,
+      headtubeAngle: 73,
+      forkLength: 383,
+      forkOffset: 47.7,
+      lowerHeadset: 0,
+      tireWidth: 32,
+      crankLength: 170,
+    },
+  },
+  {
+    name: "BMC Teammachine SLR",
+    kind: "climbing",
+    size: "54",
+    year: 2023,
+    style: "road",
+    chainring: 50,
+    params: {
+      stack: 550,
+      reach: 386,
+      chainStay: 410,
+      bbDrop: 69,
+      seattubeCT: 504,
+      seattubeAngle: 73.5,
+      headtubeAngle: 72.3,
+      forkLength: 368,
+      forkOffset: 43,
+      lowerHeadset: 8.1,
+      tireWidth: 25,
+      crankLength: 172.5,
+    },
+  },
+  {
+    name: "Surly Pacer",
+    kind: "steel",
+    size: "56",
+    year: 2017,
+    style: "road",
+    chainring: 50,
+    params: {
+      stack: 556,
+      reach: 395,
+      chainStay: 415,
+      bbDrop: 72,
+      seattubeCT: 560,
+      seattubeAngle: 73,
+      headtubeAngle: 73,
+      forkLength: 376,
+      forkOffset: 45,
+      lowerHeadset: 10.6,
+      tireWidth: 28,
+      crankLength: 172.5,
+    },
+  },
+];
+
+/**
+ * Even number of links whose tensioned chain is the closest to a chainstay, and
+ * the chainstay it gives: the wheel slides in the track ends.
+ */
+export function fitChain(
+  chainring: number,
+  sprocket: number,
+  chainstay: number,
+): { links: number; chainstay: number } {
+  let best = { links: 0, chainstay: Infinity };
+  for (let links = 80; links <= 130; links += 2) {
+    const fitted = calculateChainstay(chainring, sprocket, links, 0);
+    if (
+      fitted !== null &&
+      Math.abs(fitted - chainstay) < Math.abs(best.chainstay - chainstay)
+    ) {
+      best = { links, chainstay: Math.round(fitted * 100) / 100 };
+    }
+  }
+  return best;
+}
