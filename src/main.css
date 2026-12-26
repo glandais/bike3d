@@ -556,3 +556,22 @@ td {
     top: 66px;
   }
 }
+
+@media (max-width: 560px) {
+  #gears {
+    left: 12px;
+    right: 12px;
+    bottom: 88px;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  #gears > span:not(.sprockets) {
+    display: none;
+  }
+
+  .sprockets button {
+    min-width: 25px;
+    padding: 4px 1px;
+  }
+}
