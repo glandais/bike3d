@@ -1,0 +1,258 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { v3 } from "../bike/shapes.ts";
+
+export type ViewName =
+  | "bike"
+  | "side"
+  | "front"
+  | "rear"
+  | "drivetrain"
+  | "sprocket";
+
+/** What the views are centred on, in the axes of the scene */
+export interface Landmarks {
+  /** Of the rear wheel */
+  hub: THREE.Vector3;
+  /** Middle of the wheelbase */
+  middle: number;
+  wheelbase: number;
+  /** Lateral position of the chain at the rear */
+  chain: number;
+}
+
+interface Framing {
+  target: THREE.Vector3;
+  /** Horizontal angle, 0 is facing the drive side */
+  yaw: number;
+  pitch: number;
+  width: number;
+  height: number;
+}
+
+interface Placement {
+  target: THREE.Vector3;
+  yaw: number;
+  pitch: number;
+  distance: number;
+}
+
+function getFraming(view: ViewName, landmarks: Landmarks): Framing {
+  const { hub, middle, wheelbase, chain } = landmarks;
+  switch (view) {
+    case "side":
+      return {
+        target: v3(middle, 490),
+        yaw: 0,
+        pitch: 0.02,
+        width: wheelbase + 800,
+        height: 1080,
+      };
+    case "drivetrain":
+      return {
+        target: v3(hub.x / 2 + 15, hub.y - 32, chain),
+        yaw: 0.32,
+        pitch: 0.12,
+        width: 640,
+        height: 330,
+      };
+    case "sprocket":
+      return {
+        target: hub.clone().setZ(chain),
+        yaw: 0.6,
+        pitch: 0.2,
+        width: 210,
+        height: 150,
+      };
+    case "rear":
+      return {
+        target: v3(middle - 80, 470),
+        yaw: -0.95,
+        pitch: 0.16,
+        width: 1600,
+        height: 1330,
+      };
+    case "front":
+      return {
+        target: v3(middle, 500),
+        yaw: 1.35,
+        pitch: 0.1,
+        width: 900,
+        height: 1480,
+      };
+    case "bike":
+      return {
+        target: v3(middle, 480),
+        yaw: 0.5,
+        pitch: 0.13,
+        width: wheelbase + 900,
+        height: 1180,
+      };
+  }
+}
+
+/** Duration of the move between two views, in ms */
+const TRANSITION = 700;
+
+/** Orbiting camera, with named views and the tracking of a rivet */
+export class BikeCamera {
+  camera: THREE.PerspectiveCamera = new THREE.PerspectiveCamera(
+    26,
+    1,
+    10,
+    14000,
+  );
+  controls: OrbitControls;
+
+  /** Current named view, null once the user moved the camera */
+  private view: ViewName | null = "bike";
+  private landmarks: Landmarks = {
+    hub: v3(-400, 334),
+    middle: 90,
+    wheelbase: 980,
+    chain: 42,
+  };
+  private width: number = 1;
+  private height: number = 1;
+  private left: number = 0;
+  private right: number = 0;
+  private transition: { from: Placement; to: Placement; time: number } | null =
+    null;
+  private followed: THREE.Vector3 | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.12;
+    this.controls.zoomToCursor = true;
+    this.controls.minDistance = 70;
+    this.controls.maxDistance = 7000;
+    // Stay above the floor
+    this.controls.maxPolarAngle = Math.PI / 2;
+    this.controls.addEventListener("start", () => {
+      this.view = null;
+      this.transition = null;
+    });
+  }
+
+  resize(width: number, height: number): void {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.camera.aspect = this.width / this.height;
+    this.reframe();
+  }
+
+  /** Widths hidden by the panels on both sides */
+  setInsets(left: number, right: number): void {
+    const visible = this.width - left - right > 300;
+    this.left = visible ? left : 0;
+    this.right = visible ? right : 0;
+    this.reframe();
+  }
+
+  private reframe(): void {
+    const { width, height } = this;
+    const shift = (this.right - this.left) / 2;
+    this.camera.setViewOffset(width, height, shift, 0, width, height);
+    if (this.view) this.setView(this.view, false);
+  }
+
+  /** Follows the bike when its dimensions change */
+  setLandmarks(landmarks: Landmarks): void {
+    this.landmarks = landmarks;
+    if (this.transition) this.transition.to = this.placementOf(this.view!);
+    else if (this.view && !this.followed) this.setView(this.view, false);
+  }
+
+  private placementOf(view: ViewName): Placement {
+    const { target, yaw, pitch, width, height } = getFraming(
+      view,
+      this.landmarks,
+    );
+    return { target, yaw, pitch, distance: this.getDistance(width, height) };
+  }
+
+  setView(view: ViewName, animated: boolean): void {
+    this.view = view;
+    const to = this.placementOf(view);
+    const { yaw } = to;
+    if (!animated) {
+      this.transition = null;
+      this.place(to);
+      return;
+    }
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const distance = offset.length();
+    const turn = Math.atan2(offset.x, offset.z) - yaw;
+    const from = {
+      target: this.controls.target.clone(),
+      // Shortest way around
+      yaw: yaw + Math.atan2(Math.sin(turn), Math.cos(turn)),
+      pitch: Math.asin(THREE.MathUtils.clamp(offset.y / distance, -1, 1)),
+      distance,
+    };
+    this.transition = { from, to, time: 0 };
+  }
+
+  private getDistance(width: number, height: number): number {
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const aspect = (this.width - this.left - this.right) / this.height;
+    return Math.max(height, width / aspect) / 2 / tan;
+  }
+
+  private place({ target, yaw, pitch, distance }: Placement): void {
+    this.controls.target.copy(target);
+    this.camera.position
+      .setFromSphericalCoords(distance, Math.PI / 2 - pitch, yaw)
+      .add(target);
+    this.controls.update();
+  }
+
+  /** Keeps a rivet in the middle */
+  private follow(rivet: THREE.Vector3): void {
+    if (this.followed) {
+      const move = rivet.clone().sub(this.followed);
+      this.controls.target.add(move);
+      this.camera.position.add(move);
+      this.followed.copy(rivet);
+    } else {
+      this.view = null;
+      this.transition = null;
+      this.followed = rivet.clone();
+      const distance = this.getDistance(190, 130);
+      this.place({ target: rivet, yaw: 0.25, pitch: 0.15, distance });
+    }
+  }
+
+  /**
+   * Moves the camera, dt in ms. When a rivet is followed, its link is kept
+   * horizontal. Returns true when the camera moved.
+   */
+  update(dt: number, rivet: THREE.Vector3 | null, linkAngle: number): boolean {
+    let moved = false;
+    if (rivet) {
+      this.follow(rivet);
+    } else if (this.followed) {
+      this.followed = null;
+      // A view may have been chosen to stop following the rivet
+      if (!this.view) this.setView("bike", true);
+    }
+    if (this.transition) {
+      const { from, to } = this.transition;
+      this.transition.time += dt;
+      const time = this.transition.time / TRANSITION;
+      const k = THREE.MathUtils.smootherstep(time, 0, 1);
+      this.place({
+        target: from.target.clone().lerp(to.target, k),
+        yaw: THREE.MathUtils.lerp(from.yaw, to.yaw, k),
+        pitch: THREE.MathUtils.lerp(from.pitch, to.pitch, k),
+        distance: from.distance * (to.distance / from.distance) ** k,
+      });
+      if (k >= 1) this.transition = null;
+      moved = true;
+    }
+    moved = this.controls.update() || moved;
+    if (rivet) this.camera.rotateZ(linkAngle);
+    return moved;
+  }
+}

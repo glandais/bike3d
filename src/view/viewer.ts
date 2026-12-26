@@ -1,0 +1,102 @@
+import * as THREE from "three";
+import { Bike, type BikeSpec, type Display } from "../bike/bike.ts";
+import { v3 } from "../bike/shapes.ts";
+import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
+import { cogZ } from "../sim/derailleur.ts";
+import type { DrivetrainPose } from "../sim/pose.ts";
+import { BikeCamera, type ViewName } from "./camera.ts";
+import { Studio } from "./studio.ts";
+
+/** Draws the bike in the studio, in mm */
+export class Viewer {
+  private readonly container: HTMLElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly studio: Studio;
+  private readonly camera: BikeCamera;
+  private readonly bike = new Bike();
+  private dirty = true;
+  /** The sliders may move several times per frame: built when drawn */
+  private pending: BikeSpec | null = null;
+  drawDuration = 0;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.append(this.renderer.domElement);
+    this.studio = new Studio(this.scene, this.renderer);
+    this.camera = new BikeCamera(this.renderer.domElement);
+    this.scene.add(this.bike);
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
+  }
+
+  private resize(): void {
+    const { clientWidth, clientHeight } = this.container;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(clientWidth, clientHeight);
+    this.camera.resize(clientWidth, clientHeight);
+    this.invalidate();
+  }
+
+  update(spec: BikeSpec): void {
+    this.pending = spec;
+    this.invalidate();
+  }
+
+  setView(view: ViewName): void {
+    this.camera.setView(view, true);
+  }
+
+  /** Widths hidden by the panels on both sides */
+  setInsets(left: number, right: number): void {
+    this.camera.setInsets(left, right);
+    this.invalidate();
+  }
+
+  /** Asks for a new image, needed when nothing moves */
+  invalidate(): void {
+    this.dirty = true;
+  }
+
+  private build(spec: BikeSpec): void {
+    const { geometry: g, style, gear } = spec;
+    this.bike.update(spec);
+    this.camera.setLandmarks({
+      hub: v3(-g.bb.x, g.wheelRadius),
+      middle: g.wheelbase / 2 - g.bb.x,
+      wheelbase: g.wheelbase,
+      chain: style === "track" ? TRACK_CHAIN_LINE : cogZ(gear),
+    });
+  }
+
+  /** dt: ms since the last call; following: the camera tracks the first pin */
+  render(
+    dt: number,
+    pose: DrivetrainPose,
+    display: Display,
+    { moving, following }: { moving: boolean; following: boolean },
+  ): void {
+    const start = performance.now();
+    if (this.pending) this.build(this.pending);
+    this.pending = null;
+
+    let followed: THREE.Vector3 | null = null;
+    let linkAngle = 0;
+    if (following && pose.pins.length >= 6) {
+      const pin = v3().fromArray(pose.pins);
+      const next = v3().fromArray(pose.pins, 3);
+      linkAngle = Math.atan2(next.y - pin.y, next.x - pin.x) + Math.PI;
+      followed = pin.add(this.bike.position);
+    }
+    const viewMoved = this.camera.update(dt, followed, linkAngle);
+    if (!moving && !viewMoved && !this.dirty) return;
+    this.dirty = false;
+    this.studio.roll(this.bike.move(pose, display));
+    this.renderer.render(this.scene, this.camera.camera);
+    this.drawDuration = performance.now() - start;
+  }
+}

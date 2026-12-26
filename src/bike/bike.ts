@@ -1,0 +1,248 @@
+import * as THREE from "three";
+import type { BikeGeometry, BikeStyle, GeometryParams } from "../geometry.ts";
+import type { DrivetrainPose } from "../sim/pose.ts";
+import { ChainView } from "./chain.ts";
+import { createMaterials } from "./materials.ts";
+import {
+  createHandlebar,
+  createSaddle,
+  createSeatpost,
+  createStem,
+  handlebarCenter,
+  saddlePosition,
+} from "./road/cockpit.ts";
+import {
+  createCassette,
+  createDerailleur,
+  createRoadCrankset,
+  createRoadPedal,
+  type Derailleur,
+} from "./road/drivetrain.ts";
+import { createRoadFork, createRoadFrame } from "./road/frame.ts";
+import { createRoadWheel } from "./road/wheel.ts";
+import { at } from "./shapes.ts";
+import {
+  createTrackCrankset,
+  createTrackPedal,
+  createTrackSprocket,
+} from "./track/drivetrain.ts";
+import { createTrackFrame } from "./track/frame.ts";
+import { createTrackWheel } from "./track/wheel.ts";
+
+export interface BikeSpec {
+  style: BikeStyle;
+  params: GeometryParams;
+  geometry: BikeGeometry;
+  /** Teeth */
+  chainring: number;
+  /** Teeth, for a track bike */
+  sprocket: number;
+  /** Index in the cassette and angle of the cage, for a road bike */
+  gear: number;
+  cageAngle: number;
+  paint: string;
+}
+
+export interface Display {
+  frame: boolean;
+  wheels: boolean;
+  /** Load of the chain and lines of the geometry */
+  debug: boolean;
+  /** Highlights the first pin of the chain */
+  marked: boolean;
+}
+
+function free(object: THREE.Object3D) {
+  object.traverse((o) => {
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+    if (o instanceof THREE.Mesh) o.geometry.dispose();
+  });
+}
+
+/** Holds a part, which is only built again when what it depends on changes */
+class Slot<T = null> extends THREE.Group {
+  private key = "";
+  extra!: T;
+
+  build(
+    key: unknown[],
+    create: () => { objects: THREE.Object3D[]; extra: T },
+  ): void {
+    const text = JSON.stringify(key);
+    if (text === this.key) return;
+    this.key = text;
+    free(this);
+    this.clear();
+    const { objects, extra } = create();
+    if (objects.length) this.add(...objects);
+    this.extra = extra;
+  }
+}
+
+const only = (...objects: THREE.Object3D[]) => ({ objects, extra: null });
+
+/**
+ * The whole bike, in mm. The origin is on the ground below the bottom bracket,
+ * x: forward, y: up, z: drive side.
+ */
+export class Bike extends THREE.Group {
+  private readonly materials = createMaterials();
+  private readonly frame = new Slot();
+  private readonly cockpit = new Slot();
+  private readonly saddle = new Slot();
+  private readonly frontWheel = new Slot();
+  private readonly rearWheel = new Slot();
+  private readonly crankset = new Slot();
+  private readonly sprocket = new Slot();
+  private readonly pedals = [new Slot(), new Slot()];
+  private readonly derailleur = new Slot<Derailleur["pulleys"] | null>();
+  private readonly chain = new ChainView(this.materials);
+  private readonly skeleton = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: "#ff2d55", depthTest: false }),
+  );
+  private spec: BikeSpec | null = null;
+  private previousWheel = 0;
+
+  constructor() {
+    super();
+    this.add(
+      this.frame,
+      this.cockpit,
+      this.saddle,
+      this.frontWheel,
+      this.rearWheel,
+      this.crankset,
+      this.sprocket,
+      ...this.pedals,
+      this.derailleur,
+      this.chain.group,
+      this.skeleton,
+    );
+    this.skeleton.renderOrder = 1;
+    this.skeleton.frustumCulled = false;
+  }
+
+  update(spec: BikeSpec): void {
+    this.spec = spec;
+    const { params: p, geometry: g, style, chainring } = spec;
+    const m = this.materials;
+    m.paint.color.set(spec.paint);
+
+    this.crankset.position.copy(at(g.bb));
+    this.frontWheel.position.copy(at(g.f));
+    if (style === "track") this.updateTrack(spec);
+    else this.updateRoad(spec);
+    this.derailleur.visible = style === "road";
+    this.crankset.build([style, chainring, p.crankLength], () =>
+      only(
+        style === "track"
+          ? createTrackCrankset(m, chainring, p.crankLength)
+          : createRoadCrankset(m, chainring, p.crankLength),
+      ),
+    );
+
+    this.skeleton.geometry.setFromPoints(
+      [
+        [g.r, g.bb],
+        [g.r, g.j],
+        [g.j, g.bb],
+        [g.j, g.s],
+        [g.bb, g.h],
+        [g.s, g.c],
+        [g.c, g.f],
+      ].flatMap(([a, b]) => [at(a), at(b)]),
+    );
+    this.position.set(-g.bb.x, g.wheelRadius, 0);
+  }
+
+  private updateTrack({ params: p, geometry: g, sprocket }: BikeSpec): void {
+    const m = this.materials;
+    this.frame.build(["track", p], () => only(createTrackFrame(m, p, g)));
+    this.cockpit.build(["track"], () => only());
+    this.saddle.build(["track"], () => only());
+    for (const wheel of [this.frontWheel, this.rearWheel]) {
+      wheel.build(["track", p.tireWidth], () =>
+        only(createTrackWheel(m, p.tireWidth)),
+      );
+    }
+    this.sprocket.build(["track", sprocket], () =>
+      only(createTrackSprocket(m, sprocket)),
+    );
+    this.pedals.forEach((slot, i) =>
+      slot.build(["track"], () => {
+        const pedal = createTrackPedal(m);
+        pedal.scale.z = i ? -1 : 1;
+        return only(pedal);
+      }),
+    );
+  }
+
+  private updateRoad(spec: BikeSpec): void {
+    const { params: p, geometry: g, gear, cageAngle } = spec;
+    const m = this.materials;
+    this.frame.build(["road", p], () =>
+      only(
+        createRoadFrame(m, g),
+        createRoadFork(m, g),
+        createStem(m, g),
+        createSeatpost(m, p, g),
+      ),
+    );
+    this.cockpit.build(["road"], () => only(createHandlebar(m)));
+    this.cockpit.position.copy(at(handlebarCenter(g)));
+    this.saddle.build(["road"], () => only(createSaddle(m)));
+    this.saddle.position.copy(at(saddlePosition(p, g)));
+    this.frontWheel.build(["road", p.tireWidth], () =>
+      only(createRoadWheel(m, "front", p.tireWidth)),
+    );
+    this.rearWheel.build(["road", p.tireWidth], () =>
+      only(createRoadWheel(m, "rear", p.tireWidth)),
+    );
+    this.sprocket.build(["road"], () => only(createCassette(m)));
+    this.pedals.forEach((slot, i) =>
+      slot.build(["road"], () => only(createRoadPedal(m, i ? -1 : 1))),
+    );
+    this.derailleur.build([gear, cageAngle], () => {
+      const { part, pulleys } = createDerailleur(m, gear, cageAngle);
+      return { objects: [part], extra: pulleys };
+    });
+  }
+
+  /** Moves the parts; returns the distance covered by the bike, in mm */
+  move(pose: DrivetrainPose, display: Display): number {
+    const { spec } = this;
+    if (!spec) return 0;
+    const { params: p, geometry: g, style } = spec;
+    this.crankset.rotation.z = pose.crank;
+    this.sprocket.rotation.z = pose.sprocket;
+    this.rearWheel.rotation.z = pose.wheel;
+    this.pedals.forEach((pedal, i) => {
+      // Feet stay level
+      const a = pose.crank + i * Math.PI;
+      pedal.position.set(
+        g.bb.x + p.crankLength * Math.cos(a),
+        g.bb.y + p.crankLength * Math.sin(a),
+        0,
+      );
+    });
+    this.derailleur.extra?.forEach((pulley, i) => {
+      pulley.rotation.z = pose.pulleys[i];
+    });
+    const turn = this.previousWheel - pose.wheel;
+    const forward = Math.atan2(Math.sin(turn), Math.cos(turn));
+    this.previousWheel = pose.wheel;
+    this.frontWheel.rotation.z -= forward;
+
+    this.chain.update(pose, {
+      narrow: style === "road" ? 0.56 : 1,
+      colored: display.debug,
+      marked: display.marked || display.debug,
+    });
+    this.frame.visible = display.frame;
+    this.cockpit.visible = this.saddle.visible = display.frame;
+    this.frontWheel.visible = this.rearWheel.visible = display.wheels;
+    this.skeleton.visible = display.debug;
+    return forward * g.wheelRadius;
+  }
+}
