@@ -249,6 +249,15 @@ export const PRESETS: readonly Preset[] = [
 ];
 
 /**
+ * Track ends around the published chainstay. Their length is not published: this
+ * is the usual one.
+ */
+export const slotAround = (chainstay: number) => ({
+  min: Math.round(chainstay) - 8,
+  max: Math.round(chainstay) + 12,
+});
+
+/**
  * Even number of links whose tensioned chain is the closest to a chainstay, and
  * the chainstay it gives: the wheel slides in the track ends.
  */

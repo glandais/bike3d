@@ -8,11 +8,11 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "./geometry.ts";
-import { PRESETS, fitChain } from "./presets.ts";
+import { PRESETS, fitChain, slotAround } from "./presets.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
 import { CASSETTE, DerailleurDrive } from "./sim/derailleur.ts";
 import { FixedDrive } from "./sim/fixed.ts";
-import { createState, type State } from "./state.ts";
+import { createState, type AxleSlot, type State } from "./state.ts";
 import {
   byId,
   checkbox,
@@ -28,8 +28,16 @@ import { Viewer } from "./view/viewer.ts";
 
 const MIN_CHAINSTAY = 350;
 const MAX_CHAINSTAY = 450;
+/** Shortest track ends */
+const MIN_SLOT = 2;
 /** A tab in the background does not catch up, ms */
 const MAX_FRAME = 100;
+
+interface GeometryOptions {
+  step?: number;
+  unit?: string;
+  only?: BikeStyle;
+}
 
 let state: State = createState();
 let geometry: BikeGeometry;
@@ -58,6 +66,7 @@ function update(): void {
     params: { ...params },
     geometry,
     chainring,
+    slot: { ...state.slot },
     sprocket: state.sprocket,
     gear: state.gear,
     cageAngle: derailleur.cageAngle,
@@ -106,11 +115,15 @@ function showFit(): void {
   const ideal = idealChainstay();
   const slack = ideal === null ? -Infinity : ideal - bike().params.chainStay;
   const reachable =
-    ideal !== null && ideal >= MIN_CHAINSTAY && ideal <= MAX_CHAINSTAY;
+    ideal !== null && ideal >= state.slot.min && ideal <= state.slot.max;
   let text = "Chain well tensioned";
   if (slack < -0.15) text = "Chain too short";
   else if (slack > 0.3) text = "Chain loose";
-  if (Math.abs(slack) > 0.05 && ideal) text += `, tight at ${ideal} mm`;
+  if (Math.abs(slack) > 0.05 && ideal) {
+    text += reachable
+      ? `, tight at ${ideal} mm`
+      : `: needs ${ideal} mm, out of the track ends`;
+  }
   byId("fit-text").textContent = text;
   byId<HTMLButtonElement>("fit-button").disabled =
     !reachable || Math.abs(slack) < 0.005;
@@ -142,9 +155,10 @@ function applyPreset(name: string): void {
     );
     Object.assign(state, { sprocket, links, wear: 0 });
     bike().params.chainStay = chainstay;
+    state.slot = slotAround(params.chainStay);
   } else if (state.style === "track") {
-    const { sprocket, links, wear } = createState();
-    Object.assign(state, { sprocket, links, wear });
+    const { sprocket, links, wear, slot } = createState();
+    Object.assign(state, { sprocket, links, wear, slot });
   }
   restart();
 }
@@ -246,36 +260,63 @@ function setupControls(): void {
     set: (v) => (state.wear = v),
   });
 
-  // The chainstay needs 1/100 mm on a fixed gear: it sets the chain tension
-  const showFine = slider(drivetrain, {
-    label: "Chainstay, fine",
-    min: 0,
-    max: 0.99,
+  // It needs 1/100 mm on a fixed gear, as it sets the tension of the chain
+  const showWheel = slider(drivetrain, {
+    label: "Wheel in the track ends",
+    min: () => state.slot.min,
+    max: () => state.slot.max,
     step: 0.01,
     only: "track",
-    format: () => `${bike().params.chainStay.toFixed(2)} mm`,
-    get: () => bike().params.chainStay % 1,
+    format: (v) => `${v.toFixed(2)} mm`,
+    get: () => bike().params.chainStay,
     set: (v) => {
-      const { params } = bike();
-      params.chainStay = Math.floor(params.chainStay) + v;
-      bike().preset = "";
-      showPresets();
-      showCoarse();
+      bike().params.chainStay = v;
       update();
     },
   });
+  refreshers.push(showWheel);
+  /** The frame changes: the wheel has to stay in its track ends */
+  const resizeSlot = (slot: AxleSlot) => {
+    state.slot = slot;
+    const { params } = state.bikes.track;
+    params.chainStay = Math.min(Math.max(params.chainStay, slot.min), slot.max);
+    state.bikes.track.preset = "";
+    restart();
+  };
+  const slotEnd = (label: string, end: "min" | "max") =>
+    refreshers.push(
+      slider(byId("geometry"), {
+        label,
+        min: MIN_CHAINSTAY,
+        max: MAX_CHAINSTAY,
+        only: "track",
+        format: (v) => `${v} mm`,
+        get: () => state.slot[end],
+        set: (v) => {
+          const { min, max } = state.slot;
+          resizeSlot(
+            end === "min"
+              ? { min: v, max: Math.max(max, v + MIN_SLOT) }
+              : { min: Math.min(min, v - MIN_SLOT), max: v },
+          );
+        },
+      }),
+    );
+  slotEnd("Chainstay, front of the track ends", "min");
+  slotEnd("Chainstay, rear of the track ends", "max");
   const setupGeometry = (
     key: keyof GeometryParams,
     label: string,
     min: number,
     max: number,
-    { step = 1, unit = " mm" } = {},
+    { step = 1, unit = " mm", only }: GeometryOptions = {},
   ) =>
     slider(byId("geometry"), {
       label,
       min,
       max,
       step,
+      only,
       format: (v) => `${Math.round(v * 100) / 100}${unit}`,
       get: () => bike().params[key],
       set: (v) => {
@@ -283,19 +324,13 @@ function setupControls(): void {
         bike().preset = "";
         showPresets();
         update();
-        if (key === "chainStay") showFine();
       },
     });
   const angle = { step: 0.1, unit: "°" };
-  const showCoarse = setupGeometry(
-    "chainStay",
-    "Chainstay",
-    MIN_CHAINSTAY,
-    MAX_CHAINSTAY,
-  );
   refreshers.push(
-    showFine,
-    showCoarse,
+    setupGeometry("chainStay", "Chainstay", MIN_CHAINSTAY, MAX_CHAINSTAY, {
+      only: "road",
+    }),
     setupGeometry("stack", "Stack", 450, 650),
     setupGeometry("reach", "Reach", 300, 450),
     setupGeometry("bbDrop", "Bottom bracket drop", 0, 100),
@@ -348,10 +383,13 @@ function setupControls(): void {
       state.wear = 0;
       bike().chainring = found.chainring;
       bike().params.chainStay = found.chainstay;
-      bike().preset = "";
       restart();
     },
+    (min, max) => {
+      if (max - min >= MIN_SLOT) resizeSlot({ min, max });
+    },
   );
+  refreshers.push(() => finder.setSlot(state.slot.min, state.slot.max));
   byId("preset").addEventListener("change", (e) =>
     applyPreset((e.target as HTMLSelectElement).value),
   );
@@ -359,7 +397,6 @@ function setupControls(): void {
   byId("fit-button").addEventListener("click", () => {
     const ideal = idealChainstay();
     if (ideal) bike().params.chainStay = ideal;
-    bike().preset = "";
     restart();
   });
   byId("reset").addEventListener("click", () => {

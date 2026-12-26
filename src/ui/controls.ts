@@ -27,9 +27,11 @@ interface Control<T> {
   only?: BikeStyle;
 }
 
+type Limit = number | (() => number);
+
 export interface SliderOptions extends Control<number> {
-  min: number;
-  max: number;
+  min: Limit;
+  max: Limit;
   step?: number;
   format?: (value: number) => string;
 }
@@ -40,11 +42,14 @@ export function slider(
 ): Refresh {
   const output = create("output");
   const input = create("input", { type: "range" });
-  Object.assign(input, { min, max, step });
+  const value = (limit: Limit) =>
+    typeof limit === "function" ? limit() : limit;
+  Object.assign(input, { step });
   const row = create("label", { className: "slider" }, label, output, input);
   if (only) row.dataset.only = only;
   parent.append(row);
   const refresh = () => {
+    Object.assign(input, { min: value(min), max: value(max) });
     input.valueAsNumber = get();
     output.textContent = format(get());
   };

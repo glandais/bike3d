@@ -4,6 +4,12 @@ import {
   type GeometryParams,
 } from "./geometry.ts";
 
+/** Chainstay with the axle at the front and at the rear of the track ends, mm */
+export interface AxleSlot {
+  min: number;
+  max: number;
+}
+
 export interface BikeState {
   params: GeometryParams;
   /** Teeth */
@@ -16,6 +22,8 @@ export interface BikeState {
 export interface State {
   style: BikeStyle;
   bikes: Record<BikeStyle, BikeState>;
+  /** Of the track bike: the wheel slides there, the frame does not change */
+  slot: AxleSlot;
   /** Teeth of the fixed sprocket */
   sprocket: number;
   links: number;
@@ -49,6 +57,7 @@ export const createState = (style: BikeStyle = "track"): State => ({
       preset: "",
     },
   },
+  slot: { min: 392, max: 412 },
   sprocket: 15,
   links: 98,
   wear: 0,

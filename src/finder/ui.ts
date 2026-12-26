@@ -38,8 +38,8 @@ const RANGES: RangeConfig[] = [
     min: 350,
     max: 450,
     step: 1,
-    from: 381,
-    to: 396,
+    from: 392,
+    to: 412,
   },
   {
     name: "ratio",
@@ -112,6 +112,8 @@ export class FinderUi {
     /** In mm */
     wheelRadius: () => number,
     apply: (found: FoundDrivetrain) => void,
+    /** The track ends of the bike have to follow these limits */
+    resizeSlot: (min: number, max: number) => void,
   ) {
     this.element = element;
     this.wheelRadius = wheelRadius;
@@ -146,6 +148,14 @@ export class FinderUi {
     form.append(
       create("button", { type: "submit", className: "primary" }, "Find"),
     );
+    for (const input of this.ranges.get("cs")!) {
+      input.addEventListener("change", () => {
+        const [min, max] = this.ranges.get("cs")!;
+        if (min.validity.valid && max.validity.valid) {
+          resizeSlot(min.valueAsNumber, max.valueAsNumber);
+        }
+      });
+    }
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       this.search();
@@ -181,6 +191,17 @@ export class FinderUi {
   toggle(open = this.element.hidden === true): void {
     this.element.hidden = !open;
     if (open && !this.results.hasChildNodes()) this.search();
+  }
+
+  /** Follows the track ends of the bike */
+  setSlot(min: number, max: number): void {
+    const [from, to] = this.ranges.get("cs")!;
+    if (from.valueAsNumber === min && to.valueAsNumber === max) return;
+    from.valueAsNumber = min;
+    to.valueAsNumber = max;
+    if (!this.inputs) return;
+    if (this.element.hidden) this.results.replaceChildren();
+    else this.search();
   }
 
   private getInputs(): FinderInputs {

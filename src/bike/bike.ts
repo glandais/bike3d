@@ -1,5 +1,11 @@
 import * as THREE from "three";
-import type { BikeGeometry, BikeStyle, GeometryParams } from "../geometry.ts";
+import {
+  computeGeometry,
+  type BikeGeometry,
+  type BikeStyle,
+  type GeometryParams,
+} from "../geometry.ts";
+import type { AxleSlot } from "../state.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import { ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
@@ -26,7 +32,7 @@ import {
   createTrackPedal,
   createTrackSprocket,
 } from "./track/drivetrain.ts";
-import { createTrackFrame } from "./track/frame.ts";
+import { createRearAxle, createTrackFrame } from "./track/frame.ts";
 import { createTrackWheel } from "./track/wheel.ts";
 
 export interface BikeSpec {
@@ -35,6 +41,8 @@ export interface BikeSpec {
   geometry: BikeGeometry;
   /** Teeth */
   chainring: number;
+  /** Track ends, for a track bike */
+  slot: AxleSlot;
   /** Teeth, for a track bike */
   sprocket: number;
   /** Index in the cassette and angle of the cage, for a road bike */
@@ -88,6 +96,7 @@ const only = (...objects: THREE.Object3D[]) => ({ objects, extra: null });
 export class Bike extends THREE.Group {
   private readonly materials = createMaterials();
   private readonly frame = new Slot();
+  private readonly rearAxle = new Slot();
   private readonly cockpit = new Slot();
   private readonly saddle = new Slot();
   private readonly frontWheel = new Slot();
@@ -108,6 +117,7 @@ export class Bike extends THREE.Group {
     super();
     this.add(
       this.frame,
+      this.rearAxle,
       this.cockpit,
       this.saddle,
       this.frontWheel,
@@ -156,9 +166,19 @@ export class Bike extends THREE.Group {
     this.position.set(-g.bb.x, g.wheelRadius, 0);
   }
 
-  private updateTrack({ params: p, geometry: g, sprocket }: BikeSpec): void {
+  private updateTrack(spec: BikeSpec): void {
+    const { params: p, geometry: g, sprocket, slot } = spec;
     const m = this.materials;
-    this.frame.build(["track", p], () => only(createTrackFrame(m, p, g)));
+    // The frame is the same wherever the wheel is in the track ends
+    const rearmost = { ...p, chainStay: slot.max };
+    const frameGeometry = computeGeometry(rearmost);
+    const foremost = computeGeometry({ ...p, chainStay: slot.min });
+    const travel = frameGeometry.bb.x - foremost.bb.x;
+    this.frame.build(["track", rearmost, travel], () =>
+      only(createTrackFrame(m, rearmost, frameGeometry, travel)),
+    );
+    this.frame.position.x = g.bb.x - frameGeometry.bb.x;
+    this.rearAxle.build(["track"], () => only(createRearAxle(m)));
     this.cockpit.build(["track"], () => only());
     this.saddle.build(["track"], () => only());
     for (const wheel of [this.frontWheel, this.rearWheel]) {
@@ -181,6 +201,8 @@ export class Bike extends THREE.Group {
   private updateRoad(spec: BikeSpec): void {
     const { params: p, geometry: g, gear, cageAngle } = spec;
     const m = this.materials;
+    this.frame.position.x = 0;
+    this.rearAxle.build(["road"], () => only());
     this.frame.build(["road", p], () =>
       only(
         createRoadFrame(m, g),
@@ -240,6 +262,7 @@ export class Bike extends THREE.Group {
       marked: display.marked || display.debug,
     });
     this.frame.visible = display.frame;
+    this.rearAxle.visible = display.wheels;
     this.cockpit.visible = this.saddle.visible = display.frame;
     this.frontWheel.visible = this.rearWheel.visible = display.wheels;
     this.skeleton.visible = display.debug;

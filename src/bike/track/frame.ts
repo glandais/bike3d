@@ -350,11 +350,15 @@ function addCockpit(frame: THREE.Group, rig: Rig, materials: Materials): void {
   }
 }
 
-/** Everything which doesn't move: main triangle, fork, saddle, handlebar */
+/**
+ * The frame, with its fork, saddle and handlebar. The rear axle, at the origin,
+ * is at the rear of the track ends; it can go forward by the travel, in mm.
+ */
 export function createTrackFrame(
   materials: Materials,
   p: GeometryParams,
   g: BikeGeometry,
+  travel: number,
 ): THREE.Group {
   const rig = createRig(p, g);
   const frame = new THREE.Group();
@@ -407,20 +411,27 @@ export function createTrackFrame(
     );
     frame.add(logo);
   }
-  addRearTriangle(frame, rig, materials);
+  addRearTriangle(frame, rig, travel, materials);
   return frame;
 }
 
-/** Track end, open to the rear, centred on the axle */
+/** Axle and nuts of the rear wheel, which slides in the track ends */
+export function createRearAxle(materials: Materials): THREE.Group {
+  const axle = new THREE.Group();
+  addAxle(axle, v3(0, 0), 59, 5, materials);
+  return axle;
+}
+
+/** Track end, open to the rear: the front part is moved by the travel */
 const TRACK_END: [number, number][] = [
-  [-24, 5],
+  [-12, 5],
   [14, 5],
   [17.5, 3.5],
   [19, 0],
   [17.5, -3.5],
   [14, -5],
-  [-24, -5],
-  [-25, -13],
+  [-12, -5],
+  [-13, -13],
   [8, -15],
   [36, -8],
   [39, 5],
@@ -428,17 +439,18 @@ const TRACK_END: [number, number][] = [
   [19, 30],
   [8, 30],
   [3, 14],
-  [-25, 13],
+  [-13, 13],
 ];
 
-/** Stays, track ends and rear axle */
+/** Stays and track ends */
 function addRearTriangle(
   group: THREE.Group,
   rig: Rig,
+  travel: number,
   materials: Materials,
 ): void {
   const { paint, chrome } = materials;
-  const at = (x: number, y: number, z: number) => v3(x, y, z);
+  const at = (x: number, y: number, z: number) => v3(x + travel, y, z);
   /** Point at a distance of the bottom bracket, towards the hub */
   const stay = (d: number, z: number) =>
     rig.bb
@@ -446,6 +458,9 @@ function addRearTriangle(
       .multiplyScalar(1 - d / rig.bb.length())
       .setZ(z);
   const length = rig.bb.length();
+  const outline = polygon(
+    TRACK_END.map(([x, y]) => [x > 0 ? x + travel : x, y]),
+  );
 
   for (const side of [1, -1]) {
     // Between the tyre and the chainring, then around the sprocket
@@ -454,7 +469,7 @@ function addRearTriangle(
         stay(8, side * 21),
         stay(63, side * 26.5),
         stay(126, side * (TRACK_CHAIN_LINE - 13)),
-        stay(length - 121, side * 46),
+        stay(length - 121 - travel, side * 46),
         at(32, -2, side * 61),
       ],
       60,
@@ -488,9 +503,8 @@ function addRearTriangle(
         .translate(end.x, end.y, end.z);
       addMesh(group, dome, paint);
     }
-    const trackEnd = plate(polygon(TRACK_END), 59, 64, 0.6);
+    const trackEnd = plate(outline, 59, 64, 0.6);
     trackEnd.translate(0, 0, side > 0 ? 0 : -123);
     addMesh(group, trackEnd, chrome);
   }
-  addAxle(group, v3(0, 0), 59, 5, materials);
 }
