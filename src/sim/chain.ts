@@ -1,0 +1,66 @@
+/** Roller chain pitch: half an inch, in mm */
+export const PITCH = 12.7;
+
+/** Distance between the centre plane of a track bike and its chain, in mm */
+export const TRACK_CHAIN_LINE = 42;
+
+/** Radius of the circle through the chain pins around a sprocket */
+export const pitchRadius = (teeth: number): number =>
+  PITCH / (2 * Math.sin(Math.PI / teeth));
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/**
+ * Spots of the tire worn by the skids of a fixed gear: with always the same
+ * foot forward, and with both.
+ */
+export function computeSkidPatches(
+  chainring: number,
+  sprocket: number,
+): [number, number] {
+  const divisor = gcd(chainring, sprocket);
+  const patches = sprocket / divisor;
+  return [patches, (chainring / divisor) % 2 ? patches * 2 : patches];
+}
+
+/** What the simulation of a fixed gear needs to know */
+export interface ChainSetup {
+  /** Teeth */
+  chainring: number;
+  /** Teeth */
+  sprocket: number;
+  /** Rear hub to bottom bracket, mm */
+  chainstay: number;
+  /** Bottom bracket below the rear hub, mm: gives the direction of gravity */
+  bbDrop: number;
+  links: number;
+  /** Elongation of the chain: 0.01 is 1% */
+  wear: number;
+}
+
+/**
+ * Simulation of the chain of a fixed gear.
+ * Drivetrain plane, in mm: origin on the rear hub, bottom bracket along +x,
+ * y up (the plane is tilted by the bottom bracket drop on the bike).
+ * Angles are trigonometric: they decrease when the bike goes forward.
+ */
+export interface ChainSimulator {
+  /** Applies new dimensions; the chain is put back when it has to be */
+  configure(setup: ChainSetup): void;
+  /** Puts the chain back on the teeth, at rest */
+  reset(): void;
+  /** Moves forward in time, dt in seconds of simulated time */
+  step(dt: number, rpm: number): void;
+  /** x, y of the pins */
+  readonly pins: Float64Array;
+  /** A roller seat of the chainring is at this angle */
+  readonly crankAngle: number;
+  /** A roller seat of the sprocket is at this angle */
+  readonly sprocketAngle: number;
+  /** Angular speed of the rear wheel, rad/s, positive when going forward */
+  readonly wheelSpeed: number;
+  /** Load of each link, from pin i to i + 1, -1: squeezed, 1: overstretched */
+  readonly load: Float64Array;
+  /** Values for the debug overlay */
+  debugLines(): string[];
+}
