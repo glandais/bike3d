@@ -19,9 +19,8 @@ import {
   handlebarCenter,
   saddlePosition,
 } from "./road/cockpit.ts";
+import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
-  FrontDerailleurView,
-  RearDerailleurView,
   createCassette,
   createRoadCrankset,
   createRoadPedal,
