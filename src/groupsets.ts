@@ -22,6 +22,7 @@ export interface Groupset {
   /** Time to move by one cog, and by one chainring, s */
   shiftTime: { rear: number; front: number };
   control: RoadParts["control"];
+  style: RoadParts["style"];
 }
 
 const ELECTRONIC = {
@@ -57,6 +58,7 @@ const SHIMANO_12 = {
   cogGap: 6,
   extraLinks: 2,
   arms: 4,
+  style: "shimano" as const,
 };
 
 const SRAM_12 = {
@@ -75,6 +77,7 @@ const SRAM_12 = {
   cogGap: 10,
   extraLinks: 2,
   arms: 0,
+  style: "sram" as const,
   ...WIRELESS,
 };
 
@@ -179,6 +182,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chainLine: double(43.5),
     cageLength: SHORT_CAGE,
     arms: 5,
+    style: "classic",
     ...MECHANICAL,
   },
   {
@@ -265,6 +269,7 @@ export const GROUPSETS: readonly Groupset[] = [
     ...SHIMANO_12,
     id: "campagnolo-12",
     name: "Campagnolo Super Record Wireless, 2×12",
+    style: "campagnolo",
     chainrings: [
       [29, 45],
       [32, 48],
@@ -287,6 +292,7 @@ export const GROUPSETS: readonly Groupset[] = [
     ...SHIMANO_12,
     id: "campagnolo-13",
     name: "Campagnolo Super Record 13, 2×13",
+    style: "campagnolo",
     chainrings: [
       [29, 45],
       [32, 48],
@@ -314,6 +320,7 @@ export const GROUPSETS: readonly Groupset[] = [
     ...SHIMANO_12,
     id: "campagnolo-ekar",
     name: "Campagnolo Ekar, 1×13 (gravel)",
+    style: "campagnolo",
     chainrings: [[38], [40], [42], [44]],
     cassettes: {
       "9-36": [9, 10, 11, 12, 13, 14, 16, 18, 20, 23, 27, 31, 36],
@@ -363,5 +370,6 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     control: g.control,
     chain: g.chain,
     arms: g.arms,
+    style: g.style,
   };
 }

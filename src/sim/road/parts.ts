@@ -18,6 +18,8 @@ export interface RoadParts {
   frontSpeed: number;
   control: "cable" | "wire" | "wireless";
   chain: { width: number; flatTop: boolean };
+  /** Look of the parts */
+  style: "shimano" | "classic" | "sram" | "campagnolo";
   /** Of the crankset, 0: the chainrings are on the axle */
   arms: number;
 }
