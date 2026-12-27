@@ -28,6 +28,36 @@ export function keyed(...keys: [number, number][]): (t: number) => number {
   };
 }
 
+/** Curve through [t, value] keys, without the flat steps of `keyed` */
+export function splined(...keys: [number, number][]): (t: number) => number {
+  const slope = (i: number, j: number) =>
+    (keys[j][1] - keys[i][1]) / (keys[j][0] - keys[i][0]);
+  const last = keys.length - 1;
+  const slopes = keys.map((_, i) => {
+    if (i === 0) return slope(0, 1);
+    if (i === last) return slope(last - 1, last);
+    const [a, b] = [slope(i - 1, i), slope(i, i + 1)];
+    // Harmonic mean: never goes beyond the keys
+    return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+  });
+  return (t) => {
+    if (t <= keys[0][0]) return keys[0][1];
+    if (t >= keys[last][0]) return keys[last][1];
+    const i = keys.findIndex(([k]) => k > t) - 1;
+    const [t0, v0] = keys[i];
+    const [t1, v1] = keys[i + 1];
+    const d = t1 - t0;
+    const k = (t - t0) / d;
+    const [k2, k3] = [k * k, k * k * k];
+    return (
+      v0 * (2 * k3 - 3 * k2 + 1) +
+      v1 * (3 * k2 - 2 * k3) +
+      slopes[i] * d * (k3 - 2 * k2 + k) +
+      slopes[i + 1] * d * (k3 - k2)
+    );
+  };
+}
+
 /** Cross section: [side, up] for a position along the curve and an angle */
 export type Section = (t: number, theta: number) => [number, number];
 
@@ -274,6 +304,137 @@ export function plate(
     curveSegments,
   });
   geometry.translate(0, 0, z0 + bevel);
+  return geometry;
+}
+
+/** Signed distance to the outline of a flat shape, positive inside; or height */
+export type Field = (x: number, y: number) => number;
+
+/** Union of two shapes with a fillet; k: size of the fillet */
+export function blend(a: number, b: number, k: number): number {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + (h * h * k) / 4;
+}
+
+/** How much a surface falls at a distance d of an edge rounded to a radius r */
+export const roundOff = (d: number, r: number): number =>
+  d >= r ? 0 : r - Math.sqrt(r * r - (r - Math.max(d, 0)) ** 2);
+
+/**
+ * Solid between two heights, inside an outline: for forged or molded parts.
+ * The mesh follows the lines at the given distances of the outline, to have
+ * clean rounded edges.
+ */
+export function relief(
+  inside: Field,
+  [x0, y0, x1, y1]: [number, number, number, number],
+  {
+    top,
+    bottom,
+    step = 3,
+    edges = [],
+  }: { top: Field; bottom: Field; step?: number; edges?: number[] },
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const index: number[] = [];
+  const slope = (f: Field, x: number, y: number) => [
+    (f(x + 0.1, y) - f(x - 0.1, y)) * 5,
+    (f(x, y + 0.1) - f(x, y - 0.1)) * 5,
+  ];
+  const add = (p: number[], n: number[]) => {
+    const length = Math.hypot(...n) || 1;
+    normals.push(...n.map((v) => v / length));
+    return positions.push(...p) / 3 - 1;
+  };
+  /** Corner of the mesh, d: distance to the outline */
+  interface Corner {
+    key: number;
+    x: number;
+    y: number;
+    d: number;
+  }
+  // On the top and the bottom, then on the side for the corners of the outline
+  const seen = new Map<number, number>();
+  const vertex = ({ key, x, y, d }: Corner) => {
+    const known = seen.get(key);
+    if (known !== undefined) return known;
+    const outline = d === 0;
+    const [ex, ey] = outline ? slope(inside, x, y) : [0, 0];
+    // The rounded edges are vertical on the outline: look just inside
+    const [sx, sy] = [x + ex * 0.3, y + ey * 0.3];
+    const [high, low] = [top(x, y), bottom(x, y)];
+    const [tx, ty] = slope(top, sx, sy);
+    const [bx, by] = slope(bottom, sx, sy);
+    const first = add([x, y, high], [-tx, -ty, 1]);
+    add([x, y, low], [bx, by, -1]);
+    if (outline) {
+      add([x, y, high], [-ex, -ey, 0]);
+      add([x, y, low], [-ex, -ey, 0]);
+    }
+    seen.set(key, first);
+    return first;
+  };
+
+  const nx = Math.ceil((x1 - x0) / step);
+  const ny = Math.ceil((y1 - y0) / step);
+  const levels = [0, ...edges];
+  const stride = 2 * levels.length + 1;
+  const grid: Corner[] = [];
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const [x, y] = [x0 + i * step, y0 + j * step];
+      const key = grid.length * stride;
+      grid.push({ key, x, y, d: inside(x, y) + 1e-6 });
+    }
+  }
+  /** Keeps what is above a level, or below it */
+  const clip = (polygon: Corner[], level: number, above: boolean) => {
+    const value = levels[level];
+    const kept = (c: Corner) => (above ? c.d >= value : c.d <= value);
+    return polygon.flatMap((a, i) => {
+      const b = polygon[(i + 1) % polygon.length];
+      const result = kept(a) ? [a] : [];
+      if (kept(a) === kept(b) || a.d === value || b.d === value) return result;
+      const t = (value - a.d) / (b.d - a.d);
+      // Same key from both sides of the edge: horizontal or vertical
+      const [from, to] = [a, b].map((c) => Math.floor(c.key / stride));
+      const direction = Math.abs(a.y - b.y) < 1e-9 ? 1 : 2;
+      const [x, y] = [a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)];
+      const key = Math.min(from, to) * stride + 2 * level + direction;
+      return [...result, { key, x, y, d: value }];
+    });
+  };
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const c = j * (nx + 1) + i;
+      const cell = [c, c + 1, c + nx + 2, c + nx + 1].map((k) => grid[k]);
+      levels.forEach((_, level) => {
+        let polygon = clip(cell, level, true);
+        if (level + 1 < levels.length) {
+          polygon = clip(polygon, level + 1, false);
+        }
+        const v = polygon.map(vertex);
+        for (let k = 2; k < v.length; k++) {
+          index.push(v[0], v[k - 1], v[k], v[0] + 1, v[k] + 1, v[k - 1] + 1);
+        }
+        if (level > 0) return;
+        polygon.forEach((a, k) => {
+          const next = (k + 1) % polygon.length;
+          if (a.d !== 0 || polygon[next].d !== 0) return;
+          const [p, q] = [v[k], v[next]];
+          index.push(p + 3, q + 3, q + 2, p + 3, q + 2, p + 2);
+        });
+      });
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(index);
   return geometry;
 }
 

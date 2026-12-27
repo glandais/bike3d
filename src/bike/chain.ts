@@ -4,42 +4,77 @@ import type { DrivetrainPose } from "../sim/pose.ts";
 import { decal } from "./decals.ts";
 import type { Materials } from "./materials.ts";
 import { v3 } from "./shapes.ts";
-import { lathe, plate } from "./tubes.ts";
+import { lathe, polygon, stamped } from "./tubes.ts";
 
 const MAX_LINKS = 256;
 /** Width over the pins of the drawn chain, mm */
 export const CHAIN_WIDTH = 10;
-const PLATE = 1.1;
-const INNER_Z = 2.6;
-const OUTER_Z = 3.9;
+const PLATE = 1.3;
+const INNER_Z = 2.7;
+const OUTER_Z = 4.05;
+const ROLLER = 3.85;
+/** Half height of the plates around the pins, then between them */
+const HEAD = 4.35;
+const WAIST = 2.9;
 const LATERAL = v3(0, 0, 1);
 const WHITE = new THREE.Color("#fff");
 // Brighter than white, as it is multiplied by the color of the steel
 const HIGHLIGHT = new THREE.Color(5, 0.8, 0);
 
+/** Points of an arc around a pin, angles in degrees */
+const arc = (x: number, r: number, from: number, to: number, n: number) =>
+  Array.from({ length: n + 1 }, (_, i): [number, number] => {
+    const a = THREE.MathUtils.degToRad(from + ((to - from) * i) / n);
+    return [x + r * Math.cos(a), r * Math.sin(a)];
+  });
+
 /** Side plate of a link; flat: the edge away from the sprockets is straight */
 function plateShape(flat: boolean): THREE.Shape {
-  const r = 4.6;
-  const waist = 3.5;
-  const p = PITCH;
-  const s = new THREE.Shape();
-  s.absarc(0, 0, r, Math.PI / 2, (3 * Math.PI) / 2, false);
-  s.bezierCurveTo(p / 8, -r, p / 4, -waist, p / 2, -waist);
-  s.bezierCurveTo((3 * p) / 4, -waist, (7 * p) / 8, -r, p, -r);
-  if (flat) {
-    s.absarc(p, 0, r, -Math.PI / 2, 0.2, false);
-    s.lineTo(p + r - 0.6, 3.6);
-    s.lineTo(-r + 0.6, 3.6);
-    return s;
-  }
-  s.absarc(p, 0, r, -Math.PI / 2, Math.PI / 2, false);
-  s.bezierCurveTo((7 * p) / 8, r, (3 * p) / 4, waist, p / 2, waist);
-  s.bezierCurveTo(p / 4, waist, p / 8, r, 0, r);
-  return s;
+  // Between the heads, the edge is hollow
+  const hollow: [number, number][] = [0.27, 0.39, 0.5, 0.61, 0.73].map((t) => [
+    t * PITCH,
+    -WAIST - (HEAD - WAIST) * (2 * Math.abs(2 * t - 1)) ** 2 * 0.7,
+  ]);
+  const top: [number, number][] = flat
+    ? []
+    : hollow.map(([x, y]): [number, number] => [PITCH - x, -y]);
+  return polygon([
+    ...arc(0, HEAD, 90, 290, 7),
+    ...hollow,
+    ...arc(PITCH, HEAD, 250, 450, 7),
+    ...top,
+  ]);
 }
 
-function plateAt(z: number, flat: boolean): THREE.BufferGeometry {
-  return plate(plateShape(flat), z - PLATE / 2, z + PLATE / 2, 0.25, 12);
+/** Openings of the light flat top chains, above the middle of the pins */
+function flatTopHole(outer: boolean): THREE.Path {
+  const half = PITCH / 2;
+  const [y, top, bottom] = outer ? [-0.4, 3.5, 2.6] : [1.3, 3.9, 3.9];
+  return new THREE.Path([
+    new THREE.Vector2(half - top, 2.6),
+    new THREE.Vector2(half + top, 2.6),
+    new THREE.Vector2(half + bottom, y),
+    new THREE.Vector2(half - bottom, y),
+  ]);
+}
+
+/** Lock of the quick link: the pin slides in this slot */
+function lockSlot(): THREE.Path {
+  const path = new THREE.Path();
+  path.absarc(3.4, 0, 1.5, Math.PI / 2, -Math.PI / 2, true);
+  path.absarc(0, 0, 2.2, -0.7, 0.7, true);
+  path.closePath();
+  return path;
+}
+
+function plateAt(z: number, flat: boolean, hole?: THREE.Path) {
+  const shape = plateShape(flat);
+  if (hole) shape.holes.push(hole);
+  return stamped(shape, z - PLATE / 2, z + PLATE / 2, {
+    chamfer: 0.35,
+    side: Math.sign(z),
+    curveSegments: 4,
+  });
 }
 
 /** Cranked plate of the half link closing a chain with an odd length */
@@ -68,6 +103,7 @@ export class ChainView {
   private outer: THREE.InstancedMesh[];
   private inner: THREE.InstancedMesh[];
   private half: THREE.InstancedMesh[];
+  private quick: THREE.InstancedMesh[];
   private rollers: THREE.InstancedMesh;
   private pins: THREE.InstancedMesh;
   private brands: THREE.InstancedMesh;
@@ -90,43 +126,52 @@ export class ChainView {
     };
     const cranked = crankedPlate();
     const crankedLeft = cranked.clone().rotateX(Math.PI);
-    this.outer = [OUTER_Z, -OUTER_Z].map((z) =>
-      instanced(plateAt(z, flat), chainOuter),
+    const pair = (z: number, m: THREE.Material, hole?: THREE.Path) =>
+      [z, -z].map((side) => instanced(plateAt(side, flat, hole), m));
+    this.outer = pair(
+      OUTER_Z,
+      chainOuter,
+      flat ? flatTopHole(true) : undefined,
     );
-    this.inner = [INNER_Z, -INNER_Z].map((z) =>
-      instanced(plateAt(z, flat), chainInner),
+    this.inner = pair(
+      INNER_Z,
+      chainInner,
+      flat ? flatTopHole(false) : undefined,
     );
+    this.quick = pair(OUTER_Z, chainOuter, lockSlot());
     this.half = [cranked, crankedLeft].map((g) => instanced(g, chainOuter));
     this.rollers = instanced(
       lathe(
         [
-          [2, -1.9],
-          [3.65, -1.9],
-          [3.65, 1.9],
-          [2, 1.9],
-        ],
-        20,
-      ),
-      steel,
-    );
-    this.pins = instanced(
-      lathe(
-        [
-          [0, -5],
-          [1.6, -5],
-          [1.9, -4.6],
-          [1.9, 4.6],
-          [1.6, 5],
-          [0, 5],
+          [ROLLER, -1.95],
+          [ROLLER, 1.95],
         ],
         16,
       ),
       steel,
     );
+    // Hollow pins, only their ends are visible
+    const end = OUTER_Z + PLATE / 2;
+    this.pins = instanced(
+      lathe(
+        [-1, 1].flatMap((side) => {
+          const profile: [number, number][] = [
+            [0, side * (end - 0.7)],
+            [0.9, side * 5],
+            [1.6, side * 5],
+            [1.8, side * (end - 0.1)],
+          ];
+          return side < 0 ? profile : profile.reverse();
+        }),
+        12,
+      ),
+      steel,
+    );
     const brand = decal(
       "GLA",
-      (x, y) => v3(PITCH / 2 + x, y, OUTER_Z + PLATE / 2 + 0.05),
-      { height: 3.4, color: "#222", font: "bold $px serif" },
+      (x, y) =>
+        v3(PITCH / 2 + x, y - (flat ? 1.6 : 0), OUTER_Z + PLATE / 2 + 0.05),
+      { height: flat ? 2 : 3.4, color: "#222", font: "bold $px serif" },
     );
     this.brands = instanced(brand.geometry, brand.material as THREE.Material);
     this.brands.castShadow = false;
@@ -144,6 +189,7 @@ export class ChainView {
       ...this.outer,
       ...this.inner,
       ...this.half,
+      ...this.quick,
       this.rollers,
       this.pins,
       this.brands,
@@ -163,9 +209,11 @@ export class ChainView {
       this.matrix.makeBasis(x, y, z).setPosition(this.pin);
       const color = colored ? loadColor(load[i], this.color) : WHITE;
       const isHalfLink = n % 2 === 1 && i === n - 1;
-      const plates = isHalfLink ? this.half : i % 2 ? this.outer : this.inner;
+      const isQuickLink = i === 1 && n > 2;
+      const outer = isQuickLink ? this.quick : this.outer;
+      const plates = isHalfLink ? this.half : i % 2 ? outer : this.inner;
       for (const mesh of plates) this.push(mesh, color);
-      if (i % 10 === 1 && !isHalfLink) this.push(this.brands, WHITE);
+      if (i % 10 === 5 && !isHalfLink) this.push(this.brands, WHITE);
 
       this.matrix.makeScale(1, 1, narrow).setPosition(this.pin);
       this.push(this.pins, marked && i === 0 ? HIGHLIGHT : WHITE);

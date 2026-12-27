@@ -1,7 +1,10 @@
 import * as THREE from "three";
 
-const standard = (color: string, roughness: number, metalness = 1) =>
-  new THREE.MeshStandardMaterial({ color, roughness, metalness });
+const standard = (
+  color: THREE.ColorRepresentation,
+  roughness: number,
+  metalness = 1,
+) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
 /** Shared by all the parts, never disposed */
 export function createMaterials() {
@@ -43,7 +46,10 @@ export function createMaterials() {
     black: standard("#17181a", 0.42, 0.7),
     rubber: standard("#17171a", 0.85, 0),
     skinwall: standard("#b98a55", 0.8, 0),
-    tanwall: standard("#9a6a3c", 0.75, 0),
+    screen: standard("#23282b", 0.12, 0),
+    tanwall: standard("#8a6142", 0.75, 0),
+    // Aluminium polished like a mirror, brighter than white in the dim studio
+    silver: standard(new THREE.Color("#d4d6d8").multiplyScalar(1.35), 0.2),
     /** Thin lines painted around the lugs of the steel frame */
     lining: standard("#f3ead6", 0.45, 0),
     copper: standard("#c98055", 0.3),
