@@ -376,6 +376,30 @@ export function relief(
     return first;
   };
 
+  // A shape which goes over the bounds would be open there
+  const crosses = (ax: number, ay: number, bx: number, by: number) => {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / step);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      if (
+        inside(
+          THREE.MathUtils.lerp(ax, bx, t),
+          THREE.MathUtils.lerp(ay, by, t),
+        ) > -1e-3
+      )
+        return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < 20; i++) {
+    const [left, right] = [crosses(x0, y0, x0, y1), crosses(x1, y0, x1, y1)];
+    const [low, high] = [crosses(x0, y0, x1, y0), crosses(x0, y1, x1, y1)];
+    if (!left && !right && !low && !high) break;
+    if (left) x0 -= step;
+    if (right) x1 += step;
+    if (low) y0 -= step;
+    if (high) y1 += step;
+  }
   const nx = Math.ceil((x1 - x0) / step);
   const ny = Math.ceil((y1 - y0) / step);
   const levels = [0, ...edges];
@@ -511,4 +535,32 @@ export class Part extends THREE.Group {
       if (o instanceof THREE.Mesh) o.geometry.dispose();
     });
   }
+}
+
+/** Head of a bolt on a surface, with the socket of an Allen key */
+export function addSocketHead(
+  part: Part,
+  position: THREE.Vector3,
+  dir: THREE.Vector3,
+  [radius, height]: [number, number],
+  [head, socket]: [THREE.Material, THREE.Material],
+): void {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, radius, 0, 2 * Math.PI, false);
+  shape.holes.push(
+    new THREE.Path(
+      Array.from({ length: 6 }, (_, i) =>
+        new THREE.Vector2(0.62 * radius, 0).rotateAround(
+          new THREE.Vector2(),
+          (-i * Math.PI) / 3,
+        ),
+      ),
+    ),
+  );
+  const bolt = new Part();
+  bolt.solid(plate(shape, -0.6, height, radius * 0.08, 8), head);
+  bolt.solid(rod(v3(0, 0, -0.6), v3(0, 0, 0.2), 0.8 * radius), socket);
+  bolt.position.copy(position);
+  bolt.quaternion.setFromUnitVectors(v3(0, 0, 1), dir.clone().normalize());
+  part.add(bolt);
 }

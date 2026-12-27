@@ -442,6 +442,9 @@ function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
   part.add(instanced(screw, m.steel, screws));
 }
 
+/** Split end of the left arm: from the spindle, half width, place of the bolts */
+const EARS = { end: 25, half: 13, bolt: 18.5 };
+
 /** Crank arm along x, on the drive side */
 function createArm(
   m: Materials,
@@ -454,17 +457,32 @@ function createArm(
   const classic = style === "classic";
   const carbon = sram || style === "campagnolo";
   const end = classic ? 15 : 18.5;
-  const hub = classic ? 21 : carbon ? 25 : 22;
+  const hub = classic ? 20 : carbon ? 25 : 21;
+  /** Split and tightened on the spindle by two bolts */
+  const clamped = side < 0 && !carbon;
   const body = classic
-    ? bar([0, 0], [length, 0], 20, end)
-    : bar([0, 0], [length, 0], carbon ? 19.5 : 23, end);
-  const outline: Field = (x, y) =>
-    blend(body(x, y), hub - Math.hypot(x, y), 14);
+    ? bar([0, 0], [length, 0], 17, end)
+    : bar([0, 0], [length, 0], carbon ? 19.5 : 20, end);
+  const ears = convex([
+    [-EARS.end, -EARS.half],
+    [0, -EARS.half],
+    [0, EARS.half],
+    [-EARS.end, EARS.half],
+  ]);
+  const outline: Field = (x, y) => {
+    const d = blend(body(x, y), hub - Math.hypot(x, y), 14);
+    if (!clamped) return d;
+    // Seats of the heads of the bolts, on both sides of the ears
+    const seat = Math.max(x + EARS.bolt - 5, EARS.half - Math.abs(y));
+    return Math.max(Math.min(d, seat), ears(x, y));
+  };
   const inside: Field = (x, y) =>
     Math.min(
       outline(x, y),
       Math.hypot(x - length, y) - 8.4,
       carbon ? Math.hypot(x, y) - 14 : Infinity,
+      clamped ? Math.hypot(x, y) - 12 : Infinity,
+      clamped ? Math.max(Math.abs(y) - 1.1, x + 8) : Infinity,
     );
   const outer = (x: number) =>
     lerp(HUB_FACE, PEDAL_FACE, smoothstep(x, 5, length * 0.75));
@@ -477,10 +495,14 @@ function createArm(
     return z - chamfer - roundOff(d, 2.4);
   };
   const bottom: Field = (x, y) =>
-    lerp(HUB_FACE - 15, PEDAL_FACE - 12.5, smoothstep(x, 20, 75)) +
-    roundOff(outline(x, y), 3);
+    lerp(
+      HUB_FACE - (clamped ? 18.5 : 15),
+      PEDAL_FACE - 12.5,
+      smoothstep(x, 20, 75),
+    ) + roundOff(outline(x, y), 3);
   arm.solid(
-    relief(inside, [-hub - 2, -hub - 2, length + end + 2, hub + 2], {
+    // A row of the mesh is in the slit
+    relief(inside, [-27, -27, length + end + 2, 27], {
       top,
       bottom,
       edges: classic ? [2, 7] : [0.9, 2.4, carbon ? 4 : 5],
@@ -517,16 +539,18 @@ function createArm(
       { segments: 48 },
     );
     arm.solid(cap, m.black);
-  } else if (side < 0) {
-    // The left arm is clamped on the spindle
+  } else if (clamped) {
+    // Cap which sets the play of the bearings
     arm.solid(
       turned(
         [
           [0, HUB_FACE - 2],
           [6, HUB_FACE - 2],
           [7, HUB_FACE + 0.6],
-          [11, HUB_FACE + 0.6],
-          [11.6, HUB_FACE],
+          [12.2, HUB_FACE + 0.6],
+          [12.8, HUB_FACE],
+          [12.8, HUB_FACE - 1],
+          [11.6, HUB_FACE - 1],
           [11.6, HUB_FACE - 6],
           [0, HUB_FACE - 6],
         ],
@@ -534,9 +558,28 @@ function createArm(
       ),
       m.black,
     );
-    for (const z of [HUB_FACE - 11, HUB_FACE - 5]) {
-      const bolt = rod(v3(-14, -hub - 1.5, z), v3(-14, hub + 1.5, z), 2.6);
-      arm.solid(bolt, m.steel);
+    // The two bolts come from opposite sides
+    for (const [z, way] of [
+      [HUB_FACE - 13.6, 1],
+      [HUB_FACE - 5, -1],
+    ]) {
+      const y = (s: number) => v3(-EARS.bolt, way * s, z);
+      const { half } = EARS;
+      arm.solid(rod(y(-half - 0.3), y(half + 0.5), 2.5), m.steel);
+      const head = turned(
+        [
+          [2.1, 0],
+          [4, 0],
+          [4, 3.6],
+          [3.5, 4.1],
+          [2.1, 4.1],
+          [2.1, 1],
+        ],
+        { segments: 24 },
+      );
+      head.rotateX((-way * Math.PI) / 2).translate(-EARS.bolt, way * half, z);
+      arm.solid(head, m.steel);
+      arm.solid(rod(y(half + 0.5), y(half + 1.4), 2.2), m.black);
     }
   }
   return arm;
