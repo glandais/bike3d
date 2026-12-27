@@ -1,3 +1,4 @@
+import { pitchRadius } from "./sim/chain.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
 
 export interface Groupset {
@@ -41,6 +42,12 @@ const MECHANICAL = {
 const SHORT_CAGE = 56;
 const MEDIUM_CAGE = 86;
 const LONG_CAGE = 98;
+
+/**
+ * Chain gap of the SRAM road derailleurs with 2 chainrings, mm, from their
+ * manual, by teeth of the biggest cog
+ */
+const SRAM_GAPS: Record<number, number> = { 28: 12, 30: 10, 33: 5, 36: 5 };
 
 /** From the smallest chainring: 5 mm between them */
 const double = (chainLine: number) => [chainLine - 2.5, chainLine + 2.5];
@@ -367,10 +374,18 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
   const rings = g.chainrings[drivetrain.rings] ?? g.chainrings[g.usual.rings];
   const cogs =
     g.cassettes[drivetrain.cassette] ?? g.cassettes[g.usual.cassette];
-  const maxCog = Math.max(...Object.values(g.cassettes).flat());
-  // Shimano wants a larger gap for the smaller cassettes
-  const spare = maxCog - Math.max(...cogs);
-  const looser = g.style === "shimano" ? Math.min(8, 2 * spare) : 0;
+  const biggest = (teeth: number[]) => teeth[teeth.length - 1];
+  const widest = Object.values(g.cassettes).reduce((a, b) =>
+    biggest(b) > biggest(a) ? b : a,
+  );
+  const maxCog = biggest(widest);
+  const gapFor = (cog: number) => {
+    if (g.style === "sram") return SRAM_GAPS[cog] ?? g.cogGap;
+    // Shimano wants a larger gap for the smaller cassettes
+    if (g.style === "shimano")
+      return g.cogGap + Math.min(8, 2 * (maxCog - cog));
+    return g.cogGap;
+  };
   return {
     chainrings: rings.map((teeth, i) => ({ teeth, z: g.chainLine[i] })),
     cassette: cogs.map((teeth, i) => ({ teeth, z: FIRST_COG - g.pitch * i })),
@@ -378,8 +393,12 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     pulleyTeeth: g.pulleyTeeth,
     cageLength: g.cageLength,
     maxCog,
-    cogGap: g.cogGap + looser,
-    maxCogGap: g.cogGap,
+    coneAngle: Math.atan2(
+      pitchRadius(maxCog) - pitchRadius(widest[0]),
+      g.pitch * (widest.length - 1),
+    ),
+    cogGap: gapFor(biggest(cogs)),
+    maxCogGap: gapFor(maxCog),
     extraLinks: g.extraLinks,
     rearSpeed: g.pitch / g.shiftTime.rear,
     frontSpeed: 5 / g.shiftTime.front,

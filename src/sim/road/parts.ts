@@ -22,6 +22,8 @@ export interface RoadParts {
   cageLength: number;
   /** Teeth of the biggest cog which the derailleur accepts */
   maxCog: number;
+  /** Angle of the cone of the cassette with that cog, from the axle, rad */
+  coneAngle: number;
   /** Between the teeth of the guide pulley and of the biggest cog, mm */
   cogGap: number;
   /** The same with the biggest cog it accepts: gives the size of the derailleur */

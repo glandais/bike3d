@@ -28,7 +28,11 @@ interface Layout {
   side?: number;
   /** Usual direction of the cage on the biggest cog, when it matters */
   usual?: number;
-  /** The derailleur goes down by that angle when it goes inwards, degrees */
+  /**
+   * The derailleur goes down when it goes inwards: slant of the stroke, as a
+   * part of the angle of the cassette. The cage and the direction of the axle
+   * give the rest. Not published: tuned to keep the guide pulley near the cogs.
+   */
   slant: number;
   /** End of the travel of the B screw, rad: before the chainstay */
   maxTilt: number;
@@ -39,7 +43,7 @@ const SRAM: Layout = {
   moving: { x: 16, y: -60 },
   cage: { x: 27, y: -62.5 },
   offset: 0,
-  slant: 38,
+  slant: 0.74,
   maxTilt: 0.6,
 };
 
@@ -48,16 +52,17 @@ const LAYOUTS: Record<RearModel, Layout> = {
     fixed: { x: -23, y: -36 },
     moving: { x: 33, y: -36 },
     cage: { x: 50, y: -38 },
-    offset: 24,
-    slant: 25,
-    maxTilt: 0.25,
+    // Not measured: the one of the photos would lead the pulley too far away
+    offset: 12,
+    slant: 0.8,
+    maxTilt: 0.1,
   },
   classic: {
     fixed: { x: -2, y: -18 },
     moving: { x: 30, y: -40 },
     cage: { x: 38, y: -44 },
     offset: 12,
-    slant: 28,
+    slant: 0.8,
     maxTilt: 0.6,
   },
   sram: SRAM,
@@ -71,7 +76,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     offset: 0,
     side: 45,
     usual: -0.55,
-    slant: 6,
+    slant: 0.5,
     maxTilt: 0.2,
   },
   "record-12": {
@@ -79,7 +84,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     moving: { x: -25, y: -63 },
     cage: { x: 22, y: -67 },
     offset: 0,
-    slant: 30,
+    slant: 0.78,
     maxTilt: 0.6,
   },
   "record-13": {
@@ -87,7 +92,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     moving: { x: -8, y: -47 },
     cage: { x: 30, y: -68 },
     offset: 0,
-    slant: 30,
+    slant: 0.78,
     maxTilt: 0.6,
   },
   ekar: {
@@ -97,7 +102,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     offset: -8,
     side: 53,
     usual: -0.6,
-    slant: 12,
+    slant: 0.2,
     maxTilt: 0.3,
   },
 };
@@ -171,7 +176,7 @@ function build(parts: RoadParts, scale: number, tilt: number): Mechanism {
     -INWARDS * scale,
   ];
   const along = unit(link);
-  const slant = (layout.slant * Math.PI) / 180;
+  const slant = layout.slant * parts.coneAngle;
   const down = turn({ x: 0, y: -Math.sin(slant) }, tilt);
   const inwards: Vector = [down.x, down.y, -Math.cos(slant)];
   const k = dot(inwards, along);

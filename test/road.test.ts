@@ -7,7 +7,7 @@ import {
   knuckleSize,
   type Outline,
 } from "../src/bike/road/derailleur-shapes.ts";
-import { PITCH } from "../src/sim/chain.ts";
+import { PITCH, pitchRadius } from "../src/sim/chain.ts";
 import { RoadDrive } from "../src/sim/road/drive.ts";
 import { turn } from "../src/sim/road/mechanism.ts";
 import type { RearModel } from "../src/sim/road/parts.ts";
@@ -124,6 +124,31 @@ test("the rear derailleur stays below the chainstay", () => {
         // 9 mm: half height of the chainstay
         assert.ok(below > 9 + 1, `${id} ${cassette}: ${below}`);
       }
+    }
+  }
+});
+
+test("the guide pulley follows the cassette", () => {
+  for (const { id, usual, cassettes } of GROUPSETS) {
+    for (const cassette of Object.keys(cassettes)) {
+      const parts = roadParts({ groupset: id, rings: usual.rings, cassette });
+      const last = parts.cassette.length - 1;
+      parts.chainrings.forEach((_, ring) =>
+        parts.cassette.forEach(({ teeth }, cog) => {
+          const drive = new RoadDrive();
+          drive.configure(geometry, parts, ring, cog);
+          const { x, y } = drive.rear.guide;
+          const radii = pitchRadius(teeth) + pitchRadius(parts.pulleyTeeth[0]);
+          // 3.6 mm: height of a tooth above the pins
+          const gap = Math.hypot(x, y) - radii - 2 * 3.6;
+          const name = `${id} ${cassette}, ${ring} ${teeth}: ${gap}`;
+          assert.ok(gap > 0.5 && gap < 43, name);
+          // The B screw is set on the smallest chainring and the biggest cog
+          if (!ring && cog === last) {
+            assert.ok(Math.abs(gap - parts.cogGap) < 0.5, name);
+          }
+        }),
+      );
     }
   }
 });
