@@ -49,8 +49,9 @@ export class Tube {
   private readonly width: Float64Array;
   private readonly up: Float64Array;
   private readonly down: Float64Array;
-  /** Along the axis: position, side and up vectors */
-  private readonly frames: number[][];
+  /** Along the axis, 9 numbers each: position, side and up vectors */
+  private readonly frames: Float64Array;
+  private readonly count: number;
   private readonly box = new THREE.Box3();
   readonly open: [start: boolean, end: boolean];
 
@@ -67,12 +68,14 @@ export class Tube {
     this.down = table(options.down ?? options.up);
     const count =
       curve instanceof THREE.LineCurve3 ? 1 : (options.samples ?? 20);
-    this.frames = Array.from({ length: count + 1 }, (_, i) =>
-      this.frameAt(i / count, options.side),
-    );
+    this.count = count;
+    this.frames = new Float64Array(9 * (count + 1));
+    for (let i = 0; i <= count; i++) {
+      this.frames.set(this.frameAt(i / count, options.side), 9 * i);
+    }
     const sizes = [...this.width, ...this.up, ...this.down];
-    for (const [x, y, z] of this.frames) {
-      this.box.expandByPoint(new THREE.Vector3(x, y, z));
+    for (let i = 0; i <= count; i++) {
+      this.box.expandByPoint(new THREE.Vector3().fromArray(this.frames, 9 * i));
     }
     this.halfSize = Math.max(...sizes);
     this.box.expandByScalar(Math.SQRT2 * this.halfSize);
@@ -99,11 +102,13 @@ export class Tube {
 
   /** Axis at t, and vector from it to the surface */
   point(t: number, angle: number): { axis: THREE.Vector3; out: THREE.Vector3 } {
-    const count = this.frames.length - 1;
+    const { count, frames } = this;
     const i = Math.min(Math.floor(t * count), count - 1);
-    const [f, g] = [this.frames[i], this.frames[i + 1]];
     const k = t * count - i;
-    const mix = (n: number) => f[n] + (g[n] - f[n]) * k;
+    const mix = (n: number) => {
+      const from = frames[9 * i + n];
+      return from + (frames[9 * i + 9 + n] - from) * k;
+    };
     const power = (v: number) =>
       Math.sign(v) * Math.abs(v) ** (2 / this.exponent);
     const [c, s] = [power(Math.cos(angle)), power(Math.sin(angle))];
@@ -119,15 +124,19 @@ export class Tube {
     };
   }
 
-  /** Signed distance to the surface, negative inside */
-  distance(x: number, y: number, z: number): number {
-    const { frames } = this;
-    const count = frames.length - 1;
+  /**
+   * Signed distance to the surface, negative inside. Beyond the limit, any
+   * larger value will do.
+   */
+  distance(x: number, y: number, z: number, limit = Infinity): number {
+    const { frames, count } = this;
     let nearest = 0;
     let best = Infinity;
     for (let i = 0; i <= count; i++) {
-      const f = frames[i];
-      const d = (x - f[0]) ** 2 + (y - f[1]) ** 2 + (z - f[2]) ** 2;
+      const dx = x - frames[9 * i];
+      const dy = y - frames[9 * i + 1];
+      const dz = z - frames[9 * i + 2];
+      const d = dx * dx + dy * dy + dz * dz;
       if (d < best) {
         best = d;
         nearest = i;
@@ -135,48 +144,58 @@ export class Tube {
     }
     // The closest point is on one of the segments around the closest frame
     best = Infinity;
-    let at = 0;
+    let segment = 0;
+    let k = 0;
     let beyond = 0;
     const end = Math.min(nearest + 1, count);
     for (let i = Math.max(nearest - 1, 0); i < end; i++) {
-      const f = frames[i];
-      const g = frames[i + 1];
-      const dx = g[0] - f[0];
-      const dy = g[1] - f[1];
-      const dz = g[2] - f[2];
+      const o = 9 * i;
+      const dx = frames[o + 9] - frames[o];
+      const dy = frames[o + 10] - frames[o + 1];
+      const dz = frames[o + 11] - frames[o + 2];
       const l2 = dx * dx + dy * dy + dz * dz;
-      const px = x - f[0];
-      const py = y - f[1];
-      const pz = z - f[2];
+      const px = x - frames[o];
+      const py = y - frames[o + 1];
+      const pz = z - frames[o + 2];
       const raw = (px * dx + py * dy + pz * dz) / l2;
-      const k = Math.min(Math.max(raw, 0), 1);
-      const d = (px - k * dx) ** 2 + (py - k * dy) ** 2 + (pz - k * dz) ** 2;
+      const part = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+      const ex = px - part * dx;
+      const ey = py - part * dy;
+      const ez = pz - part * dz;
+      const d = ex * ex + ey * ey + ez * ez;
       if (d < best) {
         best = d;
-        at = i + k;
+        segment = i;
+        k = part;
+        const length = Math.sqrt(l2);
         beyond = Math.max(
-          this.open[0] ? -Infinity : -(i + raw) * Math.sqrt(l2),
-          this.open[1] ? -Infinity : (i + raw - count) * Math.sqrt(l2),
+          this.open[0] ? -Infinity : -(i + raw) * length,
+          this.open[1] ? -Infinity : (i + raw - count) * length,
         );
       }
     }
-    const i = Math.min(Math.floor(at), count - 1);
-    const k = at - i;
-    const f = frames[i];
-    const g = frames[i + 1];
+    const least = Math.sqrt(best) - Math.SQRT2 * this.halfSize;
+    if (least > limit) return least;
     let a = 0;
     let b = 0;
     for (let n = 0; n < 3; n++) {
-      const d = (n ? (n > 1 ? z : y) : x) - (f[n] + (g[n] - f[n]) * k);
-      a += d * (f[3 + n] + (g[3 + n] - f[3 + n]) * k);
-      b += d * (f[6 + n] + (g[6 + n] - f[6 + n]) * k);
+      const o = 9 * segment + n;
+      const from = frames[o];
+      const d =
+        (n === 0 ? x : n === 1 ? y : z) - (from + (frames[o + 9] - from) * k);
+      const side = frames[o + 3];
+      const up = frames[o + 6];
+      a += d * (side + (frames[o + 12] - side) * k);
+      b += d * (up + (frames[o + 15] - up) * k);
     }
-    const t = at / count;
+    const t = (segment + k) / count;
     const w = this.size(this.width, t);
     const height = this.size(b > 0 ? this.up : this.down, t);
     const n = this.exponent;
-    const r = Math.hypot(a, b);
-    const ratio = (Math.abs(a / w) ** n + Math.abs(b / height) ** n) ** (1 / n);
+    const r = Math.sqrt(a * a + b * b);
+    const [u, v] = [Math.abs(a / w), Math.abs(b / height)];
+    const ratio =
+      n === 2 ? Math.sqrt(u * u + v * v) : (u ** n + v ** n) ** (1 / n);
     const d = ratio < 1e-6 ? -Math.min(w, height) : r * (1 - 1 / ratio);
     // Flat end, with a rounded edge
     return roundedMax(d, beyond);
@@ -193,8 +212,10 @@ export function blendedDistance(
   let result = Infinity;
   let fillet = Infinity;
   for (const tube of tubes) {
-    const d = tube.distance(x, y, z);
     const k = Math.min(fillet, tube.fillet);
+    const d = tube.distance(x, y, z, result + k);
+    // Too far to change anything
+    if (d >= result + k) continue;
     const h = Math.max(k - Math.abs(result - d), 0) / k;
     // Changes smoothly from a tube to the other, as the normals depend on it
     const share = Math.min(Math.max((result - d) / k, -1), 1);
@@ -315,6 +336,22 @@ class Skin {
   }
 }
 
+/** Mesh, as arrays which go from a worker to the page */
+export interface Surface {
+  positions: Float32Array<ArrayBuffer>;
+  normals: Float32Array<ArrayBuffer>;
+  index: Uint32Array<ArrayBuffer>;
+}
+
+export function toGeometry(surface: Surface): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  const { positions, normals, index } = surface;
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  return geometry;
+}
+
 /** Positions along a tube: close to each other near the other tubes */
 function getRings(tube: Tube, tubes: readonly Tube[]): number[] {
   const free = 1 / tube.segments;
@@ -411,7 +448,7 @@ export function blend(
   tubes: readonly Tube[],
   cuts: readonly Cut[],
   holes: readonly Tube[] = [],
-): THREE.BufferGeometry {
+): Surface {
   const skin = new Skin(tubes, cuts, holes);
   const positions: number[] = [];
   const normals: number[] = [];
@@ -575,12 +612,9 @@ export function blend(
     (triangles, cut) => cutMesh(skin, cut, positions, normals, triangles),
     index,
   );
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(positions, 3),
-  );
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setIndex(skinned);
-  return geometry;
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    index: new Uint32Array(skinned),
+  };
 }

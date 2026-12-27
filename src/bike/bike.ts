@@ -27,6 +27,7 @@ import {
   createRoadPedal,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
+import { type Skins, computeSkins } from "./road/skins.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { at } from "./shapes.ts";
 import {
@@ -52,6 +53,8 @@ export interface BikeSpec {
   /** Rear derailleur of a road bike */
   mechanism: Mechanism;
   paint: string;
+  /** Surfaces of the road frame, when they are already computed */
+  skins?: Skins;
 }
 
 /** Where the derailleurs of the road bike are */
@@ -105,6 +108,7 @@ const only = (...objects: THREE.Object3D[]) => ({ objects, extra: null });
 export class Bike extends THREE.Group {
   private readonly materials = createMaterials();
   private readonly frame = new Slot();
+  private readonly seatpost = new Slot();
   private readonly rearAxle = new Slot();
   private readonly cockpit = new Slot();
   private readonly saddle = new Slot();
@@ -128,6 +132,7 @@ export class Bike extends THREE.Group {
     super();
     this.add(
       this.frame,
+      this.seatpost,
       this.rearAxle,
       this.cockpit,
       this.saddle,
@@ -144,6 +149,12 @@ export class Bike extends THREE.Group {
     );
     this.skeleton.renderOrder = 1;
     this.skeleton.frustumCulled = false;
+  }
+
+  /** The surfaces of its frame take time to compute, better done elsewhere */
+  needsSkins({ style, geometry }: BikeSpec): boolean {
+    if (style !== "road" || this.spec?.style !== "road") return false;
+    return JSON.stringify(geometry) !== JSON.stringify(this.spec.geometry);
   }
 
   update(spec: BikeSpec): void {
@@ -196,6 +207,7 @@ export class Bike extends THREE.Group {
     this.rearAxle.build(["track"], () => only(createRearAxle(m)));
     this.cockpit.build(["track"], () => only());
     this.saddle.build(["track"], () => only());
+    this.seatpost.build(["track"], () => only());
     for (const wheel of [this.frontWheel, this.rearWheel]) {
       wheel.build(["track", p.tireWidth], () =>
         only(createTrackWheel(m, p.tireWidth)),
@@ -218,14 +230,15 @@ export class Bike extends THREE.Group {
     const m = this.materials;
     this.frame.position.x = 0;
     this.rearAxle.build(["road"], () => only());
-    this.frame.build(["road", p], () =>
-      only(
-        createRoadFrame(m, g),
-        createRoadFork(m, g),
+    this.frame.build(["road", g], () => {
+      const { frame, fork } = spec.skins ?? computeSkins(g);
+      return only(
+        createRoadFrame(m, g, frame),
+        createRoadFork(m, g, fork),
         createStem(m, g),
-        createSeatpost(m, p, g),
-      ),
-    );
+      );
+    });
+    this.seatpost.build(["road", p], () => only(createSeatpost(m, p, g)));
     this.cockpit.build(["road"], () => only(createHandlebar(m)));
     this.cockpit.position.copy(at(handlebarCenter(g)));
     this.saddle.build(["road"], () => only(createSaddle(m)));
@@ -295,6 +308,7 @@ export class Bike extends THREE.Group {
     this.frame.visible = display.frame;
     this.rearAxle.visible = display.wheels;
     this.cockpit.visible = this.saddle.visible = display.frame;
+    this.seatpost.visible = display.frame;
     this.frontWheel.visible = this.rearWheel.visible = display.wheels;
     this.skeleton.visible = display.debug;
     return forward * g.wheelRadius;

@@ -5,6 +5,7 @@ import {
   type Derailleurs,
   type Display,
 } from "../bike/bike.ts";
+import { SkinMaker } from "../bike/road/skin-maker.ts";
 import { v3 } from "../bike/shapes.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
@@ -22,6 +23,10 @@ export class Viewer {
   private dirty = true;
   /** The sliders may move several times per frame: built when drawn */
   private pending: BikeSpec | null = null;
+  /** Until the new frame is ready, the previous bike is shown */
+  private readonly skinMaker = new SkinMaker<BikeSpec>((spec, skins) =>
+    this.show({ ...spec, skins }),
+  );
   drawDuration = 0;
 
   constructor(container: HTMLElement) {
@@ -47,6 +52,15 @@ export class Viewer {
   }
 
   update(spec: BikeSpec): void {
+    if (this.bike.needsSkins(spec)) {
+      this.skinMaker.request(spec);
+      return;
+    }
+    this.skinMaker.cancel();
+    this.show(spec);
+  }
+
+  private show(spec: BikeSpec): void {
     this.pending = spec;
     this.invalidate();
   }
