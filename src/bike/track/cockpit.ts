@@ -135,6 +135,29 @@ export function addCockpit(
     stemClamp().rotateZ(-slope).translate(bar.x, bar.y, 0),
     silver,
   );
+  // Top of the quill, with the well of the expander bolt
+  const head = STEM + 0.6;
+  const quillTop = STEM + 4;
+  addMesh(
+    frame,
+    aligned(
+      lathe(
+        [
+          [head, -26],
+          [head, quillTop - 1.6],
+          [head - 1.6, quillTop],
+          [7.4, quillTop],
+          [6.8, quillTop - 0.6],
+          [6.8, quillTop - 5],
+          [0, quillTop - 5],
+        ],
+        48,
+      ),
+      corner,
+      steerUp,
+    ),
+    silver,
+  );
   // Bolts of the clamp and of the expander, both with a hexagonal hole
   const bolt = (r: number) =>
     lathe(
@@ -150,6 +173,27 @@ export function addCockpit(
     );
   const low = bar.clone().add(v3(15.5 - 3, -21));
   addMesh(frame, aligned(bolt(5.2), low, forward), chrome);
+  const expander = corner.clone().addScaledVector(steerUp, quillTop - 3.2);
+  addMesh(frame, aligned(bolt(6.2), expander, steerUp), chrome);
+  for (const [p, axis, r] of [
+    [low, forward, 5.2],
+    [expander, steerUp, 6.2],
+  ] as const) {
+    const hexagon = Array.from({ length: 6 }, (_, i) => {
+      const a = (i * Math.PI) / 3;
+      return new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(
+        r * 0.56,
+      );
+    });
+    const shape = new THREE.Shape(hexagon);
+    const socket = new THREE.ShapeGeometry(shape);
+    socket.deleteAttribute("uv");
+    socket.applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), axis),
+    );
+    const at = p.clone().addScaledVector(axis, 0.5);
+    addMesh(frame, socket.translate(at.x, at.y, at.z), black);
+  }
   addMesh(
     frame,
     plate(
