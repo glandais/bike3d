@@ -13,6 +13,8 @@ export interface RoadParts {
   maxCog: number;
   /** Between the teeth of the guide pulley and of the biggest cog, mm */
   cogGap: number;
+  /** The same with the biggest cog it accepts: gives the size of the derailleur */
+  maxCogGap: number;
   /** Links added to the chain around both biggest sprockets */
   extraLinks: number;
   /** Lateral speed of the derailleurs, mm/s */

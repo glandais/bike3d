@@ -370,6 +370,7 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     cageLength: g.cageLength,
     maxCog,
     cogGap: g.cogGap + looser,
+    maxCogGap: g.cogGap,
     extraLinks: g.extraLinks,
     rearSpeed: g.pitch / g.shiftTime.rear,
     frontSpeed: 5 / g.shiftTime.front,

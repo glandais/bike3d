@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ROAD_PARAMS, computeGeometry } from "../src/geometry.ts";
 import { GROUPSETS, roadParts } from "../src/groupsets.ts";
+import {
+  SHAPES,
+  knuckleSize,
+  type Outline,
+} from "../src/bike/road/derailleur-shapes.ts";
 import { PITCH } from "../src/sim/chain.ts";
 import { RoadDrive } from "../src/sim/road/drive.ts";
+import { turn } from "../src/sim/road/mechanism.ts";
 
 const geometry = computeGeometry(ROAD_PARAMS);
 const FRAME = 1 / 240;
@@ -65,6 +71,31 @@ test("goes through all the gears of every groupset", () => {
       ride(drive, 6);
       assert.equal(drive.shifting, false, `${id} ${ring} ${cog}`);
       assert.equal(drive.slack, 0, `${id} ${ring} ${cog}: ${drive.slack}`);
+    }
+  }
+});
+
+test("the rear derailleur stays below the chainstay", () => {
+  const { bb } = geometry;
+  const length = Math.hypot(bb.x, bb.y);
+  for (const { id, style, usual, cassettes } of GROUPSETS) {
+    if (style === "classic") continue;
+    const outline = SHAPES[style].knuckle as Outline;
+    for (const cassette of Object.keys(cassettes)) {
+      const parts = roadParts({ groupset: id, rings: usual.rings, cassette });
+      const drive = new RoadDrive();
+      // On the smallest cog, its moving body is the highest
+      drive.configure(geometry, parts, 0, 0);
+      const { tilt, scale } = drive.mechanism;
+      const { axle } = drive.rear;
+      const size = knuckleSize(style, scale);
+      for (const [x, y] of outline) {
+        const p = turn({ x: x * size, y: y * size }, tilt);
+        const [px, py] = [axle.x + p.x, axle.y + p.y];
+        const below = (bb.y * px - bb.x * py) / length;
+        // 9 mm: half height of the chainstay
+        assert.ok(below > 9 + 1, `${id} ${cassette}: ${below}`);
+      }
     }
   }
 });

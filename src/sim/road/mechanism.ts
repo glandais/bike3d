@@ -24,6 +24,8 @@ interface Layout {
   offset: number;
   /** The derailleur goes down by that angle when it goes inwards, degrees */
   slant: number;
+  /** End of the travel of the B screw, rad: before the chainstay */
+  maxTilt: number;
 }
 
 const LAYOUTS: Record<RoadParts["style"], Layout> = {
@@ -33,6 +35,7 @@ const LAYOUTS: Record<RoadParts["style"], Layout> = {
     cage: { x: 50, y: -38 },
     offset: 24,
     slant: 25,
+    maxTilt: 0.25,
   },
   classic: {
     fixed: { x: -2, y: -18 },
@@ -40,6 +43,7 @@ const LAYOUTS: Record<RoadParts["style"], Layout> = {
     cage: { x: 38, y: -44 },
     offset: 12,
     slant: 28,
+    maxTilt: 0.6,
   },
   sram: {
     fixed: { x: -36, y: -46 },
@@ -47,6 +51,7 @@ const LAYOUTS: Record<RoadParts["style"], Layout> = {
     cage: { x: 25, y: -64 },
     offset: 0,
     slant: 38,
+    maxTilt: 0.6,
   },
   campagnolo: {
     fixed: { x: -50, y: -37 },
@@ -54,10 +59,9 @@ const LAYOUTS: Record<RoadParts["style"], Layout> = {
     cage: { x: 36, y: -68 },
     offset: 0,
     slant: 30,
+    maxTilt: 0.6,
   },
 };
-/** End of the travel of the B screw, rad */
-const MAX_TILT = 0.6;
 /** The links go inwards by that length, in the middle of their stroke */
 const INWARDS = 20;
 
@@ -173,20 +177,21 @@ export function createMechanism(
   /** On the biggest cog */
   cageAngle: number,
 ): Mechanism {
-  const { cassette, pulleyTeeth, cogGap, maxCog } = parts;
+  const { cassette, pulleyTeeth, cogGap, maxCog, maxCogGap } = parts;
+  const { maxTilt } = LAYOUTS[parts.style];
   const big = cassette[cassette.length - 1];
-  const excess = (teeth: number, scale: number, tilt: number) => {
+  const excess = (teeth: number, gap: number, scale: number, tilt: number) => {
     const m = build(parts, scale, tilt);
     const guide = guideOf(m, moveMechanism(m, big.z).axle, cageAngle);
     const pulleys = pitchRadius(teeth) + pitchRadius(pulleyTeeth[0]);
-    return Math.hypot(guide.x, guide.y) - pulleys - cogGap - 2 * TOOTH;
+    return Math.hypot(guide.x, guide.y) - pulleys - gap - 2 * TOOTH;
   };
-  const scale = solve((s) => -excess(maxCog, s, 0), 0.7, 2);
-  const tilt = solve((t) => excess(big.teeth, scale, t), 0, MAX_TILT);
-  if (tilt < MAX_TILT - 1e-3) return build(parts, scale, tilt);
+  const scale = solve((s) => -excess(maxCog, maxCogGap, s, 0), 0.7, 2);
+  const tilt = solve((t) => excess(big.teeth, cogGap, scale, t), 0, maxTilt);
+  if (tilt < maxTilt - 1e-3) return build(parts, scale, tilt);
   // Too long for this cassette: a shorter derailleur is needed
-  const short = solve((s) => -excess(big.teeth, s, MAX_TILT), 0.5, 2);
-  return build(parts, short, MAX_TILT);
+  const short = solve((s) => -excess(big.teeth, cogGap, s, maxTilt), 0.5, 2);
+  return build(parts, short, maxTilt);
 }
 
 /** Moving pivots of the links, and axle of the cage */

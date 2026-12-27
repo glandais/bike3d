@@ -40,7 +40,7 @@ import {
   slab,
   type Solid,
 } from "../sculpt.ts";
-import { SHAPES, type Outline } from "./derailleur-shapes.ts";
+import { SHAPES, knuckleSize, type Outline } from "./derailleur-shapes.ts";
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -585,7 +585,7 @@ export class RearDerailleurView extends Part {
       body.add(
         keep(`knuckle ${[scale, z0, top]}`, () => {
           const knuckle = new Part();
-          const size = Math.min(scale, 1.05);
+          const size = knuckleSize(style, scale);
           knuckle.solid(knuckleGeometry(z0, top).scale(size, size, 1), m.crank);
           return knuckle;
         }),

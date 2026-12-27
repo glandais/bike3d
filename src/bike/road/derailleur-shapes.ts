@@ -1,6 +1,10 @@
 /** Outline of a part seen from the drive side, mm */
 export type Outline = [number, number][];
 
+/** The moving body of the long derailleurs is not bigger, only further away */
+export const knuckleSize = (style: string, scale: number): number =>
+  style === "shimano" ? Math.min(scale, 1.05) : scale;
+
 /**
  * Outlines of the rear derailleurs, traced on photos of the real ones.
  * Fixed parts: from the bolt on the frame. Knuckle: from the axle of the cage.
