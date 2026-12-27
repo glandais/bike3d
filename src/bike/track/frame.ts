@@ -13,18 +13,31 @@ import { at as to3d, v3 } from "../shapes.ts";
 import {
   addMesh,
   aligned,
-  circle,
   curve,
   lathe,
   line,
+  loft,
+  mergeMeshes,
   plate,
-  polygon,
+  rounded,
+  sleeve,
   sweep,
+  type Cylinder,
 } from "../tubes.ts";
+import { addCockpit } from "./cockpit.ts";
+import { addSeat } from "./seat.ts";
 
-const DOWN_TUBE_RADIUS = 16;
+const TOP_TUBE_RADIUS = 12.7;
+/** Down tube and seat tube */
+const TUBE_RADIUS = 14.3;
+const HEAD_TUBE_RADIUS = 16;
+const SHELL_RADIUS = 20;
+const LUG = 1.4;
 /** Height of the saddle clamp on the seat tube axis */
-const SADDLE_CLAMP = 690;
+const SADDLE_CLAMP = 684;
+/** Sideways position of the top of the fork blades and of the seat stays */
+const BLADE_Z = 29;
+const SEAT_STAY_Z = 16.5;
 
 /** Lengths along the steering axis start at the level of the front hub */
 interface Rig {
@@ -32,103 +45,188 @@ interface Rig {
   frontHub: THREE.Vector3;
   steerUp: THREE.Vector3;
   steerForward: THREE.Vector3;
+  seatUp: THREE.Vector3;
   offset: number;
   crownRace: number;
   headBottom: number;
   headTop: number;
   seatTube: number;
   saddleClamp: number;
+  wheelRadius: number;
   steer(s: number, forward?: number, z?: number): THREE.Vector3;
   /** Distance from the bottom bracket along the seat tube */
-  seat(s: number, z?: number): THREE.Vector3;
+  seat(s: number, forward?: number, z?: number): THREE.Vector3;
 }
 
 function createRig(p: GeometryParams, g: BikeGeometry): Rig {
   const foot = along(g.f, g.steerNormal, -p.forkOffset);
+  const seatNormal = { x: g.seatAxis.y, y: -g.seatAxis.x };
   return {
     bb: to3d(g.bb),
     frontHub: to3d(g.f),
     steerUp: v3(-g.steerAxis.x, -g.steerAxis.y),
     steerForward: v3(g.steerNormal.x, g.steerNormal.y),
+    seatUp: v3(g.seatAxis.x, g.seatAxis.y),
     offset: p.forkOffset,
     crownRace: distance(foot, g.c),
     headBottom: distance(foot, g.h),
     headTop: distance(foot, headTubeTop(g)),
     seatTube: p.seattubeCT,
-    saddleClamp: Math.max(SADDLE_CLAMP, p.seattubeCT + 50),
+    saddleClamp: Math.max(SADDLE_CLAMP, p.seattubeCT + 60),
+    wheelRadius: g.wheelRadius,
     steer: (s, forward = 0, z = 0) =>
       to3d(along(along(foot, g.steerAxis, -s), g.steerNormal, forward), z),
-    seat: (s, z = 0) => to3d(along(g.bb, g.seatAxis, s), z),
+    seat: (s, forward = 0, z = 0) =>
+      to3d(along(along(g.bb, g.seatAxis, s), seatNormal, forward), z),
   };
 }
 
-/** Tube with a lug at each end */
-function luggedTube(
+type Lug = Parameters<typeof sleeve>;
+
+/** Painted lug, underlined with a thin line */
+function addLug(
   parent: THREE.Object3D,
-  a: THREE.Vector3,
-  b: THREE.Vector3,
-  radius: number,
-  materials: Materials,
+  { paint, lining }: Materials,
+  ...lug: Lug
 ): void {
-  addMesh(parent, sweep(line(a, b), radius, { sides: 40 }), materials.paint);
-  const axis = b.clone().sub(a).normalize();
-  const ends = [
-    [a, axis],
-    [b, axis.clone().negate()],
-  ];
-  for (const [origin, direction] of ends) {
-    // Lugs make two points along the tube
-    const lug = sweep(
-      line(origin, origin.clone().addScaledVector(direction, 46), 60),
-      (t, angle) => {
-        const point = 0.72 + 0.28 * Math.cos(2 * angle);
-        const edge = THREE.MathUtils.smoothstep(t, point - 0.08, point);
-        const r = radius + 1.3 - 1.9 * edge;
-        return [r, r];
-      },
-      { sides: 48 },
-    );
-    addMesh(parent, lug, materials.paint);
-  }
+  const parts = sleeve(...lug);
+  addMesh(parent, parts.body, paint);
+  addMesh(parent, parts.lining, lining);
 }
 
+/** Edge of a lug with a long point above and below the tube */
+const pointed = (base: number, length: number) => (angle: number) =>
+  base + length * (1 - Math.abs(Math.sin(angle))) ** 1.7;
+
+/** Edge of a lug which is longer on the side of the reference */
+const slanted = (base: number, length: number) => (angle: number) =>
+  base + length * ((1 + Math.cos(angle)) / 2) ** 1.6;
+
+/** Tube brazed in lugs at both ends, where it comes out of other tubes */
+function luggedTube(
+  frame: THREE.Group,
+  ends: [THREE.Vector3, THREE.Vector3],
+  radius: number,
+  parents: [Cylinder, Cylinder | null],
+  materials: Materials,
+): void {
+  const [a, b] = ends;
+  addMesh(frame, sweep(line(a, b), radius, { sides: 48 }), materials.paint);
+  const axis = b.clone().sub(a).normalize();
+  const up = v3(-axis.y, axis.x);
+  parents.forEach((parent, i) => {
+    if (!parent) return;
+    const direction = axis.clone().multiplyScalar(i ? -1 : 1);
+    addLug(frame, materials, ends[i], direction, up, {
+      radius: [radius, radius],
+      edge: pointed(13, 27),
+      parent,
+    });
+  });
+}
+
+/** Sloping fork crown, from one blade to the other */
+function crownGeometry(rig: Rig): THREE.BufferGeometry {
+  const { smoothstep } = THREE.MathUtils;
+  const [blade, half] = [15.2, 9.8];
+  const rings: THREE.Vector3[][] = [];
+  const steps = 36;
+  for (let i = 0; i <= steps; i++) {
+    // Tighter sections at both ends, which are round
+    const z = -Math.cos((Math.PI * i) / steps) * (BLADE_Z + half - 0.02);
+    const q = Math.abs(z);
+    const top = -15 * Math.max(0, (q - 14) / 24) ** 0.85;
+    const bottom = -17 - 11 * smoothstep(q, 10, 20);
+    const end = Math.max(0, (q - BLADE_Z) / half);
+    const depth =
+      q < BLADE_Z
+        ? 17 - 5 * smoothstep(q, 6, 17) + (blade - 12) * smoothstep(q, 17, 28)
+        : blade * Math.sqrt(1 - end ** 2);
+    const [middle, height] = [(top + bottom) / 2, (top - bottom) / 2];
+    rings.push(
+      Array.from({ length: 32 }, (_, j) => {
+        const a = (j / 32) * 2 * Math.PI;
+        const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.55;
+        return rig.steer(
+          rig.crownRace + middle + height * round(Math.sin(a)),
+          depth * round(Math.cos(a)),
+          z,
+        );
+      }),
+    );
+  }
+  return loft(rings);
+}
+
+/** Fork end around the hub at the origin, the blade is above */
+const FORK_END = rounded([
+  [-4.6, -13, 1.5],
+  [-13, -10, 7],
+  [-13, 9, 7],
+  [-6.5, 15, 5],
+  [-5, 36, 3],
+  [5, 36, 3],
+  [6.5, 15, 5],
+  [13, 9, 7],
+  [13, -10, 7],
+  [4.6, -13, 1.5],
+  [4.6, 4.7, 4.4],
+  [-4.6, 4.7, 4.4],
+]);
+
 function addFork(frame: THREE.Group, rig: Rig, materials: Materials): void {
-  const crown = rig.crownRace - 12;
-  const crownPiece = sweep(
-    line(rig.steer(crown, 0, -37), rig.steer(crown, 0, 37), 24),
-    (t) => {
-      const edge = Math.sqrt(1 - Math.min(1, Math.abs(2 * t - 1)) ** 6);
-      return [4 + 8 * edge, 6 + 9 * edge];
-    },
-    { ref: rig.steerUp, roundness: 0.8 },
-  );
-  addMesh(frame, crownPiece, materials.chrome);
+  const { chrome, paint } = materials;
+  const crown = rig.crownRace - 16;
+  addMesh(frame, crownGeometry(rig), chrome);
+  const tip = 24;
+  // The curve of the blades is in their lower part
+  const forward = (s: number) =>
+    rig.offset * Math.max(0, (215 - s) / 215) ** 2.1;
+  const blade = (t: number, side: number) => {
+    const s = crown - (crown - tip) * t;
+    return rig.steer(s, forward(s), side * (BLADE_Z + (52.5 - BLADE_Z) * t));
+  };
+  const slope = Math.atan2(forward(0) - forward(tip), tip);
+  const steer = Math.atan2(-rig.steerUp.x, rig.steerUp.y);
 
   for (const side of [1, -1]) {
-    const path: THREE.Vector3[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const s = crown - 1 - ((crown - 13) * i) / 40;
-      const bend = Math.max(0, (190 - s) / 190);
-      path.push(
-        rig.steer(s, rig.offset * bend ** 2, side * (28 + (24 * i) / 40)),
-      );
-    }
+    const path = Array.from({ length: 27 }, (_, i) => blade(i / 26, side));
     addMesh(
       frame,
-      sweep(path, (t) => [9.5 - 3.8 * t, 14 - 8 * t]),
-      materials.paint,
-    );
-    // Chromed fork end
-    const tip = new THREE.Shape().absarc(0, 0, 13, 0, 2 * Math.PI, false);
-    tip.holes.push(circle(0, 0, 4.6));
-    addMesh(
-      frame,
-      plate(tip, 50, 55).translate(
-        rig.frontHub.x,
-        rig.frontHub.y,
-        side > 0 ? 0 : -105,
+      sweep(
+        path,
+        (t) => {
+          const taper = THREE.MathUtils.smoothstep(t, 0.15, 1);
+          return [8.2 - 2.4 * taper, 13.6 - 7.4 * taper];
+        },
+        { sides: 26 },
       ),
-      materials.chrome,
+      paint,
+    );
+    const start = blade(0, side);
+    const axis = blade(0.06, side).sub(start).normalize();
+    // Sockets of the crown, with a point inside and outside
+    const socket = sleeve(start, axis, v3(0, 0, 1), {
+      radius: [8.2, 13.6],
+      edge: pointed(14, 15),
+      thickness: 1.5,
+      sides: 48,
+    });
+    addMesh(frame, socket.body, chrome);
+    addMesh(frame, socket.lining, materials.lining);
+
+    const end = path[path.length - 1];
+    const dome = new THREE.SphereGeometry(1, 16, 8)
+      .scale(6.2, 6.2, 5.8)
+      .translate(end.x, end.y, end.z);
+    addMesh(frame, dome, paint);
+    addMesh(
+      frame,
+      plate(FORK_END, 50, 55, 0.8, 8)
+        .translate(0, 0, side > 0 ? 0 : -105)
+        .rotateZ(steer + slope)
+        .translate(rig.frontHub.x, rig.frontHub.y, 0),
+      chrome,
     );
   }
 }
@@ -139,34 +237,71 @@ function addAxle(
   hub: THREE.Vector3,
   inner: number,
   thickness: number,
-  materials: Materials,
+  { black, steel, chrome }: Materials,
 ): void {
-  const { black, steel, chrome } = materials;
   const end = inner + thickness;
-  const rod = (z0: number, z1: number, r: number, m: THREE.Material) =>
-    addMesh(
-      parent,
-      sweep(line(v3(hub.x, hub.y, z0), v3(hub.x, hub.y, z1)), r),
-      m,
-    );
-  rod(-end - 15, end + 15, 4.5, steel);
+  const axle = sweep(
+    line(hub.clone().setZ(-end - 14), hub.clone().setZ(end + 14)),
+    4.4,
+  );
+  addMesh(parent, axle, steel);
   for (const side of [1, -1]) {
-    rod(side * 33, side * inner, 8, black);
-    rod(side * end, side * (end + 2), 11, steel);
-    const nut = lathe(
+    const add = (
+      profile: [number, number][],
+      material: THREE.Material,
+      segments = 24,
+    ) =>
+      addMesh(
+        parent,
+        aligned(lathe(profile, segments), hub, v3(0, 0, side)),
+        material,
+      );
+    // Cone and spacers, then the locknut against the drop-out
+    add(
       [
-        [0, 2],
-        [8.8, 2],
-        [8.8, 9],
-        [7.6, 10.5],
-        [0, 10.5],
+        [0, 34],
+        [8.2, 34],
+        [8.2, inner - 6],
+        [0, inner - 6],
       ],
+      black,
+    );
+    add(
+      [
+        [0, inner - 6],
+        [8.8, inner - 6],
+        [9.4, inner - 5.4],
+        [9.4, inner - 0.6],
+        [8.8, inner],
+        [0, inner],
+      ],
+      chrome,
       6,
     );
-    addMesh(
-      parent,
-      aligned(nut, v3(hub.x, hub.y, side * end), v3(0, 0, side)),
+    // Track nut and its washer
+    add(
+      [
+        [0, end],
+        [10.6, end],
+        [11, end + 0.4],
+        [11, end + 1.6],
+        [9.6, end + 2.4],
+        [0, end + 2.4],
+      ],
+      steel,
+    );
+    add(
+      [
+        [0, end + 2.4],
+        [8.6, end + 2.4],
+        [8.6, end + 9],
+        [7.4, end + 10.4],
+        [5.2, end + 10.4],
+        [5.2, end + 9.4],
+        [0, end + 9.4],
+      ],
       chrome,
+      6,
     );
   }
 }
@@ -174,179 +309,284 @@ function addAxle(
 function addBottomBracket(
   frame: THREE.Group,
   rig: Rig,
-  materials: Materials,
+  { paint, polished, steel }: Materials,
 ): void {
-  addMesh(
-    frame,
-    sweep(line(rig.bb.clone().setZ(-34), rig.bb.clone().setZ(34)), 20, {
-      sides: 40,
-    }),
-    materials.paint,
+  const add = (
+    profile: [number, number][],
+    side: number,
+    material: THREE.Material,
+    segments = 36,
+  ) =>
+    addMesh(
+      frame,
+      aligned(lathe(profile, segments), rig.bb, v3(0, 0, side)),
+      material,
+    );
+  add(
+    [
+      [0, -34],
+      [SHELL_RADIUS - 0.8, -34],
+      [SHELL_RADIUS, -33.2],
+      [SHELL_RADIUS, 33.2],
+      [SHELL_RADIUS - 0.8, 34],
+      [0, 34],
+    ],
+    1,
+    paint,
   );
   for (const side of [1, -1]) {
-    const cup = lathe(
+    add(
       [
-        [0, 33],
-        [18.5, 33],
-        [18.5, 37],
-        [17, 38.5],
-        [0, 38.5],
+        [0, 34],
+        [17, 34],
+        [17, 37.4],
+        [16, 38],
+        [11, 38],
+        [10.5, 36.5],
+        [0, 36.5],
       ],
-      40,
+      side,
+      polished,
     );
-    addMesh(frame, aligned(cup, rig.bb, v3(0, 0, side)), materials.polished);
   }
+  // Lockring of the adjustable cup, with its notches
+  const notches = 8;
+  const ring: [number, number, number][] = [];
+  for (let i = 0; i < notches; i++) {
+    const step = (2 * Math.PI) / notches;
+    for (const [r, a] of [
+      [21.5, 0.1],
+      [21.8, 0.3],
+      [21.8, 0.5],
+      [21.8, 0.7],
+      [21.5, 0.9],
+      [19.4, 0.9],
+      [19.4, 1.1],
+    ]) {
+      const angle = (i + a) * step;
+      ring.push([r * Math.cos(angle), r * Math.sin(angle), 0.3]);
+    }
+  }
+  addMesh(
+    frame,
+    plate(rounded(ring), -37.4, -34, 0.4, 2).translate(rig.bb.x, rig.bb.y, 0),
+    steel,
+  );
 }
 
 function addHeadset(frame: THREE.Group, rig: Rig, materials: Materials): void {
-  const cup = (s: number, height: number, up: 1 | -1) => {
-    const geometry = lathe(
-      [
-        [17, 0],
-        [20.5, 0],
-        [21, 5],
-        [19, 9],
-        [16.5, 11],
-        [0, 11],
-      ],
-      40,
-    ).scale(1, 1, height / 11);
-    const axis = rig.steerUp.clone().multiplyScalar(up);
-    addMesh(frame, aligned(geometry, rig.steer(s), axis), materials.chrome);
-  };
-  cup(rig.headTop, 11, 1);
-  const lower = rig.headBottom - rig.crownRace;
-  if (lower > 0.5) cup(rig.headBottom, lower, -1);
-}
-
-function saddleShell(): THREE.BufferGeometry {
-  const { smoothstep, lerp } = THREE.MathUtils;
-  const sections = 64;
-  const path: THREE.Vector3[] = [];
-  const widths: number[] = [];
-  const heights: number[] = [];
-  for (let i = 0; i <= sections; i++) {
-    // Tighter sections at both ends, where the shape is round
-    const t = (1 - Math.cos((Math.PI * i) / sections)) / 2;
-    let round = 1;
-    if (t < 0.16) round = Math.sqrt(1 - ((0.16 - t) / 0.16) ** 2);
-    if (t > 0.94) round = Math.sqrt(Math.max(0, 1 - ((t - 0.94) / 0.06) ** 2));
-    path.push(v3(lerp(-125, 150, t), 7 * (1 - t) ** 2 + 3 * t ** 3));
-    widths.push(Math.max(0.5, lerp(72, 18, smoothstep(t, 0.16, 0.66)) * round));
-    heights.push(Math.max(0.04, round));
-  }
-  return sweep(
-    path,
-    (t, angle) => {
-      const i = Math.round(t * sections);
-      const below = Math.sin(angle) > 0;
-      return [widths[i], (below ? 24 : 11) * heights[i]];
-    },
-    { sides: 64, roundness: 0.72 },
-  );
-}
-
-function addSeat(frame: THREE.Group, rig: Rig, materials: Materials): void {
-  const { polished, chrome, brass, leather } = materials;
-  const post = (s0: number, s1: number, r: number) =>
-    addMesh(frame, sweep(line(rig.seat(s0), rig.seat(s1)), r), polished);
-  post(rig.seatTube - 12, rig.seatTube + 4, 17);
-  post(rig.seatTube - 20, rig.saddleClamp - 8, 13.6);
-  const head = rig.seat(rig.saddleClamp);
-  addMesh(
-    frame,
-    sweep(line(v3(head.x, head.y, -26), v3(head.x, head.y, 26)), 11),
-    polished,
-  );
-
-  const saddle = new THREE.Group();
-  saddle.position.set(head.x + 6, head.y + 38, 0);
-  addMesh(saddle, saddleShell(), leather);
-  for (const side of [1, -1]) {
-    const rail = curve(
-      [
-        v3(-112, 2, side * 34),
-        v3(-100, -16, side * 30),
-        v3(-50, -32, side * 22),
-        v3(30, -32, side * 22),
-        v3(95, -16, side * 9),
-        v3(134, -3, side * 4),
-      ],
-      40,
-    );
-    addMesh(saddle, sweep(rail, 3.5, { sides: 12 }), chrome);
-    // Copper rivets, like on the old leather saddles
-    for (const [x, z] of [
-      [-104, 22],
-      [-96, 44],
-    ]) {
-      const rivet = new THREE.SphereGeometry(5, 16, 8).scale(1, 0.4, 1);
-      addMesh(saddle, rivet.translate(x, 16, side * z), brass);
-    }
-  }
-  frame.add(saddle);
-}
-
-/** Half of a track drop bar: forward, up and sideways from the stem */
-const DROPS: [number, number, number][] = [
-  [0, 0, 0],
-  [0, 0, 60],
-  [2, -1, 110],
-  [22, -5, 158],
-  [55, -18, 186],
-  [82, -44, 198],
-  [90, -78, 203],
-  [76, -110, 206],
-  [44, -130, 208],
-  [0, -136, 210],
-  [-48, -138, 211],
-];
-
-function addCockpit(frame: THREE.Group, rig: Rig, materials: Materials): void {
-  const { polished, black, leather, chrome } = materials;
-  const clamp = rig.steer(rig.headTop + 34);
-  const bar = clamp.clone().add(v3(100, 0));
-  const ring = (s0: number, s1: number, r: number, m: THREE.Material) =>
+  const { chrome, steel } = materials;
+  const add = (
+    profile: [number, number][],
+    s: number,
+    up: number,
+    material: THREE.Material,
+    segments = 36,
+  ) =>
     addMesh(
       frame,
-      sweep(line(rig.steer(rig.headTop + s0), rig.steer(rig.headTop + s1)), r),
-      m,
+      aligned(
+        lathe(profile, segments),
+        rig.steer(s),
+        rig.steerUp.clone().multiplyScalar(up),
+      ),
+      material,
     );
-  ring(8, 16, 17, black);
-  ring(15, 53, 18, polished);
-  ring(53, 56, 16, black);
-  addMesh(
-    frame,
-    sweep(line(clamp, bar, 20), (t) => [16 - 2 * t, 16 - 1.5 * t]),
-    polished,
+  /** Pressed cup, bulging around the balls */
+  const cup = (height: number, width: number): [number, number][] => [
+    [17.4, 0],
+    [17.6, height * 0.2],
+    [width - 0.8, height * 0.36],
+    [width, height * 0.5],
+    [width - 0.2, height * 0.68],
+    [width - 1.8, height * 0.86],
+    [17, height],
+    [0, height],
+  ];
+  add(cup(10, 21), rig.headTop, 1, chrome);
+  add(
+    [
+      [17.2, 10],
+      [18.8, 10.6],
+      [18.8, 14.2],
+      [18, 15],
+      [14.5, 15.4],
+      [14.5, 16.6],
+      [0, 16.6],
+    ],
+    rig.headTop,
+    1,
+    chrome,
   );
+  add(
+    [
+      [0, 16.4],
+      [16.4, 16.4],
+      [16.4, 18],
+      [0, 18],
+    ],
+    rig.headTop,
+    1,
+    steel,
+  );
+  add(
+    [
+      [0, 18],
+      [17.6, 18],
+      [18.4, 18.8],
+      [18.4, 24],
+      [16.4, 25.4],
+      [12.4, 25.4],
+      [12.4, 24.6],
+      [0, 24.6],
+    ],
+    rig.headTop,
+    1,
+    chrome,
+    6,
+  );
+  // The lower cup follows the geometry, there is none on an integrated headset
+  const lower = rig.headBottom - rig.crownRace;
+  if (lower > 0.5) {
+    const width = 18 + 3.4 * THREE.MathUtils.smoothstep(lower, 2, 11);
+    add(cup(lower, width), rig.headBottom, -1, chrome);
+  }
+}
+
+/** Head tube, its two lugs, and the tubes of the main triangle */
+function addMainTriangle(
+  frame: THREE.Group,
+  rig: Rig,
+  materials: Materials,
+): void {
+  const { paint, lining, chrome } = materials;
+  const { headBottom, headTop, seatTube, steerUp, seatUp } = rig;
   addMesh(
     frame,
-    sweep(line(bar.clone().setZ(-22), bar.clone().setZ(22)), 20),
-    polished,
+    sweep(line(rig.steer(headBottom), rig.steer(headTop)), HEAD_TUBE_RADIUS, {
+      sides: 48,
+    }),
+    paint,
+  );
+  const back = rig.steerForward.clone().negate();
+  const down = steerUp.clone().negate();
+  const long = Math.min(31, (headTop - headBottom) / 2 - 16);
+  for (const [s, axis] of [
+    [headTop, down],
+    [headBottom, steerUp],
+  ] as const) {
+    addLug(frame, materials, rig.steer(s), axis, back, {
+      radius: [HEAD_TUBE_RADIUS, HEAD_TUBE_RADIUS],
+      edge: slanted(14, long),
+    });
+  }
+  const head: Cylinder = {
+    point: rig.steer(0),
+    axis: steerUp,
+    radius: HEAD_TUBE_RADIUS + LUG,
+  };
+  const shell: Cylinder = {
+    point: rig.bb,
+    axis: v3(0, 0, 1),
+    radius: SHELL_RADIUS,
+  };
+  const seat: Cylinder = {
+    point: rig.bb,
+    axis: seatUp,
+    radius: TUBE_RADIUS + LUG,
+  };
+  const downTubeEnd = rig.steer(headBottom + 28);
+  luggedTube(
+    frame,
+    [rig.bb, downTubeEnd],
+    TUBE_RADIUS,
+    [shell, head],
+    materials,
+  );
+  luggedTube(
+    frame,
+    [rig.seat(seatTube - 25), rig.steer(headTop - 25)],
+    TOP_TUBE_RADIUS,
+    [seat, head],
+    materials,
+  );
+  luggedTube(
+    frame,
+    [rig.bb, rig.seat(seatTube)],
+    TUBE_RADIUS,
+    [shell, null],
+    materials,
   );
 
+  // Seat lug, with the bolt which holds the seat post
+  const forward = rig.seat(0, 1).sub(rig.bb);
+  addLug(
+    frame,
+    materials,
+    rig.seat(seatTube),
+    seatUp.clone().negate(),
+    forward,
+    {
+      radius: [TUBE_RADIUS, TUBE_RADIUS],
+      edge: slanted(22, 26),
+    },
+  );
+  const ear = (z0: number, z1: number, r: number, m: THREE.Material) =>
+    addMesh(
+      frame,
+      sweep(
+        line(rig.seat(seatTube - 9, -20, z0), rig.seat(seatTube - 9, -20, z1)),
+        r,
+      ),
+      m,
+    );
+  ear(-10, 10, 5.6, paint);
+  ear(-12.5, 12.5, 4, chrome);
+  addMesh(
+    frame,
+    sweep(
+      line(rig.seat(seatTube - 9, -12), rig.seat(seatTube - 9, -20)),
+      () => [8, 5],
+      { roundness: 0.6 },
+    ),
+    paint,
+  );
+  // Painted bands around the seat tube
+  for (const [s, half] of [
+    [0.36, 4],
+    [0.36, 0],
+    [0.68, 4],
+    [0.68, 0],
+  ]) {
+    const middle = seatTube * s;
+    for (const shift of half ? [-half - 3, half + 3] : [0]) {
+      const width = half ? 0.8 : 4;
+      const band = line(
+        rig.seat(middle + shift - width),
+        rig.seat(middle + shift + width),
+      );
+      addMesh(frame, sweep(band, TUBE_RADIUS + 0.12, { sides: 48 }), lining);
+    }
+  }
+
+  const direction = downTubeEnd.clone().sub(rig.bb).normalize();
+  const up = v3(-direction.y, direction.x);
+  const middle = rig.bb.clone().lerp(downTubeEnd, 0.56);
   for (const side of [1, -1]) {
-    const path = curve(
-      DROPS.map(([x, y, z]) => bar.clone().add(v3(x, y, side * z))),
-      240,
-    );
-    const across = { ref: rig.steerForward };
-    addMesh(frame, sweep(path.slice(0, 120), 12.7, across), polished);
-    const tape = sweep(
-      path.slice(92),
-      (t, a) => {
-        // Overlapping turns of tape
-        const turn = (t * 17 + a / (2 * Math.PI)) % 1;
-        const r = 14.6 + 1.1 * turn;
-        return [r, r];
+    const logo = decal(
+      "BIKE3D",
+      (x, y) => {
+        const a = y / TUBE_RADIUS;
+        const r = TUBE_RADIUS + 0.15;
+        return middle
+          .clone()
+          .addScaledVector(direction, side * x)
+          .addScaledVector(up, r * Math.sin(a))
+          .add(v3(0, 0, side * r * Math.cos(a)));
       },
-      across,
+      { height: 25, color: "#f3ead6", font: "italic 800 $px sans-serif" },
     );
-    addMesh(frame, tape, leather);
-    const [last, end] = path.slice(-2);
-    const plug = end.clone().add(end.clone().sub(last).setLength(4));
-    addMesh(frame, sweep(line(end, plug), 14.5), chrome);
+    frame.add(logo);
   }
 }
 
@@ -362,85 +602,53 @@ export function createTrackFrame(
 ): THREE.Group {
   const rig = createRig(p, g);
   const frame = new THREE.Group();
-  const { paint } = materials;
-
-  const headTube = (s0: number, s1: number, r: number) =>
-    addMesh(
-      frame,
-      sweep(line(rig.steer(s0), rig.steer(s1)), r, { sides: 40 }),
-      paint,
-    );
-  headTube(rig.headBottom, rig.headTop, 18);
-  headTube(rig.headBottom, rig.headBottom + 9, 19.5);
-  headTube(rig.headTop - 9, rig.headTop, 19.5);
-
-  const downTubeEnd = rig.steer(rig.headBottom + 28);
-  luggedTube(frame, rig.bb, downTubeEnd, DOWN_TUBE_RADIUS, materials);
-  luggedTube(
-    frame,
-    rig.seat(rig.seatTube - 26),
-    rig.steer(rig.headTop - 28),
-    14.3,
-    materials,
-  );
-  luggedTube(frame, rig.bb, rig.seat(rig.seatTube), 14.3, materials);
-
+  addMainTriangle(frame, rig, materials);
   addBottomBracket(frame, rig, materials);
   addFork(frame, rig, materials);
   addHeadset(frame, rig, materials);
-  addSeat(frame, rig, materials);
-  addCockpit(frame, rig, materials);
+  addSeat(frame, rig.seat(rig.seatTube), rig.seat(rig.saddleClamp), materials);
+  addCockpit(frame, rig.steer(rig.headTop), rig.steerUp, materials);
   addAxle(frame, rig.frontHub, 50, 5, materials);
-
-  const direction = downTubeEnd.clone().sub(rig.bb).normalize();
-  const up = v3(-direction.y, direction.x);
-  const middle = rig.bb.clone().lerp(downTubeEnd, 0.56);
-  for (const side of [1, -1]) {
-    const logo = decal(
-      "BIKE3D",
-      (x, y) => {
-        const a = y / DOWN_TUBE_RADIUS;
-        const r = DOWN_TUBE_RADIUS + 0.15;
-        return middle
-          .clone()
-          .addScaledVector(direction, side * x)
-          .addScaledVector(up, r * Math.sin(a))
-          .add(v3(0, 0, side * r * Math.cos(a)));
-      },
-      { height: 27, color: "#f3ead6", font: "italic 800 $px sans-serif" },
-    );
-    frame.add(logo);
-  }
   addRearTriangle(frame, rig, travel, materials);
-  return frame;
+  return mergeMeshes(frame);
 }
 
 /** Axle and nuts of the rear wheel, which slides in the track ends */
 export function createRearAxle(materials: Materials): THREE.Group {
   const axle = new THREE.Group();
   addAxle(axle, v3(0, 0), 59, 5, materials);
-  return axle;
+  return mergeMeshes(axle);
 }
 
-/** Track end, open to the rear: the front part is moved by the travel */
-const TRACK_END: [number, number][] = [
-  [-12, 5],
-  [14, 5],
-  [17.5, 3.5],
-  [19, 0],
-  [17.5, -3.5],
-  [14, -5],
-  [-12, -5],
-  [-13, -13],
-  [8, -15],
-  [36, -8],
-  [39, 5],
-  [25, 14],
-  [19, 30],
-  [8, 30],
-  [3, 14],
-  [-13, 13],
-];
+/**
+ * Track end, open to the rear, with a tab in each stay. The front part is
+ * moved by the travel; angle: of the seat stay.
+ */
+function trackEnd(travel: number, angle: number): THREE.Shape {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  /** Along the seat stay and in front of it */
+  const tab = (s: number, w: number, r: number): [number, number, number] => [
+    travel + 13 + s * cos + w * sin,
+    20 + s * sin - w * cos,
+    r,
+  ];
+  return rounded([
+    [-15, 5.1, 1],
+    [travel + 5.2, 5.1, 5],
+    [travel + 5.2, -5.1, 5],
+    [-15, -5.1, 1],
+    [-14, -13, 6],
+    [4, -17, 10],
+    [travel + 20, -14, 12],
+    [travel + 46, -8, 2],
+    [travel + 47, 3, 2],
+    [travel + 27, 9, 12],
+    tab(20, 4.6, 2),
+    tab(20, -4.6, 2),
+    [Math.min(travel, 8) - 1, 15, 14],
+    [-13, 12, 5],
+  ]);
+}
 
 /** Stays and track ends */
 function addRearTriangle(
@@ -458,9 +666,16 @@ function addRearTriangle(
       .multiplyScalar(1 - d / rig.bb.length())
       .setZ(z);
   const length = rig.bb.length();
-  const outline = polygon(
-    TRACK_END.map(([x, y]) => [x > 0 ? x + travel : x, y]),
-  );
+  const seatStayAt = (t: number, side: number) =>
+    at(13, 20, side * 61.5).lerp(
+      rig.seat(rig.seatTube - 10, -9, side * SEAT_STAY_Z),
+      t,
+    );
+  const seatStay = seatStayAt(1, 1).sub(seatStayAt(0, 1));
+  const cap = 48 / seatStay.length();
+  const steps = [0.0, 0.25, 0.5, 0.75].map((t) => t * (1 - cap));
+  for (let i = 0; i <= 12; i++) steps.push(1 - cap + (cap * i) / 12);
+  const outline = trackEnd(travel, Math.atan2(seatStay.y, seatStay.x));
 
   for (const side of [1, -1]) {
     // Between the tyre and the chainring, then around the sprocket
@@ -470,41 +685,74 @@ function addRearTriangle(
         stay(63, side * 26.5),
         stay(126, side * (TRACK_CHAIN_LINE - 13)),
         stay(length - 121 - travel, side * 46),
-        at(32, -2, side * 61),
+        at(36, -2, side * 61.5),
       ],
-      60,
+      32,
     );
     addMesh(
       group,
-      sweep(chainStay, (t) => [7.5 - 1.5 * t, 11 - 4.5 * t]),
+      sweep(chainStay, (t) => [7.5 - 1.5 * t, 11 - 4.5 * t], { sides: 20 }),
       paint,
     );
-    const seatStay = line(
-      at(13, 24, side * 61.5),
-      rig.seat(rig.seatTube - 22, side * 17),
-      30,
+    const start = stay(8, side * 21);
+    addLug(
+      group,
+      materials,
+      start,
+      stay(55, side * 25.6)
+        .sub(start)
+        .normalize(),
+      v3(0, 1),
+      {
+        radius: [10.8, 7.5],
+        edge: pointed(10, 16),
+        parent: { point: rig.bb, axis: v3(0, 0, 1), radius: SHELL_RADIUS },
+        flare: 0,
+      },
     );
+
+    // The top of the seat stays is cut by a slanted cap
+    const last = steps.length - 1;
     addMesh(
       group,
-      sweep(seatStay, (t) => {
-        const r = 6 + 1.5 * Math.sin(Math.PI * t);
-        return [r, r];
-      }),
+      sweep(
+        steps.map((t) => seatStayAt(t, side)),
+        (i, angle) => {
+          const t = steps[Math.round(i * last)];
+          const r = 6.2 + 1 * Math.sin(Math.PI * Math.min(1, t));
+          const cut = r * (1 - 1.7 * Math.max(0, (t - 1 + cap) / cap));
+          const out = side * Math.cos(angle);
+          return [(side * Math.min(r * out, cut)) / Math.cos(angle), r];
+        },
+        { sides: 20 },
+      ),
       paint,
     );
     // The stays are closed by a dome on the track end
     const domes: [THREE.Vector3, number, number][] = [
       [chainStay[chainStay.length - 1], 6.5, 6],
-      [seatStay[0], 6, 6],
+      [seatStayAt(0.0, side), 6.2, 6.2],
     ];
     for (const [end, height, width] of domes) {
-      const dome = new THREE.SphereGeometry(1, 20, 14)
+      const dome = new THREE.SphereGeometry(1, 16, 8)
         .scale(height, height, width)
         .translate(end.x, end.y, end.z);
       addMesh(group, dome, paint);
     }
-    const trackEnd = plate(outline, 59, 64, 0.6);
-    trackEnd.translate(0, 0, side > 0 ? 0 : -123);
-    addMesh(group, trackEnd, chrome);
+    addMesh(
+      group,
+      plate(outline, 59, 64, 0.7, 8).translate(0, 0, side > 0 ? 0 : -123),
+      chrome,
+    );
+  }
+
+  // Bridge between the seat stays, just above the tyre
+  const clearance = rig.wheelRadius + 16;
+  const hub = v3(travel);
+  for (let t = 0.4; t < 0.93; t += 0.01) {
+    const middle = seatStayAt(t, 0);
+    if (middle.distanceTo(hub) < clearance) continue;
+    addMesh(group, sweep(line(seatStayAt(t, -1), seatStayAt(t, 1)), 5), paint);
+    break;
   }
 }

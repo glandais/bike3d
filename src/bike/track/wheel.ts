@@ -1,23 +1,40 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RIM_RADIUS } from "../../geometry.ts";
 import { arcDecal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import { v3 } from "../shapes.ts";
-import { addMesh, circle, lathe, line, plate, sweep } from "../tubes.ts";
+import {
+  addMesh,
+  aligned,
+  arcSlot,
+  roundPath,
+  lathe,
+  line,
+  mergeMeshes,
+  stamped,
+  sweep,
+} from "../tubes.ts";
 
 const FLANGE_Z = 33;
-const FLANGE_HOLES = 42;
+/** Radius of the circle of the spoke holes, on the high flanges */
+const FLANGE_HOLES = 34;
 const SPOKES = 32;
+/** Around the rim and the tyre */
+const SEGMENTS = 112;
+/** Inner face of the rim, where the spokes end */
+const RIM_INSIDE = 297;
 
 /** Outer half of the rim section, [radius, half width], towards the hub */
 const RIM_PROFILE: [number, number][] = [
-  [313, 9.3],
-  [301, 10.2],
-  [294, 9.6],
-  [287, 7.6],
-  [282, 4.6],
-  [279.5, 0],
+  [313.5, 9.2],
+  [312.6, 10],
+  [310.8, 10],
+  [309.8, 9.6],
+  [301.5, 9.8],
+  [299.2, 8.8],
+  [297.8, 6.6],
+  [RIM_INSIDE, 3.5],
+  [RIM_INSIDE, 0],
 ];
 
 function rimDepth(r: number): number {
@@ -39,84 +56,211 @@ interface Tyre {
 const tyreDepth = (tyre: Tyre) => (r: number) =>
   Math.sqrt(Math.max(0, tyre.radius ** 2 - (r - tyre.centre) ** 2));
 
+/** Part of the tyre between two angles, 0 is the top of the tread */
 function tyreSection(
   { radius, centre }: Tyre,
   from: number,
   to: number,
+  steps: number,
+  relief: (step: number) => number = () => 0,
 ): THREE.BufferGeometry {
   const profile: [number, number][] = [];
-  for (let i = 0; i <= 16; i++) {
-    const a = from + ((to - from) * i) / 16;
-    profile.push([centre + radius * Math.cos(a), radius * Math.sin(a)]);
+  for (let i = 0; i <= steps; i++) {
+    const a = from + ((to - from) * i) / steps;
+    const r = radius + relief(i);
+    profile.push([centre + r * Math.cos(a), r * Math.sin(a)]);
   }
-  return lathe(profile, 180);
+  return lathe(profile, SEGMENTS);
 }
 
-function addSpokes(wheel: THREE.Group, materials: Materials): void {
-  const spokes: THREE.BufferGeometry[] = [];
-  const nipples: THREE.BufferGeometry[] = [];
+function addTyre(
+  wheel: THREE.Group,
+  tyre: Tyre,
+  { rubber, skinwall }: Materials,
+): void {
+  // Tread glued on the casing, with thin ribs along the wheel
+  const steps = 15;
+  const tread = tyreSection(tyre, -1.05, 1.05, steps, (i) => {
+    if (i === 0 || i === steps) return -0.1;
+    return i % 3 === 0 ? 0.15 : 0.5;
+  });
+  addMesh(wheel, tread, rubber);
+  addMesh(wheel, tyreSection(tyre, 1, 2.8, 7), skinwall);
+  addMesh(wheel, tyreSection(tyre, -2.8, -1, 7), skinwall);
+}
+
+/** Spokes crossed 3 times, on the other side of the last one they cross */
+function addSpokes(
+  wheel: THREE.Group,
+  { chrome, brass, steel }: Materials,
+): void {
   const polar = (r: number, a: number, z: number) =>
     v3(r * Math.cos(a), r * Math.sin(a), z);
-  // 32 spokes, crossed 3 times
+  const deg = Math.PI / 180;
+  // From the hub, where the last crossing is
+  const start = polar(FLANGE_HOLES, 0, 0);
+  const span = polar(RIM_INSIDE, 67.5 * deg, 0).sub(start);
+  const cross = (v: THREE.Vector3) =>
+    v.x * Math.sin(56.25 * deg) - v.y * Math.cos(56.25 * deg);
+  const crossing = -cross(start) / cross(span);
+
   for (let i = 0; i < SPOKES; i++) {
     const side = i % 2 === 0 ? 1 : -1;
     const direction = i % 4 < 2 ? 1 : -1;
     const hole = (i * 2 * Math.PI) / SPOKES;
-    const end = hole + direction * ((67.5 * Math.PI) / 180);
-    const a = polar(FLANGE_HOLES, hole, side * (FLANGE_Z + direction * 2));
-    const b = polar(281, end, side * 1.5);
-    const neck = b.clone().lerp(a, 0.045);
-    spokes.push(sweep(line(a, neck), 0.95, { sides: 8 }));
-    nipples.push(sweep(line(neck, b), 1.9, { sides: 8 }));
-    spokes.push(new THREE.SphereGeometry(2, 8, 6).translate(a.x, a.y, a.z));
+    const end = hole + direction * 67.5 * deg;
+    // The elbow is outside of the flange, or inside
+    const a = polar(FLANGE_HOLES, hole, side * (FLANGE_Z + direction * 2.4));
+    const b = polar(RIM_INSIDE, end, side * 1.5);
+    const middle = a.clone().lerp(b, crossing);
+    middle.z = side * (FLANGE_Z * (1 - crossing) - direction * 1);
+    const neck = b.clone().lerp(middle, 0.065);
+    const thin = { sides: 6 };
+    addMesh(wheel, sweep([a, middle, neck], 0.95, thin), chrome);
+    addMesh(
+      wheel,
+      sweep(line(neck, b, 4), (t) => (t < 0.3 ? [1.5, 1.5] : [1.95, 1.95]), {
+        sides: 6,
+      }),
+      brass,
+    );
+    const elbow = a.clone().setZ(side * (FLANGE_Z - direction * 2.6));
+    addMesh(wheel, sweep(line(a, elbow), 1, thin), chrome);
+    addMesh(
+      wheel,
+      new THREE.SphereGeometry(2, 7, 4)
+        .scale(1, 1, 0.6)
+        .translate(elbow.x, elbow.y, elbow.z),
+      steel,
+    );
+    // Eyelet of the rim
+    const eyelet = lathe(
+      [
+        [0, 0],
+        [3.6, 0],
+        [3.4, 0.7],
+        [2.2, 0.9],
+      ],
+      14,
+    );
+    const out = polar(1, end, 0);
+    const seat = b.clone().addScaledVector(out, 0.3);
+    addMesh(wheel, aligned(eyelet, seat, out.negate()), steel);
   }
-  for (const s of spokes) s.deleteAttribute("uv");
-  addMesh(wheel, mergeGeometries(spokes), materials.chrome);
-  addMesh(wheel, mergeGeometries(nipples), materials.brass);
 }
 
+/** High flange hub: thin barrel, cut-out flanges and dust caps */
 function addHub(wheel: THREE.Group, materials: Materials): void {
+  const { silver, black, chrome } = materials;
+  const half: [number, number][] = [
+    [11.6, 0],
+    [11.6, 14],
+    [12.2, 19],
+    [14, 24],
+    [17.5, 28],
+    [21, 30.2],
+    [21.5, FLANGE_Z],
+  ];
+  const mirrored = half.slice(1).map(([r, z]): [number, number] => [r, -z]);
+  addMesh(wheel, lathe([...mirrored.reverse(), ...half], 36), silver);
+  // Spring clip over the oil hole
   addMesh(
     wheel,
-    lathe([
-      [19, -FLANGE_Z],
-      [15, -24],
-      [13.5, -10],
-      [13.5, 10],
-      [15, 24],
-      [19, FLANGE_Z],
-    ]),
-    materials.polished,
+    lathe(
+      [
+        [11.5, -4],
+        [12, -4],
+        [12, 4],
+        [11.5, 4],
+      ],
+      40,
+    ),
+    chrome,
   );
+  // The hole itself
+  addMesh(wheel, sweep(line(v3(0, 11.8), v3(0, 12.3)), 2), black);
   for (const side of [1, -1]) {
-    const flange = new THREE.Shape().absarc(0, 0, 46, 0, 2 * Math.PI, false);
-    flange.holes.push(circle(0, 0, 12));
-    for (let i = 0; i < 8; i++) {
-      const a = ((i + 0.5) * Math.PI) / 4;
-      flange.holes.push(circle(28 * Math.cos(a), 28 * Math.sin(a), 7.5));
+    const flange = new THREE.Shape(roundPath(37.6, 72).getPoints());
+    flange.holes.push(roundPath(8, 24));
+    const slots = 6;
+    for (let i = 0; i < slots; i++) {
+      const a = (i * 2 * Math.PI) / slots;
+      flange.holes.push(arcSlot(21, 30, a - 0.36, a + 0.36, 4));
     }
     const z = side * FLANGE_Z;
-    addMesh(wheel, plate(flange, z - 1.5, z + 1.5, 0.5), materials.polished);
+    addMesh(
+      wheel,
+      stamped(flange, z - 1.6, z + 1.6, {
+        chamfer: 0.5,
+        side,
+        curveSegments: 3,
+      }),
+      silver,
+    );
+    const cap = lathe(
+      [
+        [16.5, FLANGE_Z + 1],
+        [16.5, FLANGE_Z + 3.4],
+        [15.6, FLANGE_Z + 4.2],
+        [13.4, FLANGE_Z + 4.4],
+        [12.6, FLANGE_Z + 3.4],
+        [0, FLANGE_Z + 3.4],
+      ],
+      40,
+    );
+    addMesh(wheel, aligned(cap, v3(), v3(0, 0, side)), silver);
   }
 }
 
+/** Valve with its nut and its cap, square to the rim */
 function addValve(wheel: THREE.Group, materials: Materials): void {
+  const { brass, chrome } = materials;
   const a = Math.PI / SPOKES;
-  const at = (r: number) => v3(r * Math.cos(a), r * Math.sin(a));
-  addMesh(wheel, sweep(line(at(282), at(252)), 3), materials.brass);
-  addMesh(
-    wheel,
-    sweep(line(at(279), at(276)), 5, { sides: 6 }),
-    materials.brass,
+  const out = v3(-Math.cos(a), -Math.sin(a));
+  const add = (
+    profile: [number, number][],
+    material: THREE.Material,
+    segments = 12,
+  ) =>
+    addMesh(
+      wheel,
+      aligned(
+        lathe(profile, segments),
+        out.clone().multiplyScalar(-RIM_INSIDE),
+        out,
+      ),
+      material,
+    );
+  const thread: [number, number][] = [];
+  for (let z = 0; z < 24; z += 1.5) thread.push([3, z], [2.6, z + 0.75]);
+  add([...thread, [2.4, 24.5], [0, 24.5]], chrome);
+  add(
+    [
+      [6, 0],
+      [6, 2.4],
+      [5, 3],
+      [0, 3],
+    ],
+    brass,
+    6,
   );
-  addMesh(wheel, sweep(line(at(252), at(244)), 2), materials.steel);
+  add(
+    [
+      [2.2, 24],
+      [2.2, 31],
+      [2.7, 31.4],
+      [2.7, 34],
+      [0, 34.6],
+    ],
+    brass,
+  );
 }
 
 function addTexts(wheel: THREE.Group, tyreSize: Tyre): void {
   const depth = tyreDepth(tyreSize);
   for (const side of [1, -1] as const) {
     const tyre = { height: 9, color: "#2a1a0c", font: "bold $px serif" };
-    const rim = { height: 13, color: "#111", font: "bold $px serif" };
+    const rim = { height: 7, color: "#111", font: "bold $px serif" };
     wheel.add(
       arcDecal("N-Peloton", 0, tyreSize.centre, side, depth, tyre),
       arcDecal(
@@ -127,8 +271,8 @@ function addTexts(wheel: THREE.Group, tyreSize: Tyre): void {
         depth,
         tyre,
       ),
-      arcDecal("Fonderies", -Math.PI / 2, 292, side, rimDepth, rim),
-      arcDecal("Mercredi 20h30", Math.PI / 2, 292, side, rimDepth, rim),
+      arcDecal("Fonderies", -Math.PI / 2, 305.6, side, rimDepth, rim),
+      arcDecal("Mercredi 20h30", Math.PI / 2, 305.6, side, rimDepth, rim),
     );
   }
 }
@@ -140,21 +284,19 @@ export function createTrackWheel(
 ): THREE.Group {
   const tyre = { radius: tireWidth / 2, centre: RIM_RADIUS + tireWidth / 2 };
   const wheel = new THREE.Group();
-  addMesh(wheel, tyreSection(tyre, -1, 1), materials.rubber);
-  addMesh(wheel, tyreSection(tyre, 1, 2.7), materials.skinwall);
-  addMesh(wheel, tyreSection(tyre, -2.7, -1), materials.skinwall);
+  addTyre(wheel, tyre, materials);
 
   const half = RIM_PROFILE.map(([r, z]): [number, number] => [r, z]);
   const other = half.map(([r, z]): [number, number] => [r, -z]);
   // Listed so that the outside of the section faces the outside
   addMesh(
     wheel,
-    lathe([...half.slice(0, -1), ...other.reverse()], 180),
-    materials.polished,
+    lathe([...half.slice(0, -1), ...other.reverse()], SEGMENTS),
+    materials.silver,
   );
   addSpokes(wheel, materials);
   addHub(wheel, materials);
   addValve(wheel, materials);
   addTexts(wheel, tyre);
-  return wheel;
+  return mergeMeshes(wheel);
 }
