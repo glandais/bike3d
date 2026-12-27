@@ -23,6 +23,7 @@ export interface Groupset {
   shiftTime: { rear: number; front: number };
   control: RoadParts["control"];
   style: RoadParts["style"];
+  derailleur: RoadParts["derailleur"];
 }
 
 const ELECTRONIC = {
@@ -59,6 +60,7 @@ const SHIMANO_12 = {
   extraLinks: 2,
   arms: 4,
   style: "shimano" as const,
+  derailleur: "shimano" as const,
 };
 
 const SRAM_12 = {
@@ -78,6 +80,7 @@ const SRAM_12 = {
   extraLinks: 2,
   arms: 0,
   style: "sram" as const,
+  derailleur: "sram" as const,
   ...WIRELESS,
 };
 
@@ -183,6 +186,7 @@ export const GROUPSETS: readonly Groupset[] = [
     cageLength: SHORT_CAGE,
     arms: 5,
     style: "classic",
+    derailleur: "classic",
     ...MECHANICAL,
   },
   {
@@ -240,6 +244,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SRAM_12,
     id: "sram-red",
+    derailleur: "red",
     name: "SRAM Red AXS, 2×12",
     chainrings: [
       [33, 46],
@@ -255,6 +260,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SRAM_12,
     id: "sram-xplr",
+    derailleur: "xplr",
     name: "SRAM XPLR AXS, 1×13 (gravel)",
     chainrings: [[38], [40], [42], [44], [46], [48], [50]],
     cassettes: {
@@ -269,6 +275,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SHIMANO_12,
     id: "campagnolo-12",
+    derailleur: "record-12",
     name: "Campagnolo Super Record Wireless, 2×12",
     style: "campagnolo",
     chainrings: [
@@ -292,6 +299,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SHIMANO_12,
     id: "campagnolo-13",
+    derailleur: "record-13",
     name: "Campagnolo Super Record 13, 2×13",
     style: "campagnolo",
     chainrings: [
@@ -320,6 +328,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SHIMANO_12,
     id: "campagnolo-ekar",
+    derailleur: "ekar",
     name: "Campagnolo Ekar, 1×13 (gravel)",
     style: "campagnolo",
     chainrings: [[38], [40], [42], [44]],
@@ -378,5 +387,6 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     chain: g.chain,
     arms: g.arms,
     style: g.style,
+    derailleur: g.derailleur,
   };
 }

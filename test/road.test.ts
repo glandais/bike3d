@@ -10,6 +10,7 @@ import {
 import { PITCH } from "../src/sim/chain.ts";
 import { RoadDrive } from "../src/sim/road/drive.ts";
 import { turn } from "../src/sim/road/mechanism.ts";
+import type { RearModel } from "../src/sim/road/parts.ts";
 
 const geometry = computeGeometry(ROAD_PARAMS);
 const FRAME = 1 / 240;
@@ -75,12 +76,39 @@ test("goes through all the gears of every groupset", () => {
   }
 });
 
+test("the chain stays tight when a tooth catches it next to the pulley", () => {
+  const parts = roadParts({
+    groupset: "campagnolo-ekar",
+    rings: 1,
+    cassette: "10-44",
+  });
+  const drive = new RoadDrive();
+  const last = parts.cassette.length - 1;
+  drive.configure(geometry, parts, 0, last - 1);
+  drive.launch(80);
+  drive.configure(geometry, parts, 0, last);
+  for (let t = 0; t < 4; t += FRAME) {
+    ride(drive, FRAME / 2);
+    assert.ok(Math.abs(drive.slack) < 0.1, `${t}: ${drive.slack}`);
+  }
+});
+
 test("the rear derailleur stays below the chainstay", () => {
   const { bb } = geometry;
   const length = Math.hypot(bb.x, bb.y);
-  for (const { id, style, usual, cassettes } of GROUPSETS) {
-    if (style === "classic") continue;
-    const outline = SHAPES[style].knuckle as Outline;
+  const outlines: Partial<Record<RearModel, Outline>> = {
+    shimano: SHAPES.shimano.knuckle as Outline,
+    sram: SHAPES.sram.knuckle as Outline,
+    red: SHAPES.sram.knuckle as Outline,
+    xplr: SHAPES.xplr.knuckle as Outline,
+    "record-12": SHAPES.record12.knuckle as Outline,
+    "record-13": SHAPES.record13.knuckle as Outline,
+    ekar: SHAPES.ekar.knuckle as Outline,
+  };
+  for (const { id, usual, cassettes } of GROUPSETS) {
+    const model = roadParts({ groupset: id, ...usual }).derailleur;
+    const outline = outlines[model];
+    if (!outline) continue;
     for (const cassette of Object.keys(cassettes)) {
       const parts = roadParts({ groupset: id, rings: usual.rings, cassette });
       const drive = new RoadDrive();
@@ -88,7 +116,7 @@ test("the rear derailleur stays below the chainstay", () => {
       drive.configure(geometry, parts, 0, 0);
       const { tilt, scale } = drive.mechanism;
       const { axle } = drive.rear;
-      const size = knuckleSize(style, scale);
+      const size = knuckleSize(model, scale);
       for (const [x, y] of outline) {
         const p = turn({ x: x * size, y: y * size }, tilt);
         const [px, py] = [axle.x + p.x, axle.y + p.y];

@@ -2,10 +2,10 @@ import type { BikeGeometry } from "../../geometry.ts";
 import { type Mould, moulds } from "../sculpt.ts";
 import type { Skins } from "./skins.ts";
 
-/** Slow shapes of the default road bike */
+/** Slow shapes of a road bike; the frame comes with the first one only */
 export interface Prepared {
-  geometry: BikeGeometry;
-  skins: Skins;
+  geometry?: BikeGeometry;
+  skins?: Skins;
   moulds: Map<string, Mould>;
 }
 
@@ -19,15 +19,15 @@ export function prepareRoad(): void {
   const worker = new Worker(new URL("./prepare-worker.ts", import.meta.url), {
     type: "module",
   });
-  worker.onmessage = ({ data }: MessageEvent<Prepared>) => {
-    prepared = data;
+  worker.onmessage = ({ data }: MessageEvent<Prepared | "done">) => {
+    if (data === "done") return worker.terminate();
+    if (data.skins) prepared = data;
     for (const [key, mould] of data.moulds) moulds.set(key, mould);
-    worker.terminate();
   };
 }
 
 export function preparedSkins(geometry: BikeGeometry): Skins | null {
   const same =
     prepared && JSON.stringify(prepared.geometry) === JSON.stringify(geometry);
-  return same ? prepared!.skins : null;
+  return same ? prepared!.skins! : null;
 }

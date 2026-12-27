@@ -1,6 +1,6 @@
 import type { Point } from "../../geometry.ts";
 import { pitchRadius } from "../chain.ts";
-import type { RoadParts } from "./parts.ts";
+import type { RearModel, RoadParts } from "./parts.ts";
 
 /** x, y, z, from the rear axle */
 export type Vector = [number, number, number];
@@ -14,6 +14,8 @@ const TOOTH = 3.6;
 
 /** Measured on photos of the derailleurs, seen from the side, from the bolt */
 interface Layout {
+  /** Clamped around the axle of the wheel */
+  direct?: boolean;
   /** Middle of the fixed pivots of the links */
   fixed: Point;
   /** Middle of the moving pivots, in the middle of the stroke */
@@ -22,13 +24,26 @@ interface Layout {
   cage: Point;
   /** From the axle of the cage to the guide pulley, along the cage */
   offset: number;
+  /** The same across the cage, backwards: the pulley follows the cogs */
+  side?: number;
+  /** Usual direction of the cage on the biggest cog, when it matters */
+  usual?: number;
   /** The derailleur goes down by that angle when it goes inwards, degrees */
   slant: number;
   /** End of the travel of the B screw, rad: before the chainstay */
   maxTilt: number;
 }
 
-const LAYOUTS: Record<RoadParts["style"], Layout> = {
+const SRAM: Layout = {
+  fixed: { x: -38.5, y: -55 },
+  moving: { x: 16, y: -60 },
+  cage: { x: 27, y: -62.5 },
+  offset: 0,
+  slant: 38,
+  maxTilt: 0.6,
+};
+
+const LAYOUTS: Record<RearModel, Layout> = {
   shimano: {
     fixed: { x: -23, y: -36 },
     moving: { x: 33, y: -36 },
@@ -45,21 +60,45 @@ const LAYOUTS: Record<RoadParts["style"], Layout> = {
     slant: 28,
     maxTilt: 0.6,
   },
-  sram: {
-    fixed: { x: -36, y: -46 },
-    moving: { x: 15, y: -58 },
-    cage: { x: 25, y: -64 },
+  sram: SRAM,
+  red: SRAM,
+  // Around the axle of the wheel, without a hanger
+  xplr: {
+    direct: true,
+    fixed: { x: 20, y: -63 },
+    moving: { x: 78, y: -74 },
+    cage: { x: 95, y: -80 },
     offset: 0,
-    slant: 38,
-    maxTilt: 0.6,
+    side: 45,
+    usual: -0.55,
+    slant: 6,
+    maxTilt: 0.2,
   },
-  campagnolo: {
-    fixed: { x: -50, y: -37 },
-    moving: { x: 8, y: -46 },
-    cage: { x: 36, y: -68 },
+  "record-12": {
+    fixed: { x: -88, y: -44 },
+    moving: { x: -25, y: -63 },
+    cage: { x: 22, y: -67 },
     offset: 0,
     slant: 30,
     maxTilt: 0.6,
+  },
+  "record-13": {
+    fixed: { x: -65, y: -36 },
+    moving: { x: -8, y: -47 },
+    cage: { x: 30, y: -68 },
+    offset: 0,
+    slant: 30,
+    maxTilt: 0.6,
+  },
+  ekar: {
+    fixed: { x: -23, y: -49 },
+    moving: { x: 22, y: -71 },
+    cage: { x: 58, y: -84.5 },
+    offset: -8,
+    side: 53,
+    usual: -0.6,
+    slant: 12,
+    maxTilt: 0.3,
   },
 };
 /** The links go inwards by that length, in the middle of their stroke */
@@ -76,6 +115,8 @@ export const turn = <T extends Point>({ x, y }: T, angle: number): Point => ({
 
 /** Parallelogram of the rear derailleur: two links with a constant length */
 export interface Mechanism {
+  /** On the frame, from the axle of the wheel */
+  bolt: Point;
   /** Rotation around the bolt, set by the B screw */
   tilt: number;
   /** Size of the derailleur, which depends on the biggest cog it accepts */
@@ -90,6 +131,8 @@ export interface Mechanism {
   knuckle: Vector;
   /** From the axle of the cage to the guide pulley, along the cage */
   offset: number;
+  /** The same across the cage, backwards */
+  side: number;
 }
 
 const movingPivot = (m: Mechanism, stroke: number): Vector => {
@@ -100,7 +143,7 @@ const movingPivot = (m: Mechanism, stroke: number): Vector => {
 };
 
 /** Stroke of the links which puts the pulleys at a lateral position */
-function strokeAt(m: Mechanism, z: number): number {
+export function strokeAt(m: Mechanism, z: number): number {
   let stroke = 0;
   for (let i = 0; i < 20; i++) {
     const error = movingPivot(m, stroke)[2] + m.knuckle[2] - z;
@@ -115,7 +158,7 @@ function strokeAt(m: Mechanism, z: number): number {
 }
 
 function build(parts: RoadParts, scale: number, tilt: number): Mechanism {
-  const layout = LAYOUTS[parts.style];
+  const layout = LAYOUTS[parts.derailleur];
   const { cassette } = parts;
   const big = cassette[cassette.length - 1];
   const place = (p: Point) => turn({ x: p.x * scale, y: p.y * scale }, tilt);
@@ -133,10 +176,12 @@ function build(parts: RoadParts, scale: number, tilt: number): Mechanism {
   const inwards: Vector = [down.x, down.y, -Math.cos(slant)];
   const k = dot(inwards, along);
   const stroke = unit(inwards.map((c, i) => c - k * along[i]) as Vector);
+  const bolt = layout.direct ? { x: 0, y: 0 } : HANGER;
   return {
+    bolt,
     tilt,
     scale,
-    fixed: [HANGER.x + fixed.x, HANGER.y + fixed.y, PIVOT_Z],
+    fixed: [bolt.x + fixed.x, bolt.y + fixed.y, PIVOT_Z],
     length: Math.sqrt(dot(link, link)),
     along,
     stroke,
@@ -146,6 +191,7 @@ function build(parts: RoadParts, scale: number, tilt: number): Mechanism {
       (cassette[0].z + big.z) / 2 - (PIVOT_Z - INWARDS * scale),
     ],
     offset: layout.offset * scale,
+    side: (layout.side ?? 0) * scale,
   };
 }
 
@@ -154,8 +200,8 @@ export const guideOf = (
   axle: Point,
   cageAngle: number,
 ): Point => ({
-  x: axle.x + m.offset * Math.cos(cageAngle),
-  y: axle.y + m.offset * Math.sin(cageAngle),
+  x: axle.x + m.offset * Math.cos(cageAngle) + m.side * Math.sin(cageAngle),
+  y: axle.y + m.offset * Math.sin(cageAngle) - m.side * Math.cos(cageAngle),
 });
 
 /** Where a decreasing function of x reaches a value */
@@ -178,16 +224,31 @@ export function createMechanism(
   cageAngle: number,
 ): Mechanism {
   const { cassette, pulleyTeeth, cogGap, maxCog, maxCogGap } = parts;
-  const { maxTilt } = LAYOUTS[parts.style];
+  const { maxTilt } = LAYOUTS[parts.derailleur];
   const big = cassette[cassette.length - 1];
-  const excess = (teeth: number, gap: number, scale: number, tilt: number) => {
+  const excess = (
+    teeth: number,
+    gap: number,
+    scale: number,
+    tilt: number,
+    angle = cageAngle,
+  ) => {
     const m = build(parts, scale, tilt);
-    const guide = guideOf(m, moveMechanism(m, big.z).axle, cageAngle);
+    const guide = guideOf(m, moveMechanism(m, big.z).axle, angle);
     const pulleys = pitchRadius(teeth) + pitchRadius(pulleyTeeth[0]);
     return Math.hypot(guide.x, guide.y) - pulleys - gap - 2 * TOOTH;
   };
-  const scale = solve((s) => -excess(maxCog, maxCogGap, s, 0), 0.7, 2);
-  const tilt = solve((t) => excess(big.teeth, cogGap, scale, t), 0, maxTilt);
+  // Its size does not depend on the bike, whose length turns the cage
+  const { usual } = LAYOUTS[parts.derailleur];
+  const size = (s: number) =>
+    -excess(maxCog, maxCogGap, s, 0, usual ?? cageAngle);
+  const scale = solve(size, 0.7, 2);
+  const lowest = usual === undefined ? 0 : -0.15;
+  const tilt = solve(
+    (t) => excess(big.teeth, cogGap, scale, t),
+    lowest,
+    maxTilt,
+  );
   if (tilt < maxTilt - 1e-3) return build(parts, scale, tilt);
   // Too long for this cassette: a shorter derailleur is needed
   const short = solve((s) => -excess(big.teeth, cogGap, s, maxTilt), 0.5, 2);

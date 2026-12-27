@@ -1,3 +1,14 @@
+/** Rear derailleurs, which have different shapes and proportions */
+export type RearModel =
+  | "shimano"
+  | "classic"
+  | "sram"
+  | "red"
+  | "xplr"
+  | "record-12"
+  | "record-13"
+  | "ekar";
+
 /** What the simulation and the 3D parts need to know about a drivetrain */
 export interface RoadParts {
   /** From the smallest; z is the distance from the middle of the bike, mm */
@@ -24,6 +35,7 @@ export interface RoadParts {
   chain: { width: number; flatTop: boolean };
   /** Look of the parts */
   style: "shimano" | "classic" | "sram" | "campagnolo";
+  derailleur: RearModel;
   /** Of the crankset, 0: the chainrings are on the axle */
   arms: number;
 }

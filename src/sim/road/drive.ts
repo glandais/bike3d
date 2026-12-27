@@ -81,6 +81,7 @@ function tangent(
   let ca = a(angleA);
   let cb = b(angleB);
   let result!: Tangent;
+  let ahead = 0;
   for (let i = 0; i < 12; i++) {
     const dx = cb.x - ca.x;
     const dy = cb.y - ca.y;
@@ -101,18 +102,26 @@ function tangent(
       nextB.radius === cb.radius &&
       Math.hypot(nextA.x - ca.x, nextA.y - ca.y) < 1e-9 &&
       Math.hypot(nextB.x - cb.x, nextB.y - cb.y) < 1e-9;
+    const along =
+      (end.x - start.x) * Math.cos(direction) +
+      (end.y - start.y) * Math.sin(direction);
+    // It may hesitate for ever between two teeth which are on the same line: the
+    // right one is not behind the start
+    if (same || i < 11 || along > 0 || ahead <= 0) {
+      result = {
+        a: ca.radius ? { ...ca, angle: angleA } : ca,
+        b: cb.radius ? { ...cb, angle: angleB } : cb,
+        length: Math.hypot(end.x - start.x, end.y - start.y),
+        start,
+        end,
+        startAngle: angleA,
+        endAngle: angleB,
+      };
+    }
+    if (same) break;
+    ahead = along;
     ca = nextA;
     cb = nextB;
-    result = {
-      a: ca,
-      b: cb,
-      length: Math.hypot(end.x - start.x, end.y - start.y),
-      start,
-      end,
-      startAngle: angleA,
-      endAngle: angleB,
-    };
-    if (same) break;
   }
   return result;
 }
