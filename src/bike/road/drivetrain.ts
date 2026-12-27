@@ -7,7 +7,6 @@ import { align, findGates, type Sprocket } from "../../sim/road/stack.ts";
 import type { Materials } from "../materials.ts";
 import {
   Part,
-  at,
   circlePath,
   curveThrough,
   disc,
@@ -20,12 +19,6 @@ import {
   v3,
 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
-
-function sprocket(teeth: number, hole: number): THREE.Shape {
-  const shape = teethShape(teeth);
-  shape.holes.push(circlePath(0, 0, hole));
-  return shape;
-}
 
 /** Index of the seat at an angle of a sprocket */
 const seatAt = ({ teeth, offset }: Sprocket, angle: number): number => {
