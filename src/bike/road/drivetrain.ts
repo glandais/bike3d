@@ -17,6 +17,7 @@ import {
   v3,
   type Field,
   addSocketHead,
+  bar,
   socketHead,
 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
@@ -94,21 +95,6 @@ function slots(
     path.closePath();
     return path;
   });
-}
-
-/** Distance to the outline of a bar getting wider or thinner */
-function bar(
-  [ax, ay]: [number, number],
-  [bx, by]: [number, number],
-  wa: number,
-  wb = wa,
-): Field {
-  const [dx, dy] = [bx - ax, by - ay];
-  const square = dx * dx + dy * dy;
-  return (x, y) => {
-    const t = clamp(((x - ax) * dx + (y - ay) * dy) / square, 0, 1);
-    return lerp(wa, wb, t) - Math.hypot(x - ax - t * dx, y - ay - t * dy);
-  };
 }
 
 const polar = (radius: number, degrees: number): [number, number] => [

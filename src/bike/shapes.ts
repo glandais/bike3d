@@ -317,6 +317,28 @@ export function blend(a: number, b: number, k: number): number {
   return Math.max(a, b) + (h * h * k) / 4;
 }
 
+/** Distance to the outline of a bar getting wider or thinner */
+export function bar(
+  [ax, ay]: [number, number],
+  [bx, by]: [number, number],
+  wa: number,
+  wb = wa,
+): Field {
+  const [dx, dy] = [bx - ax, by - ay];
+  const square = dx * dx + dy * dy;
+  return (x, y) => {
+    const t = THREE.MathUtils.clamp(
+      ((x - ax) * dx + (y - ay) * dy) / square,
+      0,
+      1,
+    );
+    return (
+      THREE.MathUtils.lerp(wa, wb, t) -
+      Math.hypot(x - ax - t * dx, y - ay - t * dy)
+    );
+  };
+}
+
 /** How much a surface falls at a distance d of an edge rounded to a radius r */
 export const roundOff = (d: number, r: number): number =>
   d >= r ? 0 : r - Math.sqrt(r * r - (r - Math.max(d, 0)) ** 2);
