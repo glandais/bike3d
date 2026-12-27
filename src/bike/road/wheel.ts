@@ -60,6 +60,10 @@ const REAR_HUB: HubSpec = {
   end: 9.5,
 };
 const FLANGE_HALF = 1.6;
+/** From the circle of the holes to the edge of the flange */
+const FLANGE_EDGE = 3.4;
+/** Of the round ends of the spokes */
+const SPOKE_RADIUS = 1;
 
 const polar = (r: number, a: number, z: number) =>
   v3(r * Math.cos(a), r * Math.sin(a), z);
@@ -251,10 +255,25 @@ function addSpokes(part: Part, m: Materials, hub: HubSpec) {
     const hole = rimAngle + leading * turn;
     // J-bend: one spoke out of two goes out of the flange, its head is inside
     const out = (drive ? 1 : -1) * leading;
-    const elbow = polar(radius, hole, z + out * (FLANGE_HALF + 0.9));
+    const lying = z + out * (FLANGE_HALF + SPOKE_RADIUS + 0.05);
+    const elbow = polar(radius, hole, lying);
     const nipple = polar(RIM_INNER + 1, rimAngle, drive ? 1.2 : -1.2);
-    const at = (k: number) => elbow.clone().lerp(nipple, k);
-    ends.push(rodMatrix(elbow, at(0.1), 1), rodMatrix(at(0.9), nipple, 1));
+    // Lies on the flange up to its edge: straight, it would go through it
+    const heading = nipple.clone().sub(elbow).setZ(0).normalize();
+    const along = elbow.dot(heading);
+    const reach = radius + FLANGE_EDGE + SPOKE_RADIUS;
+    const edge = elbow
+      .clone()
+      .addScaledVector(
+        heading,
+        Math.sqrt(reach ** 2 - radius ** 2 + along ** 2) - along,
+      );
+    const at = (k: number) => edge.clone().lerp(nipple, k);
+    ends.push(
+      rodMatrix(elbow, edge, SPOKE_RADIUS),
+      rodMatrix(edge, at(0.1), SPOKE_RADIUS),
+      rodMatrix(at(0.9), nipple, SPOKE_RADIUS),
+    );
     // Flat blade, seen by its edge from the front
     blades.push(rodMatrix(at(0.08), at(0.92), 1.25, 0.6));
     nipples.push(rodMatrix(at(0.945), nipple, 1.9));
@@ -294,7 +313,7 @@ function addHub(part: Part, m: Materials, hub: HubSpec) {
   const { halfWidth: w, rotorZ, end } = hub;
   const flange = ({ z, radius }: Flange): [number, number][] => [
     [radius + 3, z - FLANGE_HALF + 0.4],
-    [radius + 3.4, z],
+    [radius + FLANGE_EDGE, z],
     [radius + 3, z + FLANGE_HALF - 0.4],
   ];
   part.solid(

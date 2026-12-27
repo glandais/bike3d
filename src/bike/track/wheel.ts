@@ -16,6 +16,10 @@ import {
 } from "../tubes.ts";
 
 const FLANGE_Z = 33;
+/** Half thickness, and outer radius */
+const FLANGE_HALF = 1.6;
+const FLANGE_RADIUS = 37.6;
+const SPOKE_RADIUS = 0.95;
 /** Radius of the circle of the spoke holes, on the high flanges */
 const FLANGE_HOLES = 34;
 const SPOKES = 32;
@@ -104,19 +108,46 @@ function addSpokes(
     v.x * Math.sin(56.25 * deg) - v.y * Math.cos(56.25 * deg);
   const crossing = -cross(start) / cross(span);
 
+  // Along the spoke, from its hole to the edge of the flange
+  const heading = span.clone().normalize();
+  const along = start.dot(heading);
+  const edge =
+    Math.sqrt(
+      (FLANGE_RADIUS + SPOKE_RADIUS) ** 2 - FLANGE_HOLES ** 2 + along ** 2,
+    ) - along;
+  /** Between the middle of the flange and a spoke lying on it */
+  const lying = FLANGE_HALF + SPOKE_RADIUS + 0.1;
+
   for (let i = 0; i < SPOKES; i++) {
     const side = i % 2 === 0 ? 1 : -1;
     const direction = i % 4 < 2 ? 1 : -1;
     const hole = (i * 2 * Math.PI) / SPOKES;
     const end = hole + direction * 67.5 * deg;
     // The elbow is outside of the flange, or inside
-    const a = polar(FLANGE_HOLES, hole, side * (FLANGE_Z + direction * 2.4));
+    const a = polar(FLANGE_HOLES, hole, side * FLANGE_Z);
     const b = polar(RIM_INSIDE, end, side * 1.5);
     const middle = a.clone().lerp(b, crossing);
+    const forward = b.clone().sub(a).setZ(0).normalize();
+    /** On the bent end; offset: from the flange, on the side of the spoke */
+    const bent = (distance: number, offset: number) =>
+      a
+        .clone()
+        .addScaledVector(forward, distance)
+        .setZ(side * (FLANGE_Z + direction * offset));
     middle.z = side * (FLANGE_Z * (1 - crossing) - direction * 1);
     const neck = b.clone().lerp(middle, 0.065);
-    const thin = { sides: 6 };
-    addMesh(wheel, sweep([a, middle, neck], 0.95, thin), chrome);
+    // Lies on the flange up to its edge: straight, it would go through it
+    const elbow = bent(0, -2.6);
+    const path = [
+      elbow,
+      bent(0, 1.1),
+      bent(0.45, 2.15),
+      bent(1.5, lying),
+      bent(edge, lying),
+      middle,
+      neck,
+    ];
+    addMesh(wheel, sweep(path, SPOKE_RADIUS, { sides: 6 }), chrome);
     addMesh(
       wheel,
       sweep(line(neck, b, 4), (t) => (t < 0.3 ? [1.5, 1.5] : [1.95, 1.95]), {
@@ -124,8 +155,6 @@ function addSpokes(
       }),
       brass,
     );
-    const elbow = a.clone().setZ(side * (FLANGE_Z - direction * 2.6));
-    addMesh(wheel, sweep(line(a, elbow), 1, thin), chrome);
     addMesh(
       wheel,
       new THREE.SphereGeometry(2, 7, 4)
@@ -180,7 +209,7 @@ function addHub(wheel: THREE.Group, materials: Materials): void {
   // The hole itself
   addMesh(wheel, sweep(line(v3(0, 11.8), v3(0, 12.3)), 2), black);
   for (const side of [1, -1]) {
-    const flange = new THREE.Shape(roundPath(37.6, 72).getPoints());
+    const flange = new THREE.Shape(roundPath(FLANGE_RADIUS, 72).getPoints());
     flange.holes.push(roundPath(8, 24));
     const slots = 6;
     for (let i = 0; i < slots; i++) {
@@ -190,7 +219,7 @@ function addHub(wheel: THREE.Group, materials: Materials): void {
     const z = side * FLANGE_Z;
     addMesh(
       wheel,
-      stamped(flange, z - 1.6, z + 1.6, {
+      stamped(flange, z - FLANGE_HALF, z + FLANGE_HALF, {
         chamfer: 0.5,
         side,
         curveSegments: 3,
