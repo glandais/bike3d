@@ -23,6 +23,12 @@ export function computeSkidPatches(
   return [patches, (chainring / divisor) % 2 ? patches * 2 : patches];
 }
 
+/**
+ * loose: it hangs by more than 4% of the chainstay;
+ * short: it cannot go around both wheels.
+ */
+export type ChainStatus = "ok" | "loose" | "short";
+
 /** What the simulation of a fixed gear needs to know */
 export interface ChainSetup {
   /** Teeth */
@@ -59,8 +65,23 @@ export interface ChainSimulator {
   readonly sprocketAngle: number;
   /** Angular speed of the rear wheel, rad/s, positive when going forward */
   readonly wheelSpeed: number;
-  /** Load of each link, from pin i to i + 1, -1: squeezed, 1: overstretched */
+  /**
+   * Load of each link, from pin i to i + 1: -1 squeezed, 0 idle, 1 pulls with
+   * 2000 N or more. It grows like the square root of the tension: 0.35 for the
+   * 250 N of a quiet ride, 0.85 for a start with all the strength of the legs.
+   */
   readonly load: Float64Array;
+  readonly status: ChainStatus;
+  /** Tensions of the upper and lower runs, N: averages far from the wheels */
+  readonly upperTension: number;
+  readonly lowerTension: number;
+  /** Same runs: the one which pulls, and the other one, N */
+  readonly tightTension: number;
+  readonly slackTension: number;
+  /** False when everything is at rest: step() may wait for a cadence */
+  readonly moving: boolean;
+  /** Simulated time since the last reset, s */
+  readonly time: number;
   /** Values for the debug overlay */
   debugLines(): string[];
 }

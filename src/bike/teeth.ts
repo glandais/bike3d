@@ -43,11 +43,11 @@ export function teethShape(
     // The tooth has hollow flanks, and a flat tip broken on one side
     const top = lowered.has(i) ? LOWERED : height;
     const middle = (i + 0.5) * step;
-    add(radius + 0.4, 4.15, i * step);
+    add(radius + 0.4, 4.45, i * step);
     add(radius + top - 0.35, -tip, middle);
     add(radius + top, -tip + 0.5, middle);
     add(radius + top - 0.3, tip, middle);
-    add(radius + 0.4, -4.15, (i + 1) * step);
+    add(radius + 0.4, -4.45, (i + 1) * step);
   }
   return polygon(points);
 }

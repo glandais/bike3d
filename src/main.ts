@@ -486,7 +486,24 @@ const shifter = new Shifter(byId("gears"), ({ ring, cog }) => {
 
 const hud = byId("hud");
 
-function showHud(fps: number): void {
+/** Tensions of the runs of the track chain, N, smoothed to be readable */
+const tensions = [0, 0];
+
+/** The state of the chain of the fixed gear, in plain words */
+function describeChain(elapsed: number): string[] {
+  if (fixed.status === "short") return ["Chain too short for this chainstay"];
+  const blend = 1 - Math.exp(-elapsed / 250);
+  [fixed.upperTension, fixed.lowerTension].forEach((tension, i) => {
+    tensions[i] += (tension - tensions[i]) * blend;
+  });
+  const [upper, lower] = tensions.map((tension) => Math.round(tension));
+  const lines = [`Chain: ${upper} N above, ${lower} N below`];
+  if (fixed.status === "loose")
+    lines.push("Chain too loose, it could come off");
+  return lines;
+}
+
+function showHud(elapsed: number): void {
   const wheelSpeed = state.paused ? 0 : drive().pose.wheelSpeed;
   const [chainring, cog] =
     state.style === "track"
@@ -498,12 +515,16 @@ function showHud(fps: number): void {
   const ratio = chainring / cog;
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
   const lines = [
-    `${((wheelSpeed * geometry.wheelRadius * 3.6) / 1000).toFixed(1)} km/h`,
+    // + 0 turns -0 into 0
+    `${(Math.round((wheelSpeed * geometry.wheelRadius * 36) / 1000) / 10 + 0).toFixed(1)} km/h`,
     `${chainring} × ${cog} = ${ratio.toFixed(2)}, ${development.toFixed(2)} m`,
   ];
   if (state.style === "track") {
     const [single, both] = computeSkidPatches(chainring, state.sprocket);
-    lines.push(`Skid patches: ${single}, ${both} with both feet`);
+    lines.push(
+      `Skid patches: ${single}, ${both} with both feet`,
+      ...describeChain(elapsed),
+    );
   }
   if (state.style === "road") {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
@@ -528,7 +549,7 @@ function showHud(fps: number): void {
     }
     lines.push(
       `Last draw: ${viewer.drawDuration.toFixed(1)} ms`,
-      `FPS: ${fps.toFixed(0)}`,
+      `FPS: ${(elapsed > 0 ? 1000 / elapsed : 0).toFixed(0)}`,
     );
   }
   lines.forEach((text, i) => {
@@ -543,7 +564,8 @@ let previous = performance.now();
 function frame(now: number): void {
   const elapsed = now - previous;
   previous = now;
-  const coasting = state.style === "road" && road.pose.wheelSpeed > 0.01;
+  const coasting =
+    state.style === "road" ? road.pose.wheelSpeed > 0.01 : fixed.moving;
   const moving =
     !state.paused && state.timeScale > 0 && (state.rpm !== 0 || coasting);
   if (moving && elapsed > 0) {
@@ -562,7 +584,7 @@ function frame(now: number): void {
     },
     { moving, following: state.followPin },
   );
-  showHud(elapsed > 0 ? 1000 / elapsed : 0);
+  showHud(elapsed);
   requestAnimationFrame(frame);
 }
 

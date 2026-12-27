@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeSkidPatches, type ChainSetup } from "../src/sim/chain.ts";
-import { KinematicChain } from "../src/sim/legacy/index.ts";
+import { DynamicChain } from "../src/sim/dynamics/index.ts";
 
 const SETUP: ChainSetup = {
   chainring: 51,
@@ -18,15 +18,20 @@ test("counts the skid patches", () => {
   assert.deepEqual(computeSkidPatches(46, 17), [17, 17]);
 });
 
-test("the wheel follows the gear ratio", () => {
-  const chain = new KinematicChain(SETUP);
-  let turned = 0;
-  for (let i = 0; i < 600; i++) {
-    chain.step(1 / 60, 80);
-    turned += chain.wheelSpeed / 60;
-  }
-  const expected = ((80 / 60) * 10 * 2 * Math.PI * 51) / 15;
-  assert.ok(Math.abs(turned / expected - 1) < 0.005, `${turned / expected}`);
+test("the wheel follows the gear ratio", (t) => {
+  const chain = new DynamicChain(SETUP);
+  const ride = (seconds: number) => {
+    for (let i = 0; i < seconds * 60; i++) chain.step(1 / 60, 80);
+  };
+  ride(10);
+  const { crankAngle, sprocketAngle } = chain;
+  ride(10);
+  const ratio =
+    (chain.sprocketAngle - sprocketAngle) / (chain.crankAngle - crankAngle);
+  t.diagnostic(`ratio: ${ratio.toFixed(5)}`);
+  assert.ok(Math.abs(ratio / (51 / 15) - 1) < 1e-3, `${ratio}`);
+  assert.ok(chain.crankAngle < crankAngle, "forward");
+  assert.ok(chain.wheelSpeed > 0, "forward");
   assert.equal(chain.pins.length, 2 * SETUP.links);
   assert.ok(chain.pins.every(Number.isFinite));
 });

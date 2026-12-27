@@ -3,8 +3,9 @@ import {
   TRACK_CHAIN_LINE,
   type ChainSetup,
   type ChainSimulator,
+  type ChainStatus,
 } from "./chain.ts";
-import { KinematicChain } from "./legacy/index.ts";
+import { DynamicChain, warmUp } from "./dynamics/index.ts";
 import type { DrivetrainPose } from "./pose.ts";
 
 /** Fixed gear: puts the simulated chain, which is in its own plane, on the bike */
@@ -33,7 +34,10 @@ export class FixedDrive {
     };
     this.tilt = Math.atan2(g.bb.y, g.bb.x);
     if (this.chain) this.chain.configure(full);
-    else this.chain = new KinematicChain(full);
+    else {
+      warmUp(full);
+      this.chain = new DynamicChain(full);
+    }
     this.place();
   }
 
@@ -46,6 +50,38 @@ export class FixedDrive {
   step(dt: number, rpm: number): void {
     this.chain?.step(dt, rpm);
     this.place();
+  }
+
+  get status(): ChainStatus {
+    return this.chain?.status ?? "ok";
+  }
+
+  /** Tensions of the runs of the chain, N */
+  get upperTension(): number {
+    return this.chain?.upperTension ?? 0;
+  }
+
+  get lowerTension(): number {
+    return this.chain?.lowerTension ?? 0;
+  }
+
+  /** The run which pulls, and the other one, N */
+  get tightTension(): number {
+    return this.chain?.tightTension ?? 0;
+  }
+
+  get slackTension(): number {
+    return this.chain?.slackTension ?? 0;
+  }
+
+  /** Even without pedalling: the bike slows down, the chain swings */
+  get moving(): boolean {
+    return this.chain?.moving ?? false;
+  }
+
+  /** Simulated time since the last reset, s */
+  get time(): number {
+    return this.chain?.time ?? 0;
   }
 
   debugLines(): string[] {

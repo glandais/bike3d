@@ -15,15 +15,16 @@ A 3D track or road bike (three.js, TypeScript), merging
 ```sh
 npm install
 npm run dev     # local server
-npm test        # Node >= 22.18
+npm test        # Node >= 22.18; SLOW=1 npm test: every case of the chain, 4 minutes
 npm run build   # type check and build to dist/
 ```
 
 - `src/geometry.ts`: 2D geometry of the bike, without any rendering
 - `src/presets.ts`: real bikes
 - `src/groupsets.ts`: road drivetrains of the market
-- `src/sim/`: drivetrains. `fixed.ts` puts a `ChainSimulator` on the track bike,
-  `road/` has the derailleurs, and the chain which goes from a sprocket to another
+- `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
+  bike, link by link: mass, stiffness, contact with the teeth, friction. `road/`
+  has the derailleurs, and the chain which goes from a sprocket to another
 - `src/finder/`: chainring finder
 - `src/bike/`: procedural 3D parts, `track/` and `road/`, in mm
 - `src/view/`: studio, camera
