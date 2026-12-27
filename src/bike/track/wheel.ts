@@ -28,12 +28,19 @@ const SEGMENTS = 112;
 /** Inner face of the rim, where the spokes end */
 const RIM_INSIDE = 297;
 
-/** Outer half of the rim section, [radius, half width], towards the hub */
+/** Top of the hooks which hold the tyre, and half width between them */
+const HOOK_TOP = 316;
+const HOOK_INSIDE = 8.2;
+
+/** Half of the rim section, [radius, half width], from the tyre to the hub */
 const RIM_PROFILE: [number, number][] = [
-  [313.5, 9.2],
-  [312.6, 10],
-  [310.8, 10],
-  [309.8, 9.6],
+  [HOOK_TOP - 5, HOOK_INSIDE],
+  [HOOK_TOP - 0.4, HOOK_INSIDE],
+  [HOOK_TOP, HOOK_INSIDE + 0.5],
+  [HOOK_TOP, 9.4],
+  [HOOK_TOP - 0.7, 10],
+  [HOOK_TOP - 3, 10],
+  [HOOK_TOP - 4, 9.6],
   [301.5, 9.8],
   [299.2, 8.8],
   [297.8, 6.6],
@@ -89,8 +96,20 @@ function addTyre(
     return i % 3 === 0 ? 0.15 : 0.5;
   });
   addMesh(wheel, tread, rubber);
-  addMesh(wheel, tyreSection(tyre, 1, 2.8, 7), skinwall);
-  addMesh(wheel, tyreSection(tyre, -2.8, -1, 7), skinwall);
+  // The sidewalls rest on the hooks of the rim, and go down between them
+  const rest = HOOK_TOP + 0.1;
+  const end = Math.acos((rest - tyre.centre) / tyre.radius);
+  addMesh(wheel, tyreSection(tyre, 1, end, 7), skinwall);
+  addMesh(wheel, tyreSection(tyre, -end, -1, 7), skinwall);
+  const width = tyre.radius * Math.sin(end);
+  const bead: [number, number][] = [
+    [rest, width],
+    [rest, HOOK_INSIDE - 0.1],
+    [HOOK_TOP - 5, HOOK_INSIDE - 0.1],
+  ];
+  const mirrored = bead.map(([r, z]): [number, number] => [r, -z]);
+  addMesh(wheel, lathe(bead, SEGMENTS), skinwall);
+  addMesh(wheel, lathe(mirrored.reverse(), SEGMENTS), skinwall);
 }
 
 /** Spokes crossed 3 times, on the other side of the last one they cross */
