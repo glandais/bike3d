@@ -294,9 +294,10 @@ export class RearDerailleurView extends Part {
       v3(x * scale, y * scale, z).applyMatrix4(body.matrix);
     if (control === "wire") {
       const curve = curveThrough([
-        v3(34, -9, 76),
-        v3(14, -10, 80),
-        v3(-14, -10, 82),
+        v3(34, -11, 76),
+        v3(15, -15.5, 82),
+        v3(0, -17, 84.5),
+        v3(-16, -14, 85),
         onBody(-40, -9, 84),
       ]);
       this.solid(sweep(curve, { section: ellipse(1.3), radial: 12 }), m.rubber);
@@ -310,9 +311,11 @@ export class RearDerailleurView extends Part {
           : onBody(-76, -1, 84);
     const before = end.clone().add(v3(-16, 12, 2));
     const curve = curveThrough([
-      v3(36, -8, 77),
-      v3(6, 4, 90),
-      v3((end.x - 8) / 2, 16, 97),
+      v3(38, -11, 76),
+      v3(20, -14.5, 84),
+      // Below the axle, above the bolt of the derailleur
+      v3(2, -14, 91),
+      v3(end.x / 2 - 6, 2, 97),
       before,
       end,
     ]);

@@ -313,6 +313,11 @@ export function createRoadFrame(m: Materials, g: BikeGeometry): Part {
     addSocketHead(part, axis.add(out), out, [4.5, 1.8], [m.steel, m.black]);
   }
 
+  // Machined faces around the axle
+  for (const z of [-82.6, 74]) {
+    part.solid(disc(14.6, z, z + 8.6, { chamfer: 0.8 }), m.paint);
+  }
+
   // Thru axle
   part.solid(disc(6, -81, 83), m.black);
   addSocketHead(
