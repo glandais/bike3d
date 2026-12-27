@@ -9,7 +9,7 @@ import {
 import { TRACK_CHAIN_LINE } from "../../sim/chain.ts";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
-import { at as to3d, v3 } from "../shapes.ts";
+import { addSocketHead, at as to3d, v3 } from "../shapes.ts";
 import {
   addMesh,
   aligned,
@@ -542,6 +542,11 @@ function addMainTriangle(
     );
   ear(-10, 10, 5.6, paint);
   ear(-12.5, 12.5, 4, chrome);
+  for (const side of [1, -1]) {
+    const seat = rig.seat(seatTube - 9, -20, side * 12.5);
+    const dir = v3(0, 0, side);
+    addSocketHead(frame, seat, dir, [4.6, 2], [chrome, materials.black]);
+  }
   addMesh(
     frame,
     sweep(

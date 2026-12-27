@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Point } from "../geometry.ts";
 
 export const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -537,14 +538,11 @@ export class Part extends THREE.Group {
   }
 }
 
-/** Head of a bolt on a surface, with the socket of an Allen key */
-export function addSocketHead(
-  part: Part,
-  position: THREE.Vector3,
-  dir: THREE.Vector3,
-  [radius, height]: [number, number],
-  [head, socket]: [THREE.Material, THREE.Material],
-): void {
+/** Head of a bolt above z = 0 with the socket of an Allen key, and its floor */
+export function socketHead(
+  radius: number,
+  height: number,
+): [head: THREE.BufferGeometry, floor: THREE.BufferGeometry] {
   const shape = new THREE.Shape();
   shape.absarc(0, 0, radius, 0, 2 * Math.PI, false);
   shape.holes.push(
@@ -557,10 +555,31 @@ export function addSocketHead(
       ),
     ),
   );
-  const bolt = new Part();
-  bolt.solid(plate(shape, -0.6, height, radius * 0.08, 8), head);
-  bolt.solid(rod(v3(0, 0, -0.6), v3(0, 0, 0.2), 0.8 * radius), socket);
-  bolt.position.copy(position);
-  bolt.quaternion.setFromUnitVectors(v3(0, 0, 1), dir.clone().normalize());
-  part.add(bolt);
+  const head = plate(shape, -0.6, height, radius * 0.08, 12);
+  const floor = rod(
+    v3(0, 0, -0.6),
+    v3(0, 0, Math.max(0.2, height - 2)),
+    0.8 * radius,
+  );
+  for (const geometry of [head, floor]) geometry.deleteAttribute("uv");
+  return [toCreasedNormals(head, 0.6), floor];
+}
+
+/** Head of a bolt on a surface, with the socket of an Allen key */
+export function addSocketHead(
+  parent: THREE.Object3D,
+  position: THREE.Vector3,
+  dir: THREE.Vector3,
+  [radius, height]: [number, number],
+  materials: [head: THREE.Material, socket: THREE.Material],
+): void {
+  const turn = new THREE.Quaternion().setFromUnitVectors(
+    v3(0, 0, 1),
+    dir.clone().normalize(),
+  );
+  socketHead(radius, height).forEach((geometry, i) => {
+    geometry.applyQuaternion(turn);
+    geometry.translate(position.x, position.y, position.z);
+    parent.add(withShadows(new THREE.Mesh(geometry, materials[i])));
+  });
 }

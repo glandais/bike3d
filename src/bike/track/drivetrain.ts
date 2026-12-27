@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { TRACK_CHAIN_LINE, pitchRadius } from "../../sim/chain.ts";
 import { arcDecal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
-import { v3 } from "../shapes.ts";
+import { addSocketHead, v3 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
 import {
   addMesh,
@@ -187,19 +187,8 @@ function addCrankArm(
     ),
     black,
   );
-  addMesh(
-    group,
-    lathe(
-      [
-        [7.4, top - 1.6],
-        [7.4, top - 0.2],
-        [6.6, top + 0.2],
-        [0, top + 0.2],
-      ],
-      6,
-    ),
-    black,
-  );
+  const seat = v3(0, 0, top - 1.6);
+  addSocketHead(group, seat, v3(0, 0, 1), [8.4, 1.8], [chrome, black]);
   // End of the axle of the pedal
   addMesh(
     group,
@@ -293,15 +282,20 @@ export function createTrackCrankset(
           [0, 38.4],
           [4.6, 38.4],
           [5, 38.9],
-          [5, outside + 5.2],
-          [4.4, outside + 5.8],
-          [2.6, outside + 5.8],
-          [2.6, outside + 4.4],
-          [0, outside + 4.4],
+          [5, outside + 5.4],
+          [0, outside + 5.4],
         ],
         20,
       ).translate(bolts * Math.cos(a), bolts * Math.sin(a), 0),
       chrome,
+    );
+    const seat = v3(bolts * Math.cos(a), bolts * Math.sin(a), outside + 5.4);
+    addSocketHead(
+      group,
+      seat,
+      v3(0, 0, 1),
+      [5, 1.4],
+      [chrome, materials.black],
     );
   }
   const text = { height: 5.6, color: "#222", font: "bold $px serif" };
@@ -467,7 +461,10 @@ export function createTrackPedal(materials: Materials): THREE.Group {
 }
 
 /** Steel clip: a plate on the cage, two bands around the shoe, a loop on top */
-function addToeClip(pedal: THREE.Object3D, { chrome, steel }: Materials): void {
+function addToeClip(
+  pedal: THREE.Object3D,
+  { chrome, steel, black }: Materials,
+): void {
   const flat = { sides: 10, roundness: 0.6 };
   for (const side of [1, -1]) {
     const band = curve(
@@ -529,15 +526,8 @@ function addToeClip(pedal: THREE.Object3D, { chrome, steel }: Materials): void {
     chrome,
   );
   for (const z of [-10, 10]) {
-    const bolt = lathe(
-      [
-        [4, 0],
-        [4, 2.4],
-        [0, 2.8],
-      ],
-      6,
-    );
-    addMesh(pedal, aligned(bolt, v3(35, 0, PEDAL_Z + z), v3(1)), steel);
+    const seat = v3(35, 0, PEDAL_Z + z);
+    addSocketHead(pedal, seat, v3(1), [4, 2.6], [steel, black]);
   }
 }
 

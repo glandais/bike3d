@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Materials } from "../materials.ts";
-import { v3 } from "../shapes.ts";
+import { addSocketHead, v3 } from "../shapes.ts";
 import {
   addMesh,
   aligned,
@@ -158,41 +158,20 @@ export function addCockpit(
     ),
     silver,
   );
-  // Bolts of the clamp and of the expander, both with a hexagonal hole
-  const bolt = (r: number) =>
-    lathe(
-      [
-        [r, -3],
-        [r, 1],
-        [r - 0.6, 1.8],
-        [r * 0.55, 1.8],
-        [r * 0.55, 0.4],
-        [0, 0.4],
-      ],
-      24,
-    );
+  // Bolts of the clamp and of the expander
   const low = bar.clone().add(v3(15.5 - 3, -21));
-  addMesh(frame, aligned(bolt(5.2), low, forward), chrome);
   const expander = corner.clone().addScaledVector(steerUp, quillTop - 3.2);
-  addMesh(frame, aligned(bolt(6.2), expander, steerUp), chrome);
   for (const [p, axis, r] of [
     [low, forward, 5.2],
     [expander, steerUp, 6.2],
   ] as const) {
-    const hexagon = Array.from({ length: 6 }, (_, i) => {
-      const a = (i * Math.PI) / 3;
-      return new THREE.Vector2(Math.cos(a), Math.sin(a)).multiplyScalar(
-        r * 0.56,
-      );
-    });
-    const shape = new THREE.Shape(hexagon);
-    const socket = new THREE.ShapeGeometry(shape);
-    socket.deleteAttribute("uv");
-    socket.applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), axis),
+    const shank = line(
+      p.clone().addScaledVector(axis, -3),
+      p.clone().addScaledVector(axis, -0.5),
     );
-    const at = p.clone().addScaledVector(axis, 0.5);
-    addMesh(frame, socket.translate(at.x, at.y, at.z), black);
+    addMesh(frame, sweep(shank, r), chrome);
+    const seat = p.clone().addScaledVector(axis, -0.5);
+    addSocketHead(frame, seat, axis, [r, 2.3], [chrome, black]);
   }
   addMesh(
     frame,

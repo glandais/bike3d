@@ -12,6 +12,7 @@ import type { RoadParts } from "../../sim/road/parts.ts";
 import type { Materials } from "../materials.ts";
 import {
   Part,
+  addSocketHead,
   at,
   capsule,
   circlePath,
@@ -102,12 +103,10 @@ function addBolt(
   radius: number,
   metal = m.steel,
 ): void {
-  const head = part.solid(disc(radius, z - 3, z + 1.2), metal);
-  const socket = part.solid(
-    disc(radius * 0.52, z, z + 1.3, { segments: 6, chamfer: 0 }),
-    m.rubber,
-  );
-  for (const mesh of [head, socket]) mesh.position.set(p.x, p.y, 0);
+  const body = part.solid(disc(radius, z - 3, z - 0.3), metal);
+  body.position.set(p.x, p.y, 0);
+  const seat = v3(p.x, p.y, z - 0.4);
+  addSocketHead(part, seat, v3(0, 0, 1), [radius, 2], [metal, m.rubber]);
 }
 
 /** Half distance between the two links, along the stroke */
@@ -658,6 +657,10 @@ export class FrontDerailleurView extends Part {
       box(-17, 21, 13, 48, z - 11, z + 13);
       box(-40, -14, 13, 46, z - 9, z + 14, m.black);
     }
+    // Holds the derailleur on its clamp
+    const face = z + { cable: 9, wire: 11, wireless: 13 }[control];
+    const fixing = { x: top.x + 3, y: top.y + (control === "cable" ? 21 : 27) };
+    addBolt(this, m, fixing, face + 0.3, 5);
     const height = radius + 40;
     const anchor = { x: g.seatAxis.x * height, y: g.seatAxis.y * height };
     const clamp = this.solid(disc(20.5, -6, 6, { chamfer: 1.5 }), m.black);

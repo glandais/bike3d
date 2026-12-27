@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Materials } from "../materials.ts";
-import { v3 } from "../shapes.ts";
+import { addSocketHead, v3 } from "../shapes.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 
 /** Between the rails, and from them to the origin of the saddle */
@@ -264,10 +264,7 @@ export function addSeat(
     const bolt = lathe(
       [
         // Head and washer tight below the cradle, nut tight on the cap
-        [0, -18],
-        [4.4, -18],
-        [5, -17.4],
-        [5, -12],
+        [0, -12],
         [6.2, -12],
         [6.2, -10.6],
         [2.6, -10.6],
@@ -282,6 +279,13 @@ export function addSeat(
       20,
     );
     addMesh(frame, aligned(bolt, v3(head.x + x, head.y), UP), chrome);
+    addSocketHead(
+      frame,
+      v3(head.x + x, head.y - 12),
+      v3(0, -1),
+      [5, 5.4],
+      [chrome, materials.black],
+    );
     addMesh(
       frame,
       sweep(

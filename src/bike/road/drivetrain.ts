@@ -16,12 +16,16 @@ import {
   turned,
   v3,
   type Field,
+  addSocketHead,
+  socketHead,
 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
 import { plate, polygon, stamped } from "../tubes.ts";
 
 const { clamp, degToRad, lerp, smoothstep } = THREE.MathUtils;
 const FULL_TURN = 2 * Math.PI;
+const OUTWARD = v3(0, 0, 1);
+const INWARD = v3(0, 0, -1);
 
 /** Outer face of the crank arms at the pedals: half of the Q factor */
 const PEDAL_FACE = 74;
@@ -219,8 +223,11 @@ function addChainrings(
       // Bolts between the small chainring and the spider
       for (const arm of armAngles) {
         const [x, y] = polar(bolts, arm);
-        const boss = disc(6, ring.z - 2.4, z + 1, { segments: 20 });
-        part.solid(boss.translate(x, y, 0), silver ? m.polished : m.black);
+        const metal = silver ? m.polished : m.black;
+        const boss = disc(6, ring.z - 1.2, z + 1, { segments: 20 });
+        part.solid(boss.translate(x, y, 0), metal);
+        const seat = v3(x, y, ring.z - 1.2);
+        addSocketHead(part, seat, INWARD, [6, 1.6], [metal, m.rubber]);
       }
     }
     if (i === 0) return;
@@ -354,19 +361,10 @@ function addStar(part: Part, m: Materials, { z, web, bolts }: Rings): void {
   );
   for (const a of FIVE_ARMS) {
     const [x, y] = polar(bolts, a);
-    const bolt = turned(
-      [
-        [0, z + 7],
-        [2.6, z + 7],
-        [2.6, z + 9],
-        [4.6, z + 9],
-        [5.2, z + 8.4],
-        [5.2, z + 5],
-        [0, z + 5],
-      ],
-      { segments: 20 },
-    );
+    const bolt = disc(5.2, z + 5, z + 8.1, { segments: 20 });
     part.solid(bolt.translate(x, y, 0), m.alloy);
+    const seat = v3(x, y, z + 8.1);
+    addSocketHead(part, seat, OUTWARD, [5.2, 1.4], [m.alloy, m.rubber]);
   }
 }
 
@@ -435,11 +433,10 @@ function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
     ),
     m.crank,
   );
-  const screws = Array.from({ length: 8 }, (_, i) =>
-    new THREE.Matrix4().makeTranslation(...polar(33, i * 45), 0),
-  );
-  const screw = disc(3.4, z - 7.6, z - 5, { segments: 12 });
-  part.add(instanced(screw, m.steel, screws));
+  for (let i = 0; i < 8; i++) {
+    const seat = v3(...polar(33, i * 45), z - 5.8);
+    addSocketHead(part, seat, INWARD, [3.4, 1.8], [m.steel, m.rubber]);
+  }
 }
 
 /** Split end of the left arm: from the spindle, half width, place of the bolts */
@@ -539,6 +536,8 @@ function createArm(
       { segments: 48 },
     );
     arm.solid(cap, m.black);
+    const seat = v3(0, 0, HUB_FACE - 5);
+    addSocketHead(arm, seat, OUTWARD, [8.4, 2.6], [m.steel, m.rubber]);
   } else if (clamped) {
     // Cap which sets the play of the bearings
     arm.solid(
@@ -565,21 +564,9 @@ function createArm(
     ]) {
       const y = (s: number) => v3(-EARS.bolt, way * s, z);
       const { half } = EARS;
-      arm.solid(rod(y(-half - 0.3), y(half + 0.5), 2.5), m.steel);
-      const head = turned(
-        [
-          [2.1, 0],
-          [4, 0],
-          [4, 3.6],
-          [3.5, 4.1],
-          [2.1, 4.1],
-          [2.1, 1],
-        ],
-        { segments: 24 },
-      );
-      head.rotateX((-way * Math.PI) / 2).translate(-EARS.bolt, way * half, z);
-      arm.solid(head, m.steel);
-      arm.solid(rod(y(half + 0.5), y(half + 1.4), 2.2), m.black);
+      arm.solid(rod(y(-half - 0.3), y(half), 2.5), m.steel);
+      const dir = v3(0, way);
+      addSocketHead(arm, y(half), dir, [4, 4.1], [m.steel, m.rubber]);
     }
   }
   return arm;
@@ -710,33 +697,30 @@ export function createRoadPedal(m: Materials, side: 1 | -1): Part {
     }),
     m.black,
   );
-  const screw = turned(
-    [
-      [0, 0],
-      [1.8, 0],
-      [1.8, 2],
-      [3.4, 2],
-      [3.4, -4],
-      [0, -4],
-    ],
-    { segments: 20 },
-  );
-  screw.rotateY(-0.5).translate(-34, 0, 5.4);
-  flat(screw, m.steel);
+  // Tension of the binding
+  const [head, floor] = socketHead(3.4, 2);
+  for (const [geometry, material] of [
+    [disc(3.4, -4, 0, { segments: 20 }), m.steel],
+    [head, m.steel],
+    [floor, m.rubber],
+  ] as const) {
+    flat(geometry.rotateY(-0.5).translate(-34, 0, 5.4), material);
+  }
 
   // Axle: thread in the crank arm, flats for the spanner, bearings
   const face = PEDAL_FACE;
   turnedPart(
     [
       [0, face - 11],
-      [3, face - 11],
-      [3, face - 13],
-      [7.1, face - 13],
+      [7.1, face - 11],
       [7.1, face],
       [0, face],
     ],
     m.steel,
   );
+  const end = v3(0, 0, side * (face - 11));
+  const inward = v3(0, 0, -side);
+  addSocketHead(pedal, end, inward, [7.1, 2], [m.steel, m.rubber]);
   turnedPart(
     [
       [0, face - 0.2],
