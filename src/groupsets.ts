@@ -38,7 +38,7 @@ const MECHANICAL = {
   control: "cable" as const,
 };
 const SHORT_CAGE = 56;
-const MEDIUM_CAGE = 82;
+const MEDIUM_CAGE = 86;
 const LONG_CAGE = 98;
 
 /** From the smallest chainring: 5 mm between them */
@@ -195,7 +195,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chainLine: double(47),
     pulleyTeeth: [11, 13],
     cageLength: 90,
-    extraLinks: 4,
+    extraLinks: 3,
     ...MECHANICAL,
   },
   {
@@ -358,14 +358,18 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
   const rings = g.chainrings[drivetrain.rings] ?? g.chainrings[g.usual.rings];
   const cogs =
     g.cassettes[drivetrain.cassette] ?? g.cassettes[g.usual.cassette];
+  const maxCog = Math.max(...Object.values(g.cassettes).flat());
+  // Shimano wants a larger gap for the smaller cassettes
+  const spare = maxCog - Math.max(...cogs);
+  const looser = g.style === "shimano" ? Math.min(8, 2 * spare) : 0;
   return {
     chainrings: rings.map((teeth, i) => ({ teeth, z: g.chainLine[i] })),
     cassette: cogs.map((teeth, i) => ({ teeth, z: FIRST_COG - g.pitch * i })),
     cogThickness: g.thickness,
     pulleyTeeth: g.pulleyTeeth,
     cageLength: g.cageLength,
-    maxCog: Math.max(...Object.values(g.cassettes).flat()),
-    cogGap: g.cogGap,
+    maxCog,
+    cogGap: g.cogGap + looser,
     extraLinks: g.extraLinks,
     rearSpeed: g.pitch / g.shiftTime.rear,
     frontSpeed: 5 / g.shiftTime.front,

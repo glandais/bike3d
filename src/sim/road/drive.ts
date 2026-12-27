@@ -1,7 +1,15 @@
 import type { BikeGeometry, Point } from "../../geometry.ts";
 import { PITCH, pitchRadius } from "../chain.ts";
 import type { DrivetrainPose } from "../pose.ts";
-import { Stack, align, onCircle, type Contact, type Segment } from "./stack.ts";
+import {
+  Stack,
+  align,
+  onCircle,
+  straight,
+  type Contact,
+  type Knot,
+  type Segment,
+} from "./stack.ts";
 import {
   createMechanism,
   guideOf,
@@ -24,6 +32,9 @@ const INERTIA = 1.6;
 const DRAG = 0.03;
 /** Inside of the front derailleur cage, from its middle, mm */
 export const FRONT_CAGE = 4.2;
+const RING_THICKNESS = 1.9;
+/** Sideways motion of a pin when the chain advances by one link, mm */
+const LATERAL = 4;
 /** From the axle of the bottom bracket: how far back the front cage is */
 export const FRONT_CAGE_X = 38;
 
@@ -171,6 +182,12 @@ export class RoadDrive {
   private key = "";
   /** Sprocket of the cassette which is pulled by the chain */
   private driven = 0;
+  /** Of the last step; during a shift it is not the one of the teeth */
+  private effective = 0;
+  /** How far the pins may have moved sideways since the last pose, mm */
+  private sideways = Infinity;
+  /** The chain touches the big chainring while on the small one */
+  rubbing = false;
   /** The wanted gear, as indexes from the smallest sprocket */
   ring = 0;
   cog = 0;
@@ -214,6 +231,8 @@ export class RoadDrive {
   /** Puts the chain on the wanted gear */
   reset(): void {
     this.put();
+    this.effective = 0;
+    this.sideways = Infinity;
     this.place();
   }
 
@@ -274,6 +293,7 @@ export class RoadDrive {
       from + Math.max(-most, Math.min(most, to - from));
     // One cog at a time: the derailleur does not go ahead of the chain
     const next = cassette.newest + Math.sign(this.cog - cassette.newest);
+    const laterals = [rear.z, this.frontZ];
     rear.z = toward(rear.z, parts.cassette[next].z, parts.rearSpeed * dt);
     this.frontZ = toward(
       this.frontZ,
@@ -284,7 +304,7 @@ export class RoadDrive {
     // The legs drive the bike, unless the wheel is faster than the cassette
     const wanted = (rpm * FULL_TURN) / 60;
     this.crankSpeed += (wanted - this.crankSpeed) * (1 - Math.exp(-dt / LEGS));
-    const { ratio } = this;
+    const ratio = this.effective || this.ratio;
     const driving =
       wanted > 0 && this.crankSpeed * ratio >= pose.wheelSpeed - 1e-9;
     if (driving) {
@@ -296,15 +316,34 @@ export class RoadDrive {
     }
 
     const before = { rings: rings.rotation, cassette: cassette.rotation };
-    const turned = this.crankSpeed * dt;
+    let turned = this.crankSpeed * dt;
     rings.rotation -= turned;
     cassette.rotation -= turned * ratio;
     this.solve();
+    // The wheel is heavy: during a shift the cranks adapt, not the wheel
+    if (driving && turned > 1e-9) {
+      for (let i = 0; i < 4; i++) {
+        const done = before.cassette - cassette.rotation;
+        const missing = pose.wheelSpeed * dt - done;
+        if (Math.abs(missing) < 1e-6 || done <= 0) break;
+        const more = (missing * turned) / done;
+        rings.rotation -= more;
+        cassette.rotation -= missing;
+        turned += more;
+        this.solve();
+      }
+      this.crankSpeed = turned / dt;
+    }
+    this.effective =
+      turned > 1e-9 ? (before.cassette - cassette.rotation) / turned : 0;
     if (turned > 0 && this.engage(before)) this.solve();
+    const { teeth } = rings.sprockets[rings.newest];
+    this.sideways +=
+      (LATERAL * Math.abs(turned) * teeth) / FULL_TURN +
+      Math.abs(rear.z - laterals[0]) +
+      Math.abs(this.frontZ - laterals[1]);
     const cassetteTurn = before.cassette - cassette.rotation;
-    pose.wheel -= driving
-      ? cassetteTurn
-      : Math.max(cassetteTurn, pose.wheelSpeed * dt);
+    pose.wheel -= Math.max(cassetteTurn, pose.wheelSpeed * dt);
   }
 
   /** The chain climbs or falls when a derailleur pushes it and a gate passes */
@@ -454,7 +493,7 @@ export class RoadDrive {
     const end = cassette.pin(run.toCassette.b) + links;
     /** Not 1 only if the cage has reached its stop */
     const scale = (end - at) / run.length;
-    const line = (t: Tangent, za: number, zb: number) => {
+    const line = (t: Tangent, path: Knot[]) => {
       const length = (t.length / PITCH) * scale;
       const span = t.length / 1000;
       const loose = scale > 1 ? Math.sqrt((scale - 1) * 0.375) * t.length : 0;
@@ -462,8 +501,7 @@ export class RoadDrive {
         kind: "line",
         a: t.start,
         b: t.end,
-        za,
-        zb,
+        path,
         sag:
           (1000 * CHAIN_WEIGHT * span * span) / (8 * this.lowerTension) + loose,
         start: at,
@@ -495,7 +533,12 @@ export class RoadDrive {
       return seat;
     };
     const [guideTeeth, tensionTeeth] = parts.pulleyTeeth;
-    line(run.toTension, rings.z(run.toTension.a), rear.z);
+    this.rubbing = false;
+    const { start: near, end: far } = run.toTension;
+    line(
+      run.toTension,
+      this.fromRings(near, far, rings.z(run.toTension.a), rear.z),
+    );
     const tensionSeat = around(
       tension,
       tensionTeeth,
@@ -503,7 +546,7 @@ export class RoadDrive {
       run.toTension.endAngle,
       run.toGuide.startAngle,
     );
-    line(run.toGuide, rear.z, rear.z);
+    line(run.toGuide, straight(rear.z, rear.z));
     const guideSeat = around(
       guide,
       guideTeeth,
@@ -511,7 +554,7 @@ export class RoadDrive {
       run.toGuide.endAngle,
       run.toCassette.startAngle,
     );
-    line(run.toCassette, rear.z, cassette.z(run.toCassette.b));
+    line(run.toCassette, straight(rear.z, cassette.z(run.toCassette.b)));
     pose.pulleys = [guideSeat, tensionSeat];
 
     for (const s of cassette.segments(run.toCassette.b, upper.a)) {
@@ -521,6 +564,7 @@ export class RoadDrive {
 
     pose.crank = rings.rotation;
     pose.sprocket = cassette.rotation;
+    const before = pose.pins.slice();
     const first = Math.ceil(segments[0].start - 1e-9);
     let current = 0;
     for (let i = first; i < first + links; i++) {
@@ -531,32 +575,79 @@ export class RoadDrive {
       putPin(pose.pins, pin, segments[current], i);
     }
     bendSideways(pose.pins);
+    // When the chain leaves a sprocket its end does not jump to the next one
+    for (let i = 2; i < before.length; i += 3) {
+      const move = pose.pins[i] - before[i];
+      const most = this.sideways;
+      if (Math.abs(move) > most)
+        pose.pins[i] = before[i] + Math.sign(move) * most;
+    }
+    this.sideways = 0;
+  }
+
+  /**
+   * Lateral path of a run which leaves the chainrings. On the small one, the big
+   * one pushes the chain; t: from the chainring.
+   */
+  private fromRings(near: Point, far: Point, z0: number, z1: number): Knot[] {
+    const { rings, parts } = this;
+    const path: Knot[] = [
+      { t: 0, z: z0 },
+      { t: 1, z: z1 },
+    ];
+    const alone = this.ring === 0 && rings.newest === 0 && !rings.shifting;
+    if (parts.chainrings.length < 2 || !alone) return path;
+    // Where the run leaves the side of the teeth of the big chainring
+    const big = parts.chainrings[1];
+    const tip = pitchRadius(big.teeth) + 2.4;
+    const [dx, dy] = [far.x - near.x, far.y - near.y];
+    const [ex, ey] = [near.x - rings.center.x, near.y - rings.center.y];
+    const [k, half] = [dx * dx + dy * dy, dx * ex + dy * ey];
+    const t =
+      (Math.sqrt(half ** 2 + k * (tip ** 2 - ex * ex - ey * ey)) - half) / k;
+    const face = big.z - RING_THICKNESS / 2 - parts.chain.width / 2;
+    if (bend(path, t, -Infinity, face) > 0.3) this.rubbing = true;
+    return path;
   }
 
   /** The upper run, pushed by the cage of the front derailleur if it is there */
   private addUpper(segments: Segment[], upper: Tangent): void {
-    const { rings, cassette, links } = this;
+    const { rings, cassette, links, parts } = this;
     const [a, b] = [upper.start, upper.end];
-    const za = cassette.z(upper.a);
-    const zb = rings.z(upper.b);
-    const start = cassette.pin(upper.a) + links;
-    const end = rings.pin(upper.b) + links;
-    const t = (rings.center.x - FRONT_CAGE_X - a.x) / (b.x - a.x);
-    const z = za + (zb - za) * t;
-    const pushed =
-      this.parts.chainrings.length > 1
-        ? Math.min(
-            Math.max(z, this.frontZ - FRONT_CAGE),
-            this.frontZ + FRONT_CAGE,
-          )
-        : z;
-    const middle = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-    const at = start + (end - start) * t;
-    segments.push(
-      { kind: "line", a, b: middle, za, zb: pushed, sag: 0, start, end: at },
-      { kind: "line", a: middle, b, za: pushed, zb, sag: 0, start: at, end },
-    );
+    const path = this.fromRings(b, a, rings.z(upper.b), cassette.z(upper.a));
+    if (parts.chainrings.length > 1) {
+      const t = (b.x - rings.center.x + FRONT_CAGE_X) / (b.x - a.x);
+      bend(path, t, this.frontZ - FRONT_CAGE, this.frontZ + FRONT_CAGE);
+    }
+    segments.push({
+      kind: "line",
+      a,
+      b,
+      path: path.map(({ t, z }) => ({ t: 1 - t, z })).reverse(),
+      sag: 0,
+      start: cassette.pin(upper.a) + links,
+      end: rings.pin(upper.b) + links,
+    });
   }
+}
+
+/** Lateral position at a fraction of a run */
+function lateral(path: Knot[], t: number): number {
+  const next = Math.max(
+    1,
+    path.findIndex((k) => k.t >= t),
+  );
+  const [p, q] = [path[next - 1], path[next]];
+  return p.z + ((q.z - p.z) * (t - p.t)) / (q.t - p.t);
+}
+
+/** Something keeps the run between two positions; returns what is above */
+function bend(path: Knot[], t: number, low: number, high: number): number {
+  if (!(t > 0 && t < 1)) return 0;
+  const z = lateral(path, t);
+  const next = path.findIndex((k) => k.t > t);
+  path.splice(next, 0, { t, z: Math.min(Math.max(z, low), high) });
+  return z - high;
 }
 
 /** A chain cannot be bent sideways at a single pin: it takes a few links */
@@ -582,7 +673,7 @@ function putPin(pins: Float64Array, at: number, s: Segment, i: number): void {
   } else {
     pins[at] = s.a.x + (s.b.x - s.a.x) * t;
     pins[at + 1] = s.a.y + (s.b.y - s.a.y) * t - 4 * s.sag * t * (1 - t);
-    pins[at + 2] = s.za + (s.zb - s.za) * t;
+    pins[at + 2] = lateral(s.path, Math.min(Math.max(t, 0), 1));
   }
 }
 

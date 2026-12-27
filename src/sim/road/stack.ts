@@ -17,7 +17,7 @@ const FULL_TURN = 2 * Math.PI;
 /** For each pair of sprockets */
 const MAX_GATES = 4;
 /** Between a tooth and its roller at the other end of a ramp, mm */
-const MAX_MISFIT = 0.9;
+const MAX_MISFIT = 0.4;
 
 export interface Sprocket {
   teeth: number;
@@ -107,6 +107,17 @@ export interface Contact extends Point {
   angle: number;
 }
 
+/** Lateral position at a fraction of a run */
+export interface Knot {
+  t: number;
+  z: number;
+}
+
+export const straight = (from: number, to: number): Knot[] => [
+  { t: 0, z: from },
+  { t: 1, z: to },
+];
+
 export type Segment =
   | {
       kind: "arc";
@@ -122,8 +133,7 @@ export type Segment =
       kind: "line";
       a: Point;
       b: Point;
-      za: number;
-      zb: number;
+      path: Knot[];
       /** Drop in the middle, mm */
       sag: number;
       start: number;
@@ -293,8 +303,7 @@ export class Stack {
         kind: "line",
         a: onCircle(this.center, radius, to),
         b: onCircle(this.center, this.radii[next], from),
-        za: z,
-        zb: this.sprockets[next].z,
+        path: straight(z, this.sprockets[next].z),
         sag: 0,
         start: end,
         end: end + gate.links,

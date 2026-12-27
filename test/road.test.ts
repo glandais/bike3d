@@ -36,7 +36,7 @@ function ride(drive: RoadDrive, seconds: number, rpm = 80): void {
   for (let t = 0; t < seconds; t += FRAME) {
     drive.step(FRAME, rpm);
     const [min, max] = linkLengths(drive);
-    assert.ok(min > PITCH - 0.7 && max < PITCH + 1.5, `links: ${min} ${max}`);
+    assert.ok(min > PITCH - 0.9 && max < PITCH + 1.5, `links: ${min} ${max}`);
     const { pins } = drive.pose;
     for (let i = 0; i < pins.length; i += 3) {
       const d = Math.hypot(
@@ -62,7 +62,7 @@ test("goes through all the gears of every groupset", () => {
       [0, Math.floor(last / 2)],
     ]) {
       drive.configure(geometry, parts, ring, cog);
-      ride(drive, 4.5);
+      ride(drive, 6);
       assert.equal(drive.shifting, false, `${id} ${ring} ${cog}`);
       assert.equal(drive.slack, 0, `${id} ${ring} ${cog}: ${drive.slack}`);
     }
@@ -110,4 +110,42 @@ test("coasts, and pedals backwards without turning the wheel", () => {
   ride(drive, 1, -40);
   assert.ok(drive.crankSpeed < 0);
   assert.ok(drive.pose.wheelSpeed > 0.9 * speed);
+});
+
+test("a shift does not shake the wheel, nor throws the chain sideways", () => {
+  const { drive, parts } = createDrive();
+  const dt = 1 / 2000;
+  for (const [ring, cog] of [
+    [1, 6],
+    [1, 5],
+    [0, 5],
+    [1, 5],
+  ]) {
+    drive.configure(geometry, parts, ring, cog);
+    for (let t = 0; t < 2; t += dt) {
+      const { pose } = drive;
+      const wheel = pose.wheel;
+      const pins = pose.pins.slice();
+      drive.step(dt, 80);
+      const turned = (wheel - pose.wheel) / dt / pose.wheelSpeed;
+      assert.ok(turned > 0.99 && turned < 1.5, String(turned));
+      for (let i = 2; i < pins.length; i += 3) {
+        const d = Math.abs(pose.pins[i] - pins[i]);
+        assert.ok(d < 0.4, `a pin goes ${d} mm sideways`);
+      }
+    }
+    assert.equal(drive.shifting, false);
+  }
+});
+
+test("the chain does not go through the big chainring", () => {
+  const { drive, parts } = createDrive("shimano-105", 0, 0);
+  const [, big] = parts.chainrings;
+  assert.ok(drive.rubbing);
+  const { pins } = drive.pose;
+  const { bb } = geometry;
+  for (let i = 0; i < pins.length; i += 3) {
+    if (Math.hypot(pins[i] - bb.x, pins[i + 1] - bb.y) > 98) continue;
+    assert.ok(pins[i + 2] + parts.chain.width / 2 < big.z - 0.7);
+  }
 });

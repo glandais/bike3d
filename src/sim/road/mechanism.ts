@@ -56,6 +56,8 @@ const LAYOUTS: Record<RoadParts["style"], Layout> = {
     slant: 30,
   },
 };
+/** End of the travel of the B screw, rad */
+const MAX_TILT = 0.6;
 /** The links go inwards by that length, in the middle of their stroke */
 const INWARDS = 20;
 
@@ -180,8 +182,11 @@ export function createMechanism(
     return Math.hypot(guide.x, guide.y) - pulleys - cogGap - 2 * TOOTH;
   };
   const scale = solve((s) => -excess(maxCog, s, 0), 0.7, 2);
-  const tilt = solve((t) => excess(big.teeth, scale, t), 0, 0.6);
-  return build(parts, scale, tilt);
+  const tilt = solve((t) => excess(big.teeth, scale, t), 0, MAX_TILT);
+  if (tilt < MAX_TILT - 1e-3) return build(parts, scale, tilt);
+  // Too long for this cassette: a shorter derailleur is needed
+  const short = solve((s) => -excess(big.teeth, s, MAX_TILT), 0.5, 2);
+  return build(parts, short, MAX_TILT);
 }
 
 /** Moving pivots of the links, and axle of the cage */

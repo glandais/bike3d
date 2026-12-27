@@ -459,9 +459,10 @@ function setupControls(): void {
   byId("reset").addEventListener("click", () => {
     state = createState(state.style);
     fixed.reset();
-    road.launch(state.rpm);
     viewer.setView("bike");
     restart();
+    road.reset();
+    road.launch(state.rpm);
   });
   for (const button of document.querySelectorAll<HTMLElement>("[data-style]")) {
     button.addEventListener("click", () => {
@@ -490,7 +491,10 @@ function showHud(fps: number): void {
   const [chainring, cog] =
     state.style === "track"
       ? [state.chainring, state.sprocket]
-      : [parts.chainrings[road.ring].teeth, parts.cassette[road.cog].teeth];
+      : [
+          parts.chainrings[road.rings.newest].teeth,
+          parts.cassette[road.cassette.newest].teeth,
+        ];
   const ratio = chainring / cog;
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
   const lines = [
@@ -504,6 +508,7 @@ function showHud(fps: number): void {
   if (state.style === "road") {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
     lines.push(`${rpm.toFixed(0)} rpm${road.shifting ? ", shifting" : ""}`);
+    if (road.rubbing) lines.push("The chain rubs the big chainring");
     if (road.slack > 0) lines.push("Chain too long for this gear");
     if (road.slack < 0) lines.push("Chain too short for this gear");
     const { rings, cassette } = road;
