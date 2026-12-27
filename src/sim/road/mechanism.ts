@@ -7,87 +7,191 @@ export type Vector = [number, number, number];
 
 /** Bolt of the rear derailleur on the frame, from the axle */
 export const HANGER: Point = { x: -8, y: -28 };
-/** Fixed pivots of the parallelogram */
-const UPPER_PIVOT: Vector = [-12, -42, 80];
-/** The derailleur goes down when it goes inwards, to follow the cassette */
-const SLANT = (33 * Math.PI) / 180;
-/** From forward to down: direction of the links in the middle of their stroke */
-const REACH = (50 * Math.PI) / 180;
+/** Lateral position of the fixed pivots */
+const PIVOT_Z = 84;
 /** Height of a tooth above the circle of the pins */
 const TOOTH = 3.6;
 
-/** The guide pulley is that far forward of the axle, on the biggest cog */
-const GUIDE_X = 14;
+/** Measured on photos of the derailleurs, seen from the side, from the bolt */
+interface Layout {
+  /** Middle of the fixed pivots of the links */
+  fixed: Point;
+  /** Middle of the moving pivots, in the middle of the stroke */
+  moving: Point;
+  /** Axle of the cage */
+  cage: Point;
+  /** From the axle of the cage to the guide pulley, along the cage */
+  offset: number;
+  /** The derailleur goes down by that angle when it goes inwards, degrees */
+  slant: number;
+}
 
-/** Direction of the stroke, inwards; the links swing towards it */
-export const STROKE: Vector = [0, -Math.sin(SLANT), -Math.cos(SLANT)];
-/** Direction of the links in the middle of their stroke */
-export const ALONG: Vector = [
-  Math.cos(REACH),
-  -Math.sin(REACH) * Math.cos(SLANT),
-  Math.sin(REACH) * Math.sin(SLANT),
-];
+const LAYOUTS: Record<RoadParts["style"], Layout> = {
+  shimano: {
+    fixed: { x: -23, y: -36 },
+    moving: { x: 33, y: -36 },
+    cage: { x: 50, y: -38 },
+    offset: 24,
+    slant: 25,
+  },
+  classic: {
+    fixed: { x: -2, y: -18 },
+    moving: { x: 30, y: -40 },
+    cage: { x: 38, y: -44 },
+    offset: 12,
+    slant: 28,
+  },
+  sram: {
+    fixed: { x: -36, y: -46 },
+    moving: { x: 15, y: -58 },
+    cage: { x: 25, y: -64 },
+    offset: 0,
+    slant: 38,
+  },
+  campagnolo: {
+    fixed: { x: -50, y: -37 },
+    moving: { x: 8, y: -46 },
+    cage: { x: 36, y: -68 },
+    offset: 0,
+    slant: 30,
+  },
+};
+/** The links go inwards by that length, in the middle of their stroke */
+const INWARDS = 20;
+
+const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (v: Vector) =>
+  v.map((c) => c / Math.sqrt(dot(v, v))) as unknown as Vector;
+
+export const turn = <T extends Point>({ x, y }: T, angle: number): Point => ({
+  x: x * Math.cos(angle) - y * Math.sin(angle),
+  y: x * Math.sin(angle) + y * Math.cos(angle),
+});
 
 /** Parallelogram of the rear derailleur: two links with a constant length */
 export interface Mechanism {
-  upper: Vector;
-  /** Length of the links */
+  /** Rotation around the bolt, set by the B screw */
+  tilt: number;
+  /** Size of the derailleur, which depends on the biggest cog it accepts */
+  scale: number;
+  fixed: Vector;
   length: number;
-  /** From the lower pivot to the axle of the guide pulley */
+  /** Direction of the links in the middle of their stroke */
+  along: Vector;
+  /** Direction of the stroke, inwards */
+  stroke: Vector;
+  /** From the moving pivots to the axle of the cage; z: to the pulleys */
   knuckle: Vector;
+  /** From the axle of the cage to the guide pulley, along the cage */
+  offset: number;
 }
 
-const lowerPivot = (m: Mechanism, stroke: number): Vector => {
+const movingPivot = (m: Mechanism, stroke: number): Vector => {
   const reach = Math.sqrt(m.length ** 2 - stroke ** 2);
   return [0, 1, 2].map(
-    (i) => m.upper[i] + ALONG[i] * reach + STROKE[i] * stroke,
+    (i) => m.fixed[i] + m.along[i] * reach + m.stroke[i] * stroke,
   ) as Vector;
 };
 
-/** Stroke of the links which puts the guide pulley at a lateral position */
+/** Stroke of the links which puts the pulleys at a lateral position */
 function strokeAt(m: Mechanism, z: number): number {
   let stroke = 0;
   for (let i = 0; i < 20; i++) {
-    const error = lowerPivot(m, stroke)[2] + m.knuckle[2] - z;
+    const error = movingPivot(m, stroke)[2] + m.knuckle[2] - z;
     if (Math.abs(error) < 1e-9) break;
     const slope =
-      STROKE[2] - (ALONG[2] * stroke) / Math.sqrt(m.length ** 2 - stroke ** 2);
+      m.stroke[2] -
+      (m.along[2] * stroke) / Math.sqrt(m.length ** 2 - stroke ** 2);
     const limit = 0.95 * m.length;
     stroke = Math.max(-limit, Math.min(limit, stroke - error / slope));
   }
   return stroke;
 }
 
-/** The derailleur is screwed to leave the wanted gap below the biggest cog */
-export function createMechanism(parts: RoadParts): Mechanism {
-  const { cassette, pulleyTeeth, cogGap } = parts;
+function build(parts: RoadParts, scale: number, tilt: number): Mechanism {
+  const layout = LAYOUTS[parts.style];
+  const { cassette } = parts;
   const big = cassette[cassette.length - 1];
-  const middle = (cassette[0].z + big.z) / 2;
-  const width = cassette[0].z - big.z;
-  // Wide cassettes need a longer derailleur
-  const length = 1.2 * width + Math.max(0, big.teeth - 36) * 0.6;
-  const m: Mechanism = {
-    upper: UPPER_PIVOT,
-    length,
-    knuckle: [0, 0, 0],
+  const place = (p: Point) => turn({ x: p.x * scale, y: p.y * scale }, tilt);
+  const [fixed, moving, cage] = [layout.fixed, layout.moving, layout.cage].map(
+    place,
+  );
+  const link: Vector = [
+    moving.x - fixed.x,
+    moving.y - fixed.y,
+    -INWARDS * scale,
+  ];
+  const along = unit(link);
+  const slant = (layout.slant * Math.PI) / 180;
+  const down = turn({ x: 0, y: -Math.sin(slant) }, tilt);
+  const inwards: Vector = [down.x, down.y, -Math.cos(slant)];
+  const k = dot(inwards, along);
+  const stroke = unit(inwards.map((c, i) => c - k * along[i]) as Vector);
+  return {
+    tilt,
+    scale,
+    fixed: [HANGER.x + fixed.x, HANGER.y + fixed.y, PIVOT_Z],
+    length: Math.sqrt(dot(link, link)),
+    along,
+    stroke,
+    knuckle: [
+      cage.x - moving.x,
+      cage.y - moving.y,
+      (cassette[0].z + big.z) / 2 - (PIVOT_Z - INWARDS * scale),
+    ],
+    offset: layout.offset * scale,
   };
-  m.knuckle[2] = middle - lowerPivot(m, 0)[2];
-  const [x, y] = lowerPivot(m, strokeAt(m, big.z));
-  const distance =
-    pitchRadius(big.teeth) + pitchRadius(pulleyTeeth[0]) + cogGap + 2 * TOOTH;
-  m.knuckle[0] = GUIDE_X - x;
-  m.knuckle[1] = -Math.sqrt(distance ** 2 - GUIDE_X ** 2) - y;
-  return m;
 }
 
-/** Lower pivot of the links, and axle of the guide pulley */
+export const guideOf = (
+  m: Mechanism,
+  axle: Point,
+  cageAngle: number,
+): Point => ({
+  x: axle.x + m.offset * Math.cos(cageAngle),
+  y: axle.y + m.offset * Math.sin(cageAngle),
+});
+
+/** Where a decreasing function of x reaches a value */
+function solve(f: (x: number) => number, low: number, high: number): number {
+  for (let i = 0; i < 40; i++) {
+    const middle = (low + high) / 2;
+    if (f(middle) > 0) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
+/**
+ * The size of the derailleur leaves the wanted gap below the biggest cog it
+ * accepts; for a smaller cassette, the B screw brings it nearer.
+ */
+export function createMechanism(
+  parts: RoadParts,
+  /** On the biggest cog */
+  cageAngle: number,
+): Mechanism {
+  const { cassette, pulleyTeeth, cogGap, maxCog } = parts;
+  const big = cassette[cassette.length - 1];
+  const excess = (teeth: number, scale: number, tilt: number) => {
+    const m = build(parts, scale, tilt);
+    const guide = guideOf(m, moveMechanism(m, big.z).axle, cageAngle);
+    const pulleys = pitchRadius(teeth) + pitchRadius(pulleyTeeth[0]);
+    return Math.hypot(guide.x, guide.y) - pulleys - cogGap - 2 * TOOTH;
+  };
+  const scale = solve((s) => -excess(maxCog, s, 0), 0.7, 2);
+  const tilt = solve((t) => excess(big.teeth, scale, t), 0, 0.6);
+  return build(parts, scale, tilt);
+}
+
+/** Moving pivots of the links, and axle of the cage */
 export function moveMechanism(
   m: Mechanism,
   z: number,
-): { pivot: Vector; guide: Point } {
-  const pivot = lowerPivot(m, strokeAt(m, z));
+): { pivot: Vector; axle: Point } {
+  const pivot = movingPivot(m, strokeAt(m, z));
   return {
     pivot,
-    guide: { x: pivot[0] + m.knuckle[0], y: pivot[1] + m.knuckle[1] },
+    axle: { x: pivot[0] + m.knuckle[0], y: pivot[1] + m.knuckle[1] },
   };
 }

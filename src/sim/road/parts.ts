@@ -9,6 +9,8 @@ export interface RoadParts {
   pulleyTeeth: [number, number];
   /** Between the axles of the pulleys, mm */
   cageLength: number;
+  /** Teeth of the biggest cog which the derailleur accepts */
+  maxCog: number;
   /** Between the teeth of the guide pulley and of the biggest cog, mm */
   cogGap: number;
   /** Links added to the chain around both biggest sprockets */

@@ -4,6 +4,7 @@ import type { DrivetrainPose } from "../pose.ts";
 import { Stack, align, onCircle, type Contact, type Segment } from "./stack.ts";
 import {
   createMechanism,
+  guideOf,
   moveMechanism,
   type Mechanism,
   type Vector,
@@ -122,8 +123,10 @@ interface LowerRun {
 export interface RearDerailleur {
   /** Lateral position of the pulleys */
   z: number;
-  /** Lower pivot of the parallelogram */
+  /** Moving pivots of the parallelogram */
   pivot: Vector;
+  /** Of the cage */
+  axle: Point;
   guide: Point;
   tension: Point;
   cageAngle: number;
@@ -145,6 +148,7 @@ export class RoadDrive {
   readonly rear: RearDerailleur = {
     z: 0,
     pivot: [0, 0, 0],
+    axle: { x: 0, y: 0 },
     guide: { x: 0, y: 0 },
     tension: { x: 0, y: 0 },
     cageAngle: 0,
@@ -163,7 +167,7 @@ export class RoadDrive {
   readonly rings = new Stack();
   readonly cassette = new Stack();
   private parts!: RoadParts;
-  private mechanism!: Mechanism;
+  mechanism!: Mechanism;
   private key = "";
   /** Sprocket of the cassette which is pulled by the chain */
   private driven = 0;
@@ -186,15 +190,34 @@ export class RoadDrive {
     this.parts = parts;
     this.rings.setup(g.bb, align(parts.chainrings));
     this.cassette.setup(g.r, align(parts.cassette));
-    this.mechanism = createMechanism(parts);
     this.links = chainLinks(g, parts);
+    this.adjust();
     this.pose.pins = new Float64Array(3 * this.links);
     this.pose.load = new Float64Array(this.links);
     this.reset();
   }
 
+  /** B screw: set on the smallest chainring and the biggest cog */
+  private adjust(): void {
+    const { ring, cog, parts } = this;
+    this.ring = 0;
+    this.cog = parts.cassette.length - 1;
+    this.rear.cageAngle = -1.3;
+    for (let i = 0; i < 6; i++) {
+      this.mechanism = createMechanism(parts, this.rear.cageAngle);
+      this.put();
+    }
+    this.ring = ring;
+    this.cog = cog;
+  }
+
   /** Puts the chain on the wanted gear */
   reset(): void {
+    this.put();
+    this.place();
+  }
+
+  private put(): void {
     const { rings, cassette, parts } = this;
     rings.put(this.ring, 0);
     this.frontZ = parts.chainrings[this.ring].z;
@@ -208,7 +231,6 @@ export class RoadDrive {
       rings.pin(upper.b) - upper.length / PITCH - cassette.pin(upper.a);
     cassette.put(this.cog, Math.round(gap));
     this.solve();
-    this.place();
   }
 
   get shifting(): boolean {
@@ -371,9 +393,10 @@ export class RoadDrive {
   private pulleys(cageAngle: number): { guide: Pulley; tension: Pulley } {
     const { parts, rear } = this;
     const radius = pitchRadius(parts.pulleyTeeth[0]);
-    const center = onCircle(rear.guide, parts.cageLength, cageAngle);
+    const guide = guideOf(this.mechanism, rear.axle, cageAngle);
+    const center = onCircle(guide, parts.cageLength, cageAngle);
     return {
-      guide: { ...rear.guide, radius },
+      guide: { ...guide, radius },
       tension: { ...center, radius: pitchRadius(parts.pulleyTeeth[1]) },
     };
   }
@@ -420,6 +443,7 @@ export class RoadDrive {
     const upper = this.upper();
     const run = this.lower(rear.cageAngle);
     const { guide, tension } = this.pulleys(rear.cageAngle);
+    rear.guide = { x: guide.x, y: guide.y };
     rear.tension = { x: tension.x, y: tension.y };
     // The spring is stronger when the cage is pulled forward
     const wound = (rear.cageAngle - CAGE_BACK) / (CAGE_FORWARD - CAGE_BACK);

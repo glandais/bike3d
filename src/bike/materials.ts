@@ -19,6 +19,13 @@ export function createMaterials() {
       clearcoat: 0.5,
       clearcoatRoughness: 0.3,
     }),
+    anodized: new THREE.MeshPhysicalMaterial({
+      color: "#0c0d0f",
+      metalness: 0.5,
+      roughness: 0.32,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.15,
+    }),
     bottle: new THREE.MeshPhysicalMaterial({
       color: "#d9cdb4",
       roughness: 0.35,
@@ -36,6 +43,27 @@ export function createMaterials() {
     black: standard("#17181a", 0.42, 0.7),
     rubber: standard("#17171a", 0.85, 0),
     skinwall: standard("#b98a55", 0.8, 0),
+    tanwall: standard("#9a6a3c", 0.75, 0),
+    /** Thin lines painted around the lugs of the steel frame */
+    lining: standard("#f3ead6", 0.45, 0),
+    copper: standard("#c98055", 0.3),
+    // Dark glossy anodized aluminium, bare carbon, then steel of the cogs
+    crank: new THREE.MeshPhysicalMaterial({
+      color: "#0c0d0f",
+      metalness: 0.6,
+      roughness: 0.24,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+    }),
+    bareCarbon: new THREE.MeshPhysicalMaterial({
+      color: "#232427",
+      metalness: 0.3,
+      roughness: 0.42,
+      clearcoat: 0.4,
+      clearcoatRoughness: 0.35,
+    }),
+    cog: standard("#b3b1ac", 0.36),
+    nickel: standard("#a49d90", 0.34),
     leather: standard("#5b2f17", 0.5, 0),
     tape: standard("#1b1b1d", 0.8, 0),
     saddle: standard("#18181a", 0.6, 0),

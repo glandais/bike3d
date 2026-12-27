@@ -76,6 +76,7 @@ function update(): void {
     slot: { ...state.slot },
     sprocket: state.sprocket,
     parts,
+    mechanism: road.mechanism,
     paint,
   });
   document.documentElement.style.setProperty("--accent", paint);

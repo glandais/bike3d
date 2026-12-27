@@ -8,6 +8,7 @@ import {
 import type { AxleSlot } from "../state.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
+import type { Mechanism } from "../sim/road/mechanism.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
@@ -48,6 +49,8 @@ export interface BikeSpec {
   sprocket: number;
   /** For a road bike */
   parts: RoadParts;
+  /** Rear derailleur of a road bike */
+  mechanism: Mechanism;
   paint: string;
 }
 
@@ -211,7 +214,7 @@ export class Bike extends THREE.Group {
   }
 
   private updateRoad(spec: BikeSpec): void {
-    const { params: p, geometry: g, parts } = spec;
+    const { params: p, geometry: g, parts, mechanism } = spec;
     const m = this.materials;
     this.frame.position.x = 0;
     this.rearAxle.build(["road"], () => only());
@@ -237,8 +240,8 @@ export class Bike extends THREE.Group {
     this.pedals.forEach((slot, i) =>
       slot.build(["road"], () => only(createRoadPedal(m, i ? -1 : 1))),
     );
-    this.rearDerailleur.build([parts], () => {
-      const view = new RearDerailleurView(m, parts);
+    this.rearDerailleur.build([parts, mechanism], () => {
+      const view = new RearDerailleurView(m, parts, mechanism);
       return { objects: [view], extra: view };
     });
     const { seatAxis } = g;

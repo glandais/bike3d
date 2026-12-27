@@ -37,9 +37,9 @@ const MECHANICAL = {
   shiftTime: { rear: 0.15, front: 0.3 },
   control: "cable" as const,
 };
-const SHORT_CAGE = 50;
-const MEDIUM_CAGE = 74;
-const LONG_CAGE = 90;
+const SHORT_CAGE = 56;
+const MEDIUM_CAGE = 82;
+const LONG_CAGE = 98;
 
 /** From the smallest chainring: 5 mm between them */
 const double = (chainLine: number) => [chainLine - 2.5, chainLine + 2.5];
@@ -194,6 +194,7 @@ export const GROUPSETS: readonly Groupset[] = [
     usual: { rings: 0, cassette: "11-36" },
     chainLine: double(47),
     pulleyTeeth: [11, 13],
+    cageLength: 90,
     extraLinks: 4,
     ...MECHANICAL,
   },
@@ -363,6 +364,7 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     cogThickness: g.thickness,
     pulleyTeeth: g.pulleyTeeth,
     cageLength: g.cageLength,
+    maxCog: Math.max(...Object.values(g.cassettes).flat()),
     cogGap: g.cogGap,
     extraLinks: g.extraLinks,
     rearSpeed: g.pitch / g.shiftTime.rear,

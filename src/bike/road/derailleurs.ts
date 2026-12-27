@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BikeGeometry, Point } from "../../geometry.ts";
 import { pitchRadius } from "../../sim/chain.ts";
 import {
@@ -6,15 +7,8 @@ import {
   FRONT_CAGE_X,
   type RearDerailleur,
 } from "../../sim/road/drive.ts";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import {
-  ALONG,
-  HANGER,
-  STROKE,
-  createMechanism,
-} from "../../sim/road/mechanism.ts";
+import { HANGER, turn, type Mechanism } from "../../sim/road/mechanism.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
-
 import type { Materials } from "../materials.ts";
 import {
   Part,
@@ -24,7 +18,6 @@ import {
   curveThrough,
   disc,
   ellipse,
-  keyed,
   plate,
   rod,
   rodMatrix,
@@ -32,215 +25,444 @@ import {
   v3,
 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
+import { SHAPES, type Outline } from "./derailleur-shapes.ts";
 
-export function sprocket(teeth: number, hole: number): THREE.Shape {
-  const shape = teethShape(teeth);
-  shape.holes.push(circlePath(0, 0, hole));
-  return shape;
+type Style = RoadParts["style"];
+
+/** Closed path with rounded corners */
+function rounded<T extends THREE.Path>(
+  path: T,
+  points: Outline,
+  radius: number,
+) {
+  const corners = points.map(([x, y]) => new THREE.Vector2(x, y));
+  corners.forEach((corner, i) => {
+    const toward = (other: THREE.Vector2) => {
+      const d = other.clone().sub(corner);
+      return corner
+        .clone()
+        .addScaledVector(d, Math.min(radius / d.length(), 0.5));
+    };
+    const n = corners.length;
+    const a = toward(corners[(i + n - 1) % n]);
+    const b = toward(corners[(i + 1) % n]);
+    if (i) path.lineTo(a.x, a.y);
+    else path.moveTo(a.x, a.y);
+    path.quadraticCurveTo(corner.x, corner.y, b.x, b.y);
+  });
+  path.closePath();
+  return path;
 }
 
-/** Unit cylinder set between two points at each frame */
-function setRod(
-  mesh: THREE.Mesh,
-  a: THREE.Vector3,
-  b: THREE.Vector3,
-  width: number,
-  height: number,
+interface Forging {
+  radius?: number;
+  bevel?: number;
+  holes?: Outline[];
+}
+
+/** Forged or molded part: an outline with wide, smooth edges */
+function forged(
+  outline: Outline,
+  z0: number,
+  z1: number,
+  { radius = 6, bevel = 3, holes = [] }: Forging = {},
+): THREE.BufferGeometry {
+  const shape = rounded(new THREE.Shape(), outline, radius);
+  shape.holes.push(...holes.map((h) => rounded(new THREE.Path(), h, 3)));
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: z1 - z0 - 2 * bevel,
+    bevelSize: bevel,
+    bevelOffset: -bevel,
+    bevelThickness: bevel,
+    bevelSegments: 5,
+    curveSegments: 6,
+  });
+  geometry.translate(0, 0, z0 + bevel);
+  const creased = toCreasedNormals(geometry, 0.6);
+  // The faces stay flat up to the rounded edge
+  const { position, normal } = creased.attributes;
+  for (let i = 0; i < position.count; i += 3) {
+    const z = position.getZ(i);
+    if (z !== position.getZ(i + 1) || z !== position.getZ(i + 2)) continue;
+    const up = z > (z0 + z1) / 2 ? 1 : -1;
+    for (let k = i; k < i + 3; k++) normal.setXYZ(k, 0, 0, up);
+  }
+  return creased;
+}
+
+const scaled = (outline: Outline, k: number): Outline =>
+  outline.map(([x, y]) => [x * k, y * k]);
+
+/** Head of a screw with its hexagonal socket */
+function addBolt(
+  part: Part,
+  m: Materials,
+  p: Point,
+  z: number,
+  radius: number,
+  metal = m.steel,
 ): void {
-  mesh.matrixAutoUpdate = false;
-  mesh.matrix.copy(rodMatrix(a, b, width, height));
+  const head = part.solid(disc(radius, z - 3, z + 1.2), metal);
+  const socket = part.solid(
+    disc(radius * 0.52, z, z + 1.3, { segments: 6, chamfer: 0 }),
+    m.rubber,
+  );
+  for (const mesh of [head, socket]) mesh.position.set(p.x, p.y, 0);
 }
 
-const cylinder = () => new THREE.CylinderGeometry(1, 1, 1, 24);
-
-/** Perpendicular to the plane where the links of the derailleur swing */
-const HINGE = v3(...ALONG)
-  .cross(v3(...STROKE))
-  .normalize();
 /** Half distance between the two links, along the stroke */
-const LINK_GAP = 7.5;
+const LINK_GAP = 8;
+
+/** Links, from the outside: position and half width along the hinges */
+const LINKS: Record<
+  Style,
+  { shift: number; width: number; metal: keyof Materials }[]
+> = {
+  shimano: [
+    { shift: 1, width: 11, metal: "anodized" },
+    { shift: -5, width: 7, metal: "black" },
+  ],
+  classic: [
+    { shift: 0, width: 9, metal: "polished" },
+    { shift: 0, width: 9, metal: "polished" },
+  ],
+  sram: [
+    { shift: 9, width: 5, metal: "polished" },
+    { shift: -8, width: 5.5, metal: "anodized" },
+  ],
+  campagnolo: [
+    { shift: 9, width: 5, metal: "carbon" },
+    { shift: -6, width: 7, metal: "anodized" },
+  ],
+};
 
 /** Rear derailleur, relative to the rear axle. It is moved at each frame. */
 export class RearDerailleurView extends Part {
-  private readonly links: THREE.Mesh[];
+  private readonly links: Part[];
   private readonly knuckle = new Part();
   private readonly cage = new Part();
   private readonly pulleys: [THREE.Mesh, THREE.Mesh];
-  private readonly upper: THREE.Vector3;
+  private readonly mechanism: Mechanism;
+  private readonly fixed: THREE.Vector3;
+  private readonly stroke: THREE.Vector3;
+  /** Axis of the pivots of the links */
+  private readonly hinge: THREE.Vector3;
 
-  constructor(m: Materials, parts: RoadParts) {
+  constructor(m: Materials, parts: RoadParts, mechanism: Mechanism) {
     super();
-    const mechanism = createMechanism(parts);
-    const { length: linkLength } = mechanism;
-    this.upper = v3(...mechanism.upper);
-    this.addFixedKnuckle(m, parts);
-
-    // Two parallel plates, one outside and one inside
-    const link = capsule({ x: 0, y: 0 }, { x: linkLength, y: 0 }, 9, 8);
-    this.links = [1, -1].map((side) =>
-      this.solid(
-        plate(link, side > 0 ? -1.8 : -1.4, side > 0 ? 1.8 : 1.4, 0.6),
-        side > 0 ? m.carbon : m.black,
-      ),
-    );
-
-    // Knuckle carrying the cage: from the moving pivots to the guide pulley
-    const [kx, ky, kz] = mechanism.knuckle;
-    const width = parts.chain.width;
-    this.addHinges(this.knuckle, m, v3());
-    const inner = kz + width / 2 + 4;
-    this.knuckle.solid(
-      sweep(
-        curveThrough([
-          v3(-2, 5, 2),
-          v3(kx * 0.45, ky * 0.45, (inner + 9) * 0.35),
-          v3(kx, ky, inner + 9),
-        ]),
-        {
-          side: v3(0, 0, 1),
-          section: ellipse(
-            keyed([0, 8], [1, 9]),
-            keyed([0, 9], [0.5, 13], [1, 14]),
-            3,
-          ),
-          segments: 32,
-        },
-      ),
-      m.carbon,
-    );
-    // Housing of the spring of the cage
-    const housing = this.knuckle.solid(
-      disc(15, inner, inner + 21, { chamfer: 3 }),
-      m.carbon,
-    );
-    housing.position.set(kx, ky, 0);
-    const cap = this.knuckle.solid(disc(9, inner + 21, inner + 22), m.steel);
-    cap.position.copy(housing.position);
-
-    // Cage, along x from the guide pulley; its middle is at z = 0
-    const { cageLength: length, pulleyTeeth } = parts;
-    const start = { x: 0, y: 0 };
-    const end = { x: length, y: 0 };
-    const gap = width / 2 + 1;
-    const cagePlate = (ra: number, rb: number) => {
-      const shape = capsule(start, end, ra, rb);
-      const slot = capsule(
-        { x: length * 0.36, y: 0 },
-        { x: length * 0.68, y: 0 },
-        5.5,
-        4.5,
-      );
-      shape.holes.push(new THREE.Path(slot.getPoints(12).reverse()));
-      return shape;
-    };
-    this.cage.solid(plate(cagePlate(11, 9), -gap - 2, -gap), m.black);
-    this.cage.solid(plate(cagePlate(14, 10), gap, gap + 2.5, 0.5), m.carbon);
-    this.pulleys = [start, end].map((c, i) => {
-      const shape = sprocket(pulleyTeeth[i], 4);
-      const teeth = pulleyTeeth[i];
-      for (let k = 0; k < 5; k++) {
-        const a = (2 * Math.PI * k) / 5;
-        const r = (pitchRadius(teeth) + 2) / 2;
-        shape.holes.push(circlePath(r * Math.cos(a), r * Math.sin(a), 3.2));
+    this.mechanism = mechanism;
+    this.fixed = v3(...mechanism.fixed);
+    this.stroke = v3(...mechanism.stroke);
+    this.hinge = v3(...mechanism.along)
+      .cross(this.stroke)
+      .normalize();
+    this.addBody(m, parts);
+    this.links = LINKS[parts.style].map(({ width, metal, shift }) => {
+      const link = new Part();
+      const end = { x: mechanism.length, y: shift };
+      const outline = capsule({ x: 0, y: shift }, end, width, width * 0.94);
+      link.solid(plate(outline, -2, 2, 1), m[metal]);
+      for (const x of [0, mechanism.length]) {
+        const barrel = (half: number) =>
+          rod(v3(x, shift - half), v3(x, shift + half), 5.2);
+        link.solid(barrel(width * 0.95), m[metal]);
       }
-      const pulley = this.cage.solid(plate(shape, -1, 1), m.black);
-      pulley.position.set(c.x, c.y, 0);
-      const axle = this.cage.solid(disc(4, -gap - 3, gap + 3.4), m.steel);
-      axle.position.copy(pulley.position);
-      return pulley;
-    }) as [THREE.Mesh, THREE.Mesh];
-    this.add(this.knuckle, this.cage);
+      return link;
+    });
+    this.addKnuckle(m, parts);
+    this.pulleys = this.addCage(m, parts);
+    this.add(this.knuckle, this.cage, ...this.links);
   }
 
-  /** Pins of both links, on one of the knuckles */
-  private addHinges(part: Part, m: Materials, center: THREE.Vector3): void {
-    for (const side of [1, -1]) {
-      const middle = center
+  /** Pins of the links, on what they hinge */
+  private addHinges(
+    part: Part,
+    m: Materials,
+    middle: THREE.Vector3,
+    style: Style,
+  ) {
+    LINKS[style].forEach(({ shift, width }, i) => {
+      const center = middle
         .clone()
-        .addScaledVector(v3(...STROKE), -side * LINK_GAP);
-      part.solid(
-        rod(
-          middle.clone().addScaledVector(HINGE, -11),
-          middle.clone().addScaledVector(HINGE, 11),
-          2.6,
-        ),
-        m.steel,
-      );
-    }
+        .addScaledVector(this.stroke, i ? LINK_GAP : -LINK_GAP)
+        .addScaledVector(this.hinge, shift);
+      const end = (d: number) => center.clone().addScaledVector(this.hinge, d);
+      part.solid(rod(end(-width - 2.5), end(width + 2.5), 3.4), m.black);
+      part.solid(rod(end(-width - 3.2), end(width + 3.2), 1.9), m.steel);
+    });
   }
 
-  /** Hanger, knuckle with the fixed pivots, and what moves the derailleur */
-  private addFixedKnuckle(m: Materials, parts: RoadParts): void {
-    const { x, y, z } = this.upper;
+  /** What is screwed on the frame and carries the fixed pivots */
+  private addBody(m: Materials, parts: RoadParts): void {
+    const { style, control } = parts;
+    const { scale, tilt } = this.mechanism;
     this.solid(
       plate(capsule({ x: 0, y: 0 }, HANGER, 10, 9), 72, 77, 1),
       m.black,
     );
-    this.solid(disc(12.5, 77.5, 93, { chamfer: 2.5 }), m.carbon).position.copy(
-      at(HANGER),
-    );
-    this.solid(disc(5, 93, 95), m.steel).position.copy(at(HANGER));
-    this.solid(
-      sweep(curveThrough([at(HANGER, 85), v3(x, y, z)]), {
-        side: v3(0, 0, 1),
-        section: ellipse(keyed([0, 7.5], [1, 9]), keyed([0, 12], [1, 11]), 3),
-        segments: 12,
-      }),
-      m.carbon,
-    );
-    this.addHinges(this, m, this.upper);
+    // Its parts turn around the bolt
+    const body = new Part();
+    body.position.set(HANGER.x, HANGER.y, 0);
+    body.rotation.z = tilt;
+    this.add(body);
+    const origin = { x: 0, y: 0 };
 
-    if (parts.control === "wireless") {
-      // Battery, behind the fixed knuckle
-      const battery = new RoundedBoxGeometry(17, 30, 23, 3, 3);
-      const mesh = this.solid(battery, m.black);
-      mesh.position.set(HANGER.x - 20, HANGER.y - 2, 85);
-      mesh.rotation.z = -0.25;
+    if (style === "shimano") {
+      const { bodyWire, bodyCable, panel } = SHAPES.shimano;
+      const axle = { x: -31, y: -15 };
+      body.solid(
+        plate(capsule(origin, axle, 9.5, 13), 77.5, 87, 2),
+        m.anodized,
+      );
+      body
+        .solid(disc(13.5, 86, 97, { chamfer: 2 }), m.anodized)
+        .position.copy(at(axle));
+      addBolt(body, m, origin, 88, 7.5);
+      addBolt(body, m, axle, 98, 8.5);
+      if (control === "cable") {
+        body.solid(
+          forged(scaled(bodyCable, scale), 74, 93, { bevel: 4 }),
+          m.anodized,
+        );
+      } else {
+        body.solid(
+          forged(scaled(bodyWire, scale), 71, 95, { bevel: 6, radius: 9 }),
+          m.anodized,
+        );
+        body.solid(
+          forged(scaled(panel, scale), 93, 96.5, { bevel: 1, radius: 3 }),
+          m.black,
+        );
+      }
+    } else if (style === "classic") {
+      body.solid(disc(12.5, 77.5, 97, { chamfer: 3 }), m.polished);
+      addBolt(body, m, origin, 97.5, 8);
+      const outline: Outline = [
+        [-13, 2],
+        [-15, -12],
+        [-13, -30],
+        [6, -31],
+        [11, -16],
+        [12, 2],
+      ];
+      body.solid(
+        forged(scaled(outline, scale), 75, 93, { bevel: 4 }),
+        m.polished,
+      );
+    } else if (style === "sram") {
+      const { arm, battery } = SHAPES.sram;
+      body.solid(disc(11.2, 77.5, 92, { chamfer: 2 }), m.polished);
+      addBolt(body, m, origin, 92.5, 7.5);
+      body.solid(
+        forged(scaled(arm, scale), 75.5, 86, { bevel: 3 }),
+        m.polished,
+      );
+      body.solid(
+        forged(scaled(battery, scale), 72, 97, { bevel: 4, radius: 7 }),
+        m.anodized,
+      );
+    } else {
+      const { body: wing, bodyHole, battery } = SHAPES.campagnolo;
+      body.solid(
+        forged(scaled(wing, scale), 77.5, 89, {
+          bevel: 4,
+          radius: 9,
+          holes: [scaled(bodyHole, scale)],
+        }),
+        m.carbon,
+      );
+      addBolt(body, m, origin, 89.5, 8.5, m.black);
+      if (control === "wireless") {
+        body.solid(
+          forged(scaled(battery, scale), 74, 90, { bevel: 3 }),
+          m.anodized,
+        );
+      }
+    }
+    this.addHinges(this, m, this.fixed, style);
+    if (control !== "wireless") this.addLine(m, parts, body);
+  }
+
+  /** Cable in its housing, or electric wire, from the end of the chainstay */
+  private addLine(
+    m: Materials,
+    { control, style }: RoadParts,
+    body: Part,
+  ): void {
+    const { scale } = this.mechanism;
+    body.updateMatrix();
+    const onBody = (x: number, y: number, z: number) =>
+      v3(x * scale, y * scale, z).applyMatrix4(body.matrix);
+    if (control === "wire") {
+      const curve = curveThrough([
+        v3(34, -9, 76),
+        v3(14, -10, 80),
+        v3(-14, -10, 82),
+        onBody(-40, -9, 84),
+      ]);
+      this.solid(sweep(curve, { section: ellipse(1.3), radial: 12 }), m.rubber);
       return;
     }
-    // From the end of the chain stay
-    const wire = parts.control === "wire";
+    const end =
+      style === "classic"
+        ? onBody(-15, -26, 88)
+        : style === "campagnolo"
+          ? onBody(-72, -4, 86)
+          : onBody(-76, -1, 84);
+    const before = end.clone().add(v3(-16, 12, 2));
+    const curve = curveThrough([
+      v3(36, -8, 77),
+      v3(6, 4, 90),
+      v3((end.x - 8) / 2, 16, 97),
+      before,
+      end,
+    ]);
+    this.solid(sweep(curve, { section: ellipse(2.3), radial: 12 }), m.rubber);
+    const out = end.clone().sub(before).normalize();
     this.solid(
-      sweep(
-        curveThrough(
-          wire
-            ? [
-                v3(34, -9, 78),
-                v3(16, -22, 84),
-                v3(4, -34, 88),
-                v3(x + 6, y + 2, z + 2),
-              ]
-            : [
-                v3(36, -8, 78),
-                v3(8, -10, 92),
-                v3(-26, -8, 95),
-                v3(-41, -26, 92),
-                v3(-33, -45, 88),
-                v3(x - 4, y - 4, z + 2),
-              ],
-        ),
-        { section: ellipse(wire ? 1.3 : 2.2), radial: 12 },
+      rod(
+        end.clone().addScaledVector(out, -5),
+        end.clone().addScaledVector(out, 4),
+        3.6,
       ),
-      m.rubber,
+      style === "classic" ? m.polished : m.black,
     );
+    const clamp = this.fixed.clone().add(v3(8, -2, 10));
+    this.solid(rod(end, clamp, 0.7), m.steel);
+  }
+
+  /** Between the moving pivots and the cage, with its spring; z = 0: pulleys */
+  private addKnuckle(m: Materials, parts: RoadParts): void {
+    const { style, chain } = parts;
+    const { knuckle: offset, scale, tilt } = this.mechanism;
+    const pivots = v3(-offset[0], -offset[1], -offset[2]);
+    this.addHinges(this.knuckle, m, pivots, style);
+    const flat = turn(pivots, -tilt);
+    const body = new Part();
+    body.rotation.z = tilt;
+    this.knuckle.add(body);
+    const z0 = chain.width / 2 + 4.5;
+    const top = Math.max(z0 + 20, pivots.z + LINK_GAP + 5);
+    if (style === "shimano") {
+      body.solid(
+        forged(scaled(SHAPES.shimano.knuckle, Math.min(scale, 1.05)), z0, top, {
+          bevel: 7,
+          radius: 10,
+        }),
+        m.anodized,
+      );
+      return;
+    }
+    if (style === "classic") {
+      const outline = capsule({ x: 0, y: 0 }, flat, 13, 11);
+      body.solid(plate(outline, z0, top - 4, 3), m.polished);
+      body.solid(disc(12, z0, top, { chamfer: 3 }), m.polished);
+      addBolt(body, m, { x: 0, y: 0 }, top + 0.5, 7);
+      return;
+    }
+    const outline = scaled(SHAPES[style].knuckle, scale);
+    const metal = style === "sram" ? m.anodized : m.carbon;
+    // The links are in front of it
+    const face = Math.max(z0 + 12, pivots.z - 3);
+    body.solid(forged(outline, z0, face, { bevel: 5, radius: 7 }), metal);
+    if (style === "sram") {
+      const cover = outline.map(([x, y]) => [x * 0.72 - 2, y * 0.72 + 2]);
+      body.solid(
+        forged(cover as Outline, face - 2, face + 1.5, { bevel: 1.2 }),
+        m.black,
+      );
+    }
+    addBolt(body, m, { x: 4, y: -6 }, face + (style === "sram" ? 2 : 0.6), 3.2);
+  }
+
+  /** Plates and pulleys, along x from the axle of the cage */
+  private addCage(m: Materials, parts: RoadParts): [THREE.Mesh, THREE.Mesh] {
+    const { cageLength, pulleyTeeth, chain, style } = parts;
+    const { offset } = this.mechanism;
+    const start = { x: offset, y: 0 };
+    const end = { x: offset + cageLength, y: 0 };
+    const gap = chain.width / 2 + 1.2;
+    const metal =
+      style === "classic"
+        ? m.polished
+        : style === "shimano"
+          ? m.anodized
+          : m.carbon;
+
+    if (style === "classic") {
+      const outer = capsule({ x: -3, y: 0 }, end, 13, 11);
+      const slot = capsule(
+        { x: start.x + 14, y: 0 },
+        { x: end.x - 16, y: 0 },
+        5,
+        4.5,
+      );
+      outer.holes.push(new THREE.Path(slot.getPoints(12).reverse()));
+      this.cage.solid(plate(outer, gap, gap + 2.6, 0.8), metal);
+    } else {
+      const { cage, holes, reach } = SHAPES[style];
+      // The traced cage takes the length of this one
+      const fit = (outline: Outline): Outline =>
+        outline.map(([x, y]) => [
+          x < 0 ? x : x < reach ? (x * end.x) / reach : x - reach + end.x,
+          y,
+        ]);
+      this.cage.solid(
+        forged(fit(cage), gap, gap + 4, {
+          bevel: 1.4,
+          radius: 7,
+          holes: (holes as Outline[]).map(fit),
+        }),
+        metal,
+      );
+    }
+    const inner = capsule(start, end, 10, 10);
+    const window = capsule(
+      { x: start.x + cageLength * 0.32, y: 0 },
+      { x: start.x + cageLength * 0.7, y: 0 },
+      5,
+      5,
+    );
+    inner.holes.push(new THREE.Path(window.getPoints(12).reverse()));
+    this.cage.solid(
+      plate(inner, -gap - 1.8, -gap, 0.4),
+      style === "classic" ? m.polished : m.black,
+    );
+    return [start, end].map((p, i) => {
+      const pulley = this.cage.solid(
+        pulleyGeometry(pulleyTeeth[i], style),
+        m.black,
+      );
+      pulley.position.set(p.x, p.y, 0);
+      this.cage
+        .solid(disc(5.5, -2.6, 2.6, { chamfer: 0.5 }), m.brushed)
+        .position.copy(pulley.position);
+      this.cage
+        .solid(disc(2.4, -gap - 2.6, gap + 0.5), m.steel)
+        .position.copy(pulley.position);
+      if (i || style === "classic") {
+        addBolt(this.cage, m, p, gap + (style === "classic" ? 3 : 4.2), 4.2);
+      }
+      return pulley;
+    }) as [THREE.Mesh, THREE.Mesh];
   }
 
   move(rear: RearDerailleur, angles: [number, number]): void {
+    const { fixed, stroke, hinge } = this;
     const pivot = v3(...rear.pivot);
-    this.knuckle.position.copy(pivot);
-    const along = pivot.clone().sub(this.upper).normalize();
-    const across = along.clone().cross(HINGE);
+    this.knuckle.position.set(rear.axle.x, rear.axle.y, rear.z);
+    const along = pivot.clone().sub(fixed).normalize();
+    const across = along.clone().cross(hinge);
     this.links.forEach((link, i) => {
       link.matrixAutoUpdate = false;
       link.matrix
-        .makeBasis(along, HINGE, across)
+        .makeBasis(along, hinge, across)
         .setPosition(
-          this.upper
-            .clone()
-            .addScaledVector(v3(...STROKE), i ? LINK_GAP : -LINK_GAP),
+          fixed.clone().addScaledVector(stroke, i ? LINK_GAP : -LINK_GAP),
         );
+      link.matrixWorldNeedsUpdate = true;
     });
-    this.cage.position.set(rear.guide.x, rear.guide.y, rear.z);
+    this.cage.position.copy(this.knuckle.position);
     this.cage.rotation.z = rear.cageAngle;
     this.pulleys.forEach((pulley, i) => {
       pulley.rotation.z = angles[i] - rear.cageAngle;
@@ -248,71 +470,226 @@ export class RearDerailleurView extends Part {
   }
 }
 
+/** Spokes of a pulley; the big ones are lighter */
+function pulleyGeometry(teeth: number, style: Style): THREE.BufferGeometry {
+  const shape = teethShape(teeth);
+  shape.holes.push(circlePath(0, 0, 5));
+  const root = pitchRadius(teeth) - 6.5;
+  const count = style === "sram" ? 6 : 5;
+  const half = Math.PI / count;
+  for (let k = 0; k < count && root > 10; k++) {
+    const a = 2 * half * k;
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, root, a - half * 0.72, a + half * 0.72, false);
+    hole.absarc(0, 0, 8, a + half * 0.5, a - half * 0.5, true);
+    hole.closePath();
+    shape.holes.push(hole);
+  }
+  return plate(shape, -1, 1, 0.3, 8);
+}
+
+/** Angle from the middle of the cage, and height above the teeth */
+type Arc = [number, number][];
+const OUTER: Arc = [
+  [-0.17, 1],
+  [0, 0],
+  [0.3, 0],
+  [0.62, 0],
+  [0.74, 1],
+  [0.76, 6],
+  [0.7, 9],
+  [0.4, 15],
+  [0.15, 24],
+  [-0.05, 27],
+  [-0.14, 25],
+  [-0.2, 14],
+];
+const INNER: Arc = [
+  [-0.2, -10],
+  [0, -12],
+  [0.3, -9],
+  [0.62, -2],
+  [0.74, 1],
+  [0.76, 6],
+  [0.62, 10],
+  [0.3, 20],
+  [0, 27],
+  [-0.14, 25],
+  [-0.22, 8],
+];
+/** Darker reinforcement on the outer plate */
+const BLADE: Arc = [
+  [0.02, 8],
+  [0.35, 4.5],
+  [0.7, 3],
+  [0.74, 6.5],
+  [0.4, 13],
+  [0.15, 22],
+  [-0.05, 25],
+  [-0.12, 22],
+];
+
 /** Front derailleur, relative to the bottom bracket */
 export class FrontDerailleurView extends Part {
   private readonly cage = new Part();
   private readonly links: THREE.Mesh[];
-  private readonly anchor: Point;
-  private readonly top: Point;
+  private readonly low: Point;
+  private readonly high: Point;
+  private readonly linkZ: number;
 
   constructor(m: Materials, parts: RoadParts, g: BikeGeometry) {
     super();
-    const ring = parts.chainrings[parts.chainrings.length - 1];
+    const { style, control, chainrings } = parts;
+    const ring = chainrings[chainrings.length - 1];
     const radius = pitchRadius(ring.teeth) + 6;
     const middle = Math.acos(-FRONT_CAGE_X / radius);
-    const onRing = (r: number, a: number): Point => ({
-      x: r * Math.cos(a),
-      y: r * Math.sin(a),
+    const onRing = (a: number, height: number): Point => ({
+      x: (radius + height) * Math.cos(middle + a),
+      y: (radius + height) * Math.sin(middle + a),
     });
-    // Two plates around the chain, following the big chainring
-    const cagePlate = (low: number, high: number) => {
-      const shape = new THREE.Shape();
-      shape.absarc(0, 0, radius + high, middle - 0.24, middle + 0.4, false);
-      shape.absarc(0, 0, radius + low, middle + 0.46, middle - 0.18, true);
-      shape.closePath();
-      return shape;
+    const outline = (arc: Arc): Outline => {
+      const points: Outline = [];
+      arc.forEach(([a, h], i) => {
+        const [b, k] = arc[(i + 1) % arc.length];
+        const steps = Math.max(1, Math.round(Math.abs(b - a) / 0.07));
+        for (let s = 0; s < steps; s++) {
+          const p = onRing(
+            a + ((b - a) * s) / steps,
+            h + ((k - h) * s) / steps,
+          );
+          points.push([p.x, p.y]);
+        }
+      });
+      return points;
     };
     const side = FRONT_CAGE + parts.chain.width / 2;
-    this.cage.solid(plate(cagePlate(0, 17), side, side + 1.6, 0.4), m.steel);
+    const metal = style === "sram" ? m.anodized : m.brushed;
     this.cage.solid(
-      plate(cagePlate(-12, 17), -side - 1.6, -side, 0.4),
-      m.steel,
+      forged(outline(OUTER), side, side + 1.8, { bevel: 0.6, radius: 3 }),
+      style === "classic" ? m.polished : metal,
     );
-    for (const a of [middle - 0.2, middle + 0.4]) {
-      const p = onRing(radius + 15, a);
-      this.cage.solid(rod(at(p, -side), at(p, side), 2), m.steel);
-    }
-    this.top = onRing(radius + 15, middle);
     this.cage.solid(
-      rod(at(this.top, -side - 6), at(this.top, side), 4.5),
-      m.black,
+      forged(outline(INNER), -side - 1.6, -side, { bevel: 0.5, radius: 3 }),
+      style === "classic" ? m.polished : metal,
+    );
+    if (style !== "classic") {
+      this.cage.solid(
+        forged(outline(BLADE), side + 1.2, side + 3.4, {
+          bevel: 0.9,
+          radius: 3,
+        }),
+        style === "campagnolo" ? m.carbon : m.anodized,
+      );
+    }
+    // Bridges at both ends of the plates: above and below the chain
+    for (const [a, h] of [
+      [-0.1, 22],
+      [0.71, 4],
+    ]) {
+      const p = onRing(a, h);
+      this.cage.solid(rod(at(p, -side - 1), at(p, side + 1), 2.6), metal);
+    }
+    const top = onRing(0.02, 25);
+    this.cage.solid(
+      forged(
+        [
+          [top.x - 15, top.y - 5],
+          [top.x - 15, top.y + 4],
+          [top.x + 13, top.y + 4],
+          [top.x + 13, top.y - 5],
+        ],
+        -side - 9,
+        side + 1,
+        { bevel: 1.5, radius: 3 },
+      ),
+      style === "classic" ? m.polished : m.anodized,
     );
 
-    // Mount on the seat tube
-    const height = radius + 34;
-    this.anchor = { x: g.seatAxis.x * height, y: g.seatAxis.y * height };
-    const clamp = this.solid(disc(20.5, -7, 7, { chamfer: 2 }), m.black);
-    clamp.position.copy(at(this.anchor));
+    // Body, screwed on the clamp of the seat tube
+    const center = chainrings.reduce((s, c) => s + c.z, 0) / chainrings.length;
+    this.linkZ = center - 9;
+    this.low = { x: top.x, y: top.y + 1 };
+    this.high = { x: top.x - 2, y: top.y + 21 };
+    const tint = style === "classic" ? m.polished : m.anodized;
+    const box = (
+      x0: number,
+      x1: number,
+      y0: number,
+      y1: number,
+      z0: number,
+      z1: number,
+      metal = tint,
+    ) =>
+      this.solid(
+        forged(
+          [
+            [top.x + x0, top.y + y0],
+            [top.x + x0 + 3, top.y + y1],
+            [top.x + x1 - 5, top.y + y1],
+            [top.x + x1, top.y + y0 + 4],
+          ],
+          z0,
+          z1,
+          { bevel: 3, radius: 6 },
+        ),
+        metal,
+      );
+    const z = this.linkZ;
+    if (control === "cable") {
+      box(-15, 13, 14, 28, z - 11, z + 9);
+      // Arm pulled by the cable, which comes from below
+      const arm = { x: top.x - 9, y: top.y + 44 };
+      this.solid(
+        plate(
+          capsule({ x: top.x - 3, y: top.y + 22 }, arm, 6.5, 4.5),
+          z + 1,
+          z + 6,
+          1,
+        ),
+        tint,
+      );
+      addBolt(this, m, arm, z + 6.5, 3.4);
+      const down = v3(g.seatAxis.x * 45, g.seatAxis.y * 45, 12);
+      this.solid(rod(at(arm, z), down, 0.7), m.steel);
+    } else if (control === "wire") {
+      box(-19, 16, 13, 40, z - 13, z + 11);
+      box(-14, 11, 38, 45, z - 9, z + 8, m.black);
+    } else {
+      box(-17, 21, 13, 48, z - 11, z + 13);
+      box(-40, -14, 13, 46, z - 9, z + 14, m.black);
+    }
+    const height = radius + 40;
+    const anchor = { x: g.seatAxis.x * height, y: g.seatAxis.y * height };
+    const clamp = this.solid(disc(20.5, -6, 6, { chamfer: 1.5 }), m.black);
+    clamp.position.copy(at(anchor));
     clamp.quaternion.setFromUnitVectors(
       v3(0, 0, 1),
       v3(g.seatAxis.x, g.seatAxis.y),
     );
-    this.solid(rod(at(this.anchor, 14), at(this.anchor, 30), 9), m.carbon);
-    this.links = [0, 1].map(() => this.solid(cylinder(), m.carbon));
+    this.solid(
+      rod(at(anchor, 15), at({ x: top.x + 2, y: top.y + 24 }, z - 6), 6.5),
+      m.black,
+    );
+    this.links = [0, 1].map(() =>
+      this.solid(new THREE.CylinderGeometry(1, 1, 1, 20), tint),
+    );
     this.add(this.cage);
   }
 
   /** z: lateral position of the cage */
   move(z: number): void {
     this.cage.position.z = z;
-    [-5, 5].forEach((shift, i) =>
-      setRod(
-        this.links[i],
-        at({ x: this.anchor.x + shift, y: this.anchor.y }, 26),
-        at({ x: this.top.x + shift, y: this.top.y }, z - 8),
-        3,
-        4,
-      ),
-    );
+    this.links.forEach((link, i) => {
+      const x = i ? 7 : -8;
+      link.matrixAutoUpdate = false;
+      link.matrix.copy(
+        rodMatrix(
+          at({ x: this.high.x + x, y: this.high.y }, this.linkZ),
+          at({ x: this.low.x + x, y: this.low.y }, z - 8),
+          5.5,
+          2.6,
+        ),
+      );
+    });
   }
 }
