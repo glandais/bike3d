@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import {
   type Field,
@@ -91,6 +92,31 @@ export function createBottle(m: Materials): Part {
     ),
     m.rubber,
   );
+
+  // Printed along the bottle, on both sides of its front
+  for (const side of [1, -1]) {
+    group.add(
+      decal(
+        "BIKE3D",
+        (x, y) => {
+          const a = -Math.PI / 2 + side * 0.88 - y / radius;
+          const r = radius + 0.12;
+          return v3(r * Math.cos(a), r * Math.sin(a), 34 + x);
+        },
+        { height: 12, color: "#b3202a", font: "italic 800 $px sans-serif" },
+      ),
+      // Name of the cage, across its band
+      decal(
+        "BIKE3D",
+        (x, y) => {
+          const a = Math.PI / 2 + (side * 46 + x) / radius;
+          const r = radius + 2.95;
+          return v3(r * Math.cos(a), r * Math.sin(a), 93 + y);
+        },
+        { height: 5, color: "#9a9da2", font: "italic 800 $px sans-serif" },
+      ),
+    );
+  }
 
   addCage(group, m);
   return group;

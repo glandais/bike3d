@@ -31,14 +31,32 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   };
   add(new THREE.SphereGeometry(20, 32, 16), "#a9adb3", 1.2);
   const ground = new THREE.CircleGeometry(19, 48).rotateX(-Math.PI / 2);
-  add(ground, "#a8a49e", 0.5).position.y = -3;
+  add(ground, "#a8a49e", 0.85).position.y = -3;
   softBox(v3(0, 9, 1), 14, 4, 9);
   softBox(v3(-9, 4, 8), 3, 7, 6);
   softBox(v3(10, 5, 6), 2, 8, 5);
   softBox(v3(0, 4, -11), 12, 2.5, 5);
   softBox(v3(3, 6, 12), 9, 3, 3);
-  // A dark panel gives its contrast to the metal parts
-  add(new THREE.PlaneGeometry(5, 3), "#4a4d52", 1).position.set(-2, 0, 13);
+  // Dark panels all around give their contrast to the metal parts, which would
+  // look like grey plastic in a white room
+  for (const [degrees, width, height, y] of [
+    [8, 3.4, 9, 1],
+    [52, 2.2, 10, 1],
+    [104, 4, 8, 0],
+    [150, 2.6, 10, 1],
+    [196, 3.6, 9, 1],
+    [238, 2.2, 10, 1],
+    [285, 4, 8, 0],
+    [330, 2.6, 10, 1],
+  ]) {
+    const a = THREE.MathUtils.degToRad(degrees);
+    const panel = add(new THREE.PlaneGeometry(width, height), "#1d1f22", 1);
+    panel.position.set(15 * Math.sin(a), y, 15 * Math.cos(a));
+    panel.lookAt(0, y, 0);
+  }
+  // Edge between the ground and the walls
+  const skirt = new THREE.CylinderGeometry(17, 17, 1.6, 48, 1, true);
+  add(skirt, "#33363a", 1).position.y = -2.4;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const texture = pmrem.fromScene(scene, 0.015, 0.1, 100).texture;
@@ -115,13 +133,13 @@ export class Studio {
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     scene.background = new THREE.Color(BACKGROUND);
     scene.environment = createEnvironment(renderer);
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.62;
 
     // Less ambient light on the floor gives deeper shadows
     this.floor.material.envMap = scene.environment;
     this.floor.material.envMapIntensity = 0.25;
 
-    const key = new THREE.DirectionalLight("#fff4e6", 3.6);
+    const key = new THREE.DirectionalLight("#fff4e6", 3.4);
     key.target.position.set(90, 450, 0);
     key.position.copy(key.target.position).add(v3(500, 1700, 1100));
     key.castShadow = true;

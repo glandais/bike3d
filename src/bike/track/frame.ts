@@ -16,7 +16,6 @@ import {
   curve,
   lathe,
   line,
-  loft,
   mergeMeshes,
   plate,
   rounded,
@@ -24,6 +23,15 @@ import {
   sweep,
   type Cylinder,
 } from "../tubes.ts";
+import {
+  barrel,
+  box,
+  carve,
+  corner,
+  melt,
+  sculpt,
+  type Solid,
+} from "../sculpt.ts";
 import { addCockpit } from "./cockpit.ts";
 import { addSeat } from "./seat.ts";
 
@@ -98,9 +106,9 @@ function addLug(
 const pointed = (base: number, length: number) => (angle: number) =>
   base + length * (1 - Math.abs(Math.sin(angle))) ** 1.7;
 
-/** Edge of a lug which is longer on the side of the reference */
+/** Edge of a lug which ends with a point on the side of the reference */
 const slanted = (base: number, length: number) => (angle: number) =>
-  base + length * ((1 + Math.cos(angle)) / 2) ** 1.6;
+  base + length * (1 - Math.abs(Math.sin(angle / 2))) ** 1.5;
 
 /** Tube brazed in lugs at both ends, where it comes out of other tubes */
 function luggedTube(
@@ -125,37 +133,51 @@ function luggedTube(
   });
 }
 
-/** Sloping fork crown, from one blade to the other */
-function crownGeometry(rig: Rig): THREE.BufferGeometry {
+let crown: THREE.BufferGeometry | undefined;
+
+/**
+ * Sloping fork crown, x: sideways, y: up from the race, z: forwards. The same
+ * for all the frames.
+ */
+function crownShape(): THREE.BufferGeometry {
   const { smoothstep } = THREE.MathUtils;
-  const [blade, half] = [15.2, 9.8];
-  const rings: THREE.Vector3[][] = [];
-  const steps = 36;
-  for (let i = 0; i <= steps; i++) {
-    // Tighter sections at both ends, which are round
-    const z = -Math.cos((Math.PI * i) / steps) * (BLADE_Z + half - 0.02);
-    const q = Math.abs(z);
-    const top = -15 * Math.max(0, (q - 14) / 24) ** 0.85;
-    const bottom = -17 - 11 * smoothstep(q, 10, 20);
-    const end = Math.max(0, (q - BLADE_Z) / half);
-    const depth =
-      q < BLADE_Z
-        ? 17 - 5 * smoothstep(q, 6, 17) + (blade - 12) * smoothstep(q, 17, 28)
-        : blade * Math.sqrt(1 - end ** 2);
-    const [middle, height] = [(top + bottom) / 2, (top - bottom) / 2];
-    rings.push(
-      Array.from({ length: 32 }, (_, j) => {
-        const a = (j / 32) * 2 * Math.PI;
-        const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.55;
-        return rig.steer(
-          rig.crownRace + middle + height * round(Math.sin(a)),
-          depth * round(Math.cos(a)),
-          z,
-        );
-      }),
-    );
-  }
-  return loft(rings);
+  /** Around the top of a blade */
+  const socket =
+    (side: number): Solid =>
+    (x, y, z) => {
+      const wide = (Math.hypot((x - side * BLADE_Z) / 9.8, z / 15.2) - 1) * 9.8;
+      return corner(wide + 3, y + 14 + 3, -28 - y + 1) - 3;
+    };
+  const arms = box([0, 0, 0], [BLADE_Z, 6.5, 11], 4);
+  const body = melt(
+    7,
+    barrel([0, -17, 0], [0, 0, 0], 16.5, 1.6),
+    // The shoulders go down to the blades
+    (x, y, z) => arms(x, y + 9 + 8 * smoothstep(Math.abs(x), 8, 30), z) * 0.9,
+    socket(1),
+    socket(-1),
+  );
+  // Hole of the brake bolt, with its flat seat
+  const drilled = carve(
+    0.8,
+    body,
+    barrel([0, -9, -30], [0, -9, 30], 3.2, 0.1),
+    barrel([0, -9, 15.4], [0, -9, 30], 7.4, 0.3),
+    barrel([0, -9, -15.4], [0, -9, -30], 7.4, 0.3),
+  );
+  return sculpt(drilled, [-42, -32, -20, 42, 3, 20], 1);
+}
+
+function addCrown(frame: THREE.Group, rig: Rig, materials: Materials): void {
+  crown ??= crownShape();
+  const place = new THREE.Matrix4()
+    .makeBasis(v3(0, 0, -1), rig.steerUp, rig.steerForward)
+    .setPosition(rig.steer(rig.crownRace));
+  addMesh(frame, crown.clone().applyMatrix4(place), materials.chrome);
+  // It is dark inside the hole
+  const middle = rig.crownRace - 9;
+  const inside = line(rig.steer(middle, -13), rig.steer(middle, 13));
+  addMesh(frame, sweep(inside, 3.4), materials.black);
 }
 
 /** Fork end around the hub at the origin, the blade is above */
@@ -176,14 +198,14 @@ const FORK_END = rounded([
 
 function addFork(frame: THREE.Group, rig: Rig, materials: Materials): void {
   const { chrome, paint } = materials;
-  const crown = rig.crownRace - 16;
-  addMesh(frame, crownGeometry(rig), chrome);
+  const top = rig.crownRace - 16;
+  addCrown(frame, rig, materials);
   const tip = 24;
   // The curve of the blades is in their lower part
   const forward = (s: number) =>
     rig.offset * Math.max(0, (215 - s) / 215) ** 2.1;
   const blade = (t: number, side: number) => {
-    const s = crown - (crown - tip) * t;
+    const s = top - (top - tip) * t;
     return rig.steer(s, forward(s), side * (BLADE_Z + (52.5 - BLADE_Z) * t));
   };
   const slope = Math.atan2(forward(0) - forward(tip), tip);
@@ -637,7 +659,7 @@ function trackEnd(travel: number, angle: number): THREE.Shape {
     20 + s * sin - w * cos,
     r,
   ];
-  return rounded([
+  const shape = rounded([
     [-15, 5.1, 1],
     [travel + 5.2, 5.1, 5],
     [travel + 5.2, -5.1, 5],
@@ -653,6 +675,17 @@ function trackEnd(travel: number, angle: number): THREE.Shape {
     [Math.min(travel, 8) - 1, 15, 14],
     [-13, 12, 5],
   ]);
+  // Opening between the stays, for the screw which holds the axle
+  shape.holes.push(
+    rounded([
+      [travel + 11.5, -6, 2.5],
+      [travel + 24, -5, 4],
+      [travel + 22, 5, 4],
+      [travel + 14.5, 10, 3],
+      [travel + 11.5, 6, 2.5],
+    ]),
+  );
+  return shape;
 }
 
 /** Stays and track ends */
@@ -748,6 +781,28 @@ function addRearTriangle(
       group,
       plate(outline, 59, 64, 0.7, 8).translate(0, 0, side > 0 ? 0 : -123),
       chrome,
+    );
+    // Its screw, from the opening to the axle
+    addMesh(
+      group,
+      sweep(line(v3(4, 0, side * 61.5), at(18, 0, side * 61.5)), 1.7),
+      materials.steel,
+    );
+    const head = lathe(
+      [
+        [0, 0],
+        [3.6, 0],
+        [4, 0.4],
+        [4, 3.6],
+        [3.6, 4],
+        [0, 4],
+      ],
+      6,
+    );
+    addMesh(
+      group,
+      aligned(head, at(12, 0, side * 61.5), v3(1)),
+      materials.brushed,
     );
   }
 

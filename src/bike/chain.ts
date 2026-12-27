@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PITCH } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import { decal } from "./decals.ts";
@@ -106,6 +107,7 @@ export class ChainView {
   private quick: THREE.InstancedMesh[];
   private rollers: THREE.InstancedMesh;
   private pins: THREE.InstancedMesh;
+  private bores: THREE.InstancedMesh;
   private brands: THREE.InstancedMesh;
   private matrix: THREE.Matrix4 = new THREE.Matrix4();
   private color: THREE.Color = new THREE.Color();
@@ -115,7 +117,7 @@ export class ChainView {
   private z = new THREE.Vector3();
 
   constructor(materials: Materials, flat = false) {
-    const { chainOuter, chainInner, steel } = materials;
+    const { chainOuter, chainInner, steel, pit } = materials;
     const instanced = (g: THREE.BufferGeometry, m: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(g, m, MAX_LINKS);
       mesh.castShadow = true;
@@ -167,6 +169,12 @@ export class ChainView {
       ),
       steel,
     );
+    const bore = new THREE.CircleGeometry(0.9, 12).translate(0, 0, end + 0.22);
+    this.bores = instanced(
+      mergeGeometries([bore, bore.clone().rotateY(Math.PI)]),
+      pit,
+    );
+    this.bores.castShadow = false;
     const brand = decal(
       "GLA",
       (x, y) =>
@@ -192,6 +200,7 @@ export class ChainView {
       ...this.quick,
       this.rollers,
       this.pins,
+      this.bores,
       this.brands,
     ];
     for (const mesh of all) mesh.count = 0;
@@ -217,6 +226,7 @@ export class ChainView {
 
       this.matrix.makeScale(1, 1, narrow).setPosition(this.pin);
       this.push(this.pins, marked && i === 0 ? HIGHLIGHT : WHITE);
+      this.push(this.bores, WHITE);
       this.push(this.rollers, WHITE);
     }
     for (const mesh of all) {

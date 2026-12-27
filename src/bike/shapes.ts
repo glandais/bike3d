@@ -605,3 +605,12 @@ export function addSocketHead(
     parent.add(withShadows(new THREE.Mesh(geometry, materials[i])));
   });
 }
+
+/** Parts which are the same on all the frames, only placed elsewhere */
+const kept = new Map<string, Part>();
+
+export function keep(name: string, create: () => Part): Part {
+  const part = kept.get(name) ?? create();
+  kept.set(name, part);
+  return part;
+}

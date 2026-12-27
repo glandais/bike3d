@@ -1,21 +1,22 @@
 import * as THREE from "three";
 import { RIM_RADIUS } from "../../geometry.ts";
-import { arcDecal } from "../decals.ts";
+import { arcDecal, decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import {
   Part,
-  circlePath,
+  bar,
+  blend,
+  capsule,
   disc,
   instanced,
   plate,
+  relief,
   rodMatrix,
+  roundOff,
   turned,
   v3,
 } from "../shapes.ts";
-
-export const FRONT_ROTOR_Z = -39;
-export const REAR_ROTOR_Z = -54;
-export const ROTOR_RADIUS = 80;
+import { FRONT_ROTOR_Z, REAR_ROTOR_Z, ROTOR_RADIUS } from "./rotors.ts";
 
 const SPOKES = 24;
 /** Spokes of the same side crossed by each spoke */
@@ -280,6 +281,16 @@ function addSpokes(part: Part, m: Materials, hub: HubSpec) {
 
 function addHub(part: Part, m: Materials, hub: HubSpec) {
   const [left, right] = hub.flanges;
+  // Name of the hub, along its axis
+  for (const turned of [0, Math.PI]) {
+    part.add(
+      decal(
+        "BIKE3D",
+        (x, y) => polar(15.5, turned - y / 15.5, (left.z + right.z) / 2 + x),
+        { height: 4.6, color: "#c4c7cb", font: "italic 800 $px sans-serif" },
+      ),
+    );
+  }
   const { halfWidth: w, rotorZ, end } = hub;
   const flange = ({ z, radius }: Flange): [number, number][] => [
     [radius + 3, z - FLANGE_HALF + 0.4],
@@ -327,98 +338,134 @@ function addHub(part: Part, m: Materials, hub: HubSpec) {
 
 /** Steel braking ring, fixed by rivets on an aluminium spider */
 function addRotor(part: Part, m: Materials, z: number) {
-  const arms = 7;
-  const rivets = 60;
+  const arms = 4;
+  const rivets = 51;
+  const inner = 59.5;
   const step = (2 * Math.PI) / arms;
+  const deg = Math.PI / 180;
   const point = (r: number, a: number) =>
     new THREE.Vector2(r * Math.cos(a), r * Math.sin(a));
-  const curve = (
-    steps: number,
-    at: (a: number, u: number) => number,
-  ): THREE.Vector2[] =>
-    Array.from({ length: steps * arms }, (_, i) => {
-      const u = (i % steps) / steps;
-      const a = (i / steps) * step;
-      return point(at(a, u), a);
+  const around = (count: number, radius: (a: number) => number) =>
+    Array.from({ length: count }, (_, i) => {
+      const a = (i * 2 * Math.PI) / count;
+      return point(radius(a), a);
     });
 
+  // Shallow teeth outside, and tabs around the rivets inside
+  const teeth = 12;
   const ring = new THREE.Shape(
-    curve(20, (a) => ROTOR_RADIUS - 0.8 + 0.8 * Math.cos(2 * arms * a)),
+    around(teeth * 20, (a) => {
+      const u = ((a * teeth) / (2 * Math.PI)) % 1;
+      return (
+        ROTOR_RADIUS -
+        1.5 * THREE.MathUtils.smoothstep(u, 0.86, 1) * u -
+        1.5 * (1 - THREE.MathUtils.smoothstep(u, 0, 0.06))
+      );
+    }),
   );
-  // Tabs around the rivets, which are at the angles of the arms
-  const tab = (u: number) => {
-    const d = Math.min(u, 1 - u) * step * rivets;
-    return d < 5 ? Math.sqrt(25 - d * d) : 0;
-  };
+  const tab = 6.2;
   ring.holes.push(
     new THREE.Path(
-      curve(28, (a, u) =>
-        Math.min(66 + 0.8 * Math.cos(2 * arms * a), rivets + 6 - 2.2 * tab(u)),
-      ).reverse(),
+      around(480, (a) => {
+        const d = Math.abs(a - Math.round(a / step) * step);
+        const edge = Math.asin(tab / rivets);
+        if (d < edge) {
+          return (
+            rivets * Math.cos(d) -
+            Math.sqrt(tab ** 2 - (rivets * Math.sin(d)) ** 2)
+          );
+        }
+        const k = Math.min((d - edge) / (9 * deg), 1);
+        return rivets + (inner - rivets) * Math.sqrt(1 - (1 - k) ** 2);
+      }).reverse(),
     ),
   );
-  // Slots, longer on the outside, in two staggered rows
-  for (let i = 0; i < 2 * arms; i++) {
-    for (const [r, from, to] of [
-      [70.3, 0.06, 0.4],
-      [74.6, 0.1, 0.44],
-      [71.6, 0.56, 0.9],
-      [75.6, 0.62, 0.88],
-    ]) {
-      const [a0, a1] = [from, to].map((u) => ((i + u) * step) / 2);
-      const slot = new THREE.Path();
-      slot.absarc(0, 0, r + 0.9, a0, a1, false);
-      const end = point(r, a1);
-      slot.absarc(end.x, end.y, 0.9, a1, a1 + Math.PI, false);
-      slot.absarc(0, 0, r - 0.9, a1, a0, true);
-      const start = point(r, a0);
-      slot.absarc(start.x, start.y, 0.9, a0 + Math.PI, a0 + 2 * Math.PI, false);
-      ring.holes.push(new THREE.Path(slot.getPoints(2).reverse()));
-    }
+  // Slanted slots, some of them longer: [middle, half length, half width]
+  const slots: [number, number, number][] = [
+    [68.6, 6.8, 1.5],
+    [70.6, 4.6, 1.4],
+    [71.6, 4, 1.4],
+    [70, 5.2, 1.4],
+  ];
+  const count = 9 * slots.length;
+  for (let i = 0; i < count; i++) {
+    const [r, half, w] = slots[i % slots.length];
+    const a = (i * 2 * Math.PI) / count;
+    const center = point(r, a);
+    const lean = a - 0.72;
+    const ends = [half - w, w - half].map((d) => ({
+      x: center.x + d * Math.cos(lean),
+      y: center.y + d * Math.sin(lean),
+    }));
+    ring.holes.push(capsule(ends[0], ends[1], w));
   }
-  part.solid(plate(ring, z - 0.9, z + 0.9, 0, 6), m.steel);
+  part.solid(plate(ring, z - 0.9, z + 0.9, 0, 6), m.rotor);
+  // Engraved between the tabs, on the inner edge
+  ["BIKE3D", "MIN. TH = 1.5", "Ø 160 mm", "ROTATION →"].forEach((text, i) =>
+    part.add(
+      arcDecal(text, (i + 0.55) * step, 61.4, -1, () => 0.9 - z, {
+        height: 2.6,
+        color: "#6d7073",
+      }),
+    ),
+  );
 
-  // Arms swept backwards, each one with a window
-  const outline: THREE.Vector2[] = [];
-  const lean = (r: number) => -0.32 * (1 - r / rivets);
-  const spider = new THREE.Shape();
-  for (let i = 0; i < arms; i++) {
-    const a = i * step;
-    outline.push(
-      point(31, a - step / 2 + lean(31)),
-      point(36, a - 0.22 + lean(36)),
-      point(56, a - 0.105),
-      point(63, a - 0.085),
-      point(65.5, a - 0.04),
-      point(65.5, a + 0.04),
-      point(63, a + 0.085),
-      point(56, a + 0.105),
-      point(36, a + 0.22 + lean(36)),
+  // Swept arms, which start beside the hub
+  const spine: [r: number, a: number, width: number][] = [
+    [19, 44, 11],
+    [29, 25, 7],
+    [40, 9, 5],
+    [rivets, 0, 5],
+  ];
+  const pieces = Array.from({ length: arms }, (_, i) =>
+    spine.slice(1).map(([r1, a1, w1], j) => {
+      const [r0, a0, w0] = spine[j];
+      const p = point(r0, i * step + a0 * deg);
+      const q = point(r1, i * step + a1 * deg);
+      return bar([p.x, p.y], [q.x, q.y], w0, w1);
+    }),
+  );
+  const spider = (x: number, y: number) => {
+    let d = 23 - Math.hypot(x, y);
+    for (const arm of pieces) {
+      d = blend(d, Math.max(...arm.map((piece) => piece(x, y))), 7);
+    }
+    return Math.min(d, Math.hypot(x, y) - 17);
+  };
+  // Thinner where the ring is riveted on it
+  const thickness = (x: number, y: number) =>
+    1.8 -
+    roundOff(spider(x, y), 0.7) -
+    THREE.MathUtils.smoothstep(Math.hypot(x, y), 42.5, 44.5);
+  part.solid(
+    relief(spider, [-58, -58, 58, 58], {
+      top: (x, y) => z + thickness(x, y),
+      bottom: (x, y) => z - thickness(x, y),
+      step: 2,
+      edges: [0.25, 0.7],
+    }),
+    m.black,
+  );
+  const rivet = (radius: number, half: number) =>
+    instanced(
+      new THREE.CylinderGeometry(1, 1, 1, 24),
+      m.alloy,
+      Array.from({ length: arms }, (_, i) => {
+        const { x, y } = point(rivets, i * step);
+        return rodMatrix(v3(x, y, z - half), v3(x, y, z + half), radius);
+      }),
     );
-    spider.holes.push(
-      new THREE.Path([
-        point(33, a - 0.09 + lean(33)),
-        point(33, a + 0.09 + lean(33)),
-        point(51, a + 0.05 + lean(51)),
-        point(51, a - 0.05 + lean(51)),
-      ]),
-    );
-  }
-  spider.setFromPoints(outline);
-  spider.holes.push(circlePath(0, 0, 17));
-  part.solid(plate(spider, z - 1.7, z + 1.7, 0.4, 12), m.black);
-  const rivet = Array.from({ length: arms }, (_, i) => {
-    const { x, y } = point(rivets, i * step);
-    return rodMatrix(v3(x, y, z - 2.6), v3(x, y, z + 2.6), 3.4);
-  });
-  part.add(instanced(new THREE.CylinderGeometry(1, 1, 1, 20), m.alloy, rivet));
+  part.add(rivet(3.9, 2.1), rivet(2.5, 2.5));
   // Notched ring of the center lock
-  part.solid(disc(21.5, z - 3.6, z - 1.5, { hole: 10, chamfer: 0.6 }), m.black);
-  const notches = Array.from({ length: 20 }, (_, i) => {
-    const { x, y } = point(20.6, (i * Math.PI) / 10);
-    return rodMatrix(v3(x, y, z - 4.4), v3(x, y, z - 2), 1.5);
+  part.solid(
+    disc(21.4, z - 4.4, z - 1.5, { hole: 10, chamfer: 0.7 }),
+    m.anodized,
+  );
+  const notches = Array.from({ length: 40 }, (_, i) => {
+    const { x, y } = point(21, (i * Math.PI) / 20);
+    return rodMatrix(v3(x, y, z - 4), v3(x, y, z - 1.8), 0.9);
   });
-  part.add(instanced(new THREE.CylinderGeometry(1, 1, 1, 8), m.black, notches));
+  part.add(instanced(new THREE.CylinderGeometry(1, 1, 1, 6), m.black, notches));
 }
 
 export function createRoadWheel(

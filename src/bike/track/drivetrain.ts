@@ -302,7 +302,10 @@ export function createTrackCrankset(
   if (radius - 12.5 > bolts) {
     // Next to a bolt, on the band below the teeth
     const place = Math.max(bolts + 9.5, radius - 9.8);
-    group.add(arcDecal(teeth + "T", 1.5 * step, place, 1, () => outside, text));
+    group.add(
+      arcDecal(teeth + "T", 1.5 * step, place, 1, () => outside, text),
+      arcDecal("BIKE3D", 3.5 * step, place, 1, () => outside, text),
+    );
   }
 
   addMesh(group, sweep(line(v3(0, 0, -50), v3(0, 0, 50)), 8.5), steel);
@@ -463,7 +466,7 @@ export function createTrackPedal(materials: Materials): THREE.Group {
 /** Steel clip: a plate on the cage, two bands around the shoe, a loop on top */
 function addToeClip(
   pedal: THREE.Object3D,
-  { chrome, steel, black }: Materials,
+  { chrome, steel, black, leather, lining }: Materials,
 ): void {
   const flat = { sides: 10, roundness: 0.6 };
   for (const side of [1, -1]) {
@@ -486,6 +489,36 @@ function addToeClip(
       sweep(band, (t) => [5.5 - 1.6 * Math.sin(Math.PI * t), 0.8], flat),
       chrome,
     );
+    // Leather sewn around the front, which protects the shoe
+    addMesh(
+      pedal,
+      sweep(
+        band.slice(9, 24),
+        (t) => {
+          const end = Math.sqrt(1 - Math.abs(2 * t - 1) ** 10 * 0.5);
+          return [5.9 * end, 2.1 * end];
+        },
+        { sides: 16, roundness: 0.75 },
+      ),
+      leather,
+    );
+    // Its seam, on the outside
+    const middle = v3(60, 36, PEDAL_Z);
+    const seam = curve(band.slice(10, 23), 72).map((p, i, all) => {
+      const next = all[Math.min(i + 1, all.length - 1)];
+      const before = all[Math.max(i - 1, 0)];
+      const tangent = next.clone().sub(before).normalize();
+      const out = p.clone().sub(middle).setZ(0);
+      out.addScaledVector(tangent, -out.dot(tangent)).normalize();
+      return p.clone().addScaledVector(out, 2.05);
+    });
+    for (let i = 0; i + 1 < seam.length; i += 2) {
+      addMesh(
+        pedal,
+        sweep(line(seam[i], seam[i + 1]), 0.42, { sides: 6 }),
+        lining,
+      );
+    }
   }
   const across = { ...flat, ref: v3(0, 0, 1) };
   // The bands are one piece of steel on the cage, in front and on top
@@ -592,9 +625,45 @@ function addStrap(
       chrome,
     );
   }
+  // Steel tab holding the buckle, riveted on the strap
+  addMesh(
+    pedal,
+    sweep(
+      line(v3(x, 7, PEDAL_Z + 45.1), v3(x, 29, PEDAL_Z + 47)),
+      () => [5.8, 1],
+      wide,
+    ),
+    chrome,
+  );
+  const rivet = lathe(
+    [
+      [3.4, 0],
+      [3, 1],
+      [1.6, 1.7],
+      [0, 1.9],
+    ],
+    20,
+  );
+  const out = v3(0, -0.09, 1).normalize();
+  addMesh(pedal, aligned(rivet, v3(x, 15, PEDAL_Z + 46.7), out), chrome);
+  // Toothed roller, which bites the strap
+  const teeth = (_: number, a: number): [number, number] => {
+    const r = Math.round((a * 12) / Math.PI) % 2 ? 3 : 2.3;
+    return [r, r];
+  };
+  const roller = buckle.clone().add(v3(0, 0, 3.4));
+  addMesh(
+    pedal,
+    sweep(
+      line(roller.clone().setX(x - 5.2), roller.clone().setX(x + 5.2)),
+      teeth,
+      { sides: 24, ref: v3(0, 1) },
+    ),
+    chrome,
+  );
   for (const [y, z, r] of [
     [-8, 2.4, 1.6],
-    [0, 3.4, 2.6],
+    [0, 3.4, 1.4],
     [8, 5, 1.6],
   ]) {
     const middle = buckle.clone().add(v3(0, y, z));

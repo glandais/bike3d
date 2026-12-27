@@ -7,6 +7,7 @@ import {
   type Point,
 } from "../../geometry.ts";
 import { at, curveThrough, splined, v3 } from "../shapes.ts";
+import { FRONT_ROTOR_Z, REAR_ROTOR_Z } from "./rotors.ts";
 import { type Cut, type Surface, Tube, blend } from "./blend.ts";
 
 export { type Surface, toGeometry } from "./blend.ts";
@@ -19,6 +20,34 @@ export const unit = (a: Point, b: Point): Point => {
   const d = distance(a, b);
   return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
 };
+
+/** From an axle to the pistons of its brake, along the stay and above it */
+export const PISTON: Point = { x: 60, y: 36 };
+/** Height of the flat mount of the caliper above the axis of the stay */
+export const MOUNT = 13;
+/** Bolts of the calipers, from the rotors */
+export const REAR_BOLT_Z = -17.5;
+export const FRONT_BOLT_Z = -15;
+
+/** Room for the caliper: cuts a flat mount in the stay or the blade */
+function mountCut(
+  axle: Point,
+  dir: Point,
+  z: number,
+  [from, to]: [number, number],
+  depth: number,
+): Tube {
+  const normal = { x: -dir.y, y: dir.x };
+  const end = (d: number) =>
+    at(along(along(axle, dir, d), normal, MOUNT + depth), z);
+  return new Tube(curveThrough([end(from), end(to)]), {
+    side: LATERAL,
+    width: 18,
+    up: depth,
+    exponent: 10,
+    fillet: 1,
+  });
+}
 
 /** Painted surfaces of a bike */
 export interface Skins {
@@ -39,12 +68,25 @@ export function computeSkins(g: BikeGeometry): Skins {
         ...facesAt(g.bb, 40, 45),
         ...facesAt(g.r, 82, 32),
       ],
-      [...(short ? [spaceAt(top, up, 30)] : []), spaceAt(g.h, g.steerAxis, 30)],
+      [
+        ...(short ? [spaceAt(top, up, 30)] : []),
+        spaceAt(g.h, g.steerAxis, 35),
+        mountCut(g.r, unit(g.r, g.bb), REAR_ROTOR_Z + REAR_BOLT_Z, [45, 91], 5),
+      ],
     ),
-    fork: blend(forkTubes(g).all, [
-      endAt(g.c, up, 60),
-      ...facesAt(g.f, 64, 32),
-    ]),
+    fork: blend(
+      forkTubes(g).all,
+      [endAt(g.c, up, 60), ...facesAt(g.f, 64, 32)],
+      [
+        mountCut(
+          g.f,
+          forkTubes(g).mountDir,
+          FRONT_ROTOR_Z + FRONT_BOLT_Z,
+          [15, 113],
+          8,
+        ),
+      ],
+    ),
   };
 }
 
@@ -62,8 +104,8 @@ export function frameTubes(g: BikeGeometry) {
 
   const head = new Tube(curveThrough([at(top), at(g.h)]), {
     side: LATERAL,
-    width: splined([0, 26], [0.5, 21], [1, 28]),
-    up: splined([0, 27], [0.5, 26], [1, 29]),
+    width: splined([0, 26], [0.45, 26], [1, 28.5]),
+    up: splined([0, 27], [0.45, 26.6], [1, 29]),
     fillet: 34,
     open: [!isShort(headLength), false],
     segments: 14,
@@ -72,12 +114,19 @@ export function frameTubes(g: BikeGeometry) {
   const down = new Tube(
     curveThrough([
       at(g.bb),
-      at(along(g.h, g.steerAxis, -Math.min(44, headLength * 0.45))),
+      // Behind the axis of the head tube: its end stays inside
+      at(
+        along(
+          along(g.h, g.steerAxis, -Math.min(44, headLength * 0.45)),
+          g.steerNormal,
+          -20,
+        ),
+      ),
     ]),
     {
       side: LATERAL,
-      width: splined([0, 33], [0.2, 27], [0.8, 23], [1, 21]),
-      up: splined([0, 24], [0.2, 25], [0.8, 25], [1, 29]),
+      width: splined([0, 33], [0.2, 27], [0.8, 22], [1, 13]),
+      up: splined([0, 24], [0.2, 25], [0.8, 25], [1, 26]),
       exponent: 2.6,
       fillet: 32,
       segments: 18,
@@ -85,7 +134,11 @@ export function frameTubes(g: BikeGeometry) {
     },
   );
   const topStart = along(g.j, g.seatAxis, -20);
-  const topEnd = along(top, g.steerAxis, Math.min(40, headLength * 0.58));
+  const topEnd = along(
+    along(top, g.steerAxis, Math.min(40, headLength * 0.58)),
+    g.steerNormal,
+    -17,
+  );
   const middle = {
     x: (topStart.x + topEnd.x) / 2,
     y: (topStart.y + topEnd.y) / 2 + 3,
@@ -94,7 +147,7 @@ export function frameTubes(g: BikeGeometry) {
     curveThrough([at(topStart), at(middle), at(topEnd)]),
     {
       side: LATERAL,
-      width: splined([0, 14], [0.2, 15], [0.8, 19], [1, 21]),
+      width: splined([0, 14], [0.2, 15], [0.8, 17], [1, 12]),
       up: splined(
         [0, 15],
         [0.15, 13],
@@ -176,8 +229,9 @@ export function frameTubes(g: BikeGeometry) {
       stay(g.r, seatStayTop, side, [
         [11, 75],
         [35, 74],
-        [110, 64],
-        [230, 43],
+        // Outside of the rear caliper
+        [110, 72],
+        [230, 45],
         [Math.min(331, seatStayLength - 35), 29.5],
         [seatStayLength, 9],
       ]),
@@ -204,8 +258,30 @@ export function frameTubes(g: BikeGeometry) {
         radial: 32,
       }),
   );
+  // The left chain stay is thicker under the caliper
+  const back = unit(g.r, g.bb);
+  const pad = (d: number, height: number, z: number) =>
+    at(along(along(g.r, back, d), { x: -back.y, y: back.x }, height), -z);
+  // Its ends dive into the stay
+  const mount = new Tube(
+    curveThrough([
+      pad(22, 1, 73.5),
+      pad(48, 6, 71.5),
+      pad(84, 6, 69),
+      pad(140, -2, 59),
+    ]),
+    {
+      side: LATERAL,
+      width: splined([0, 3], [0.22, 6.4], [0.58, 6.8], [1, 2]),
+      up: splined([0, 3], [0.22, 7.6], [0.58, 7.6], [1, 2]),
+      exponent: 3.2,
+      fillet: 7,
+      segments: 16,
+      radial: 28,
+    },
+  );
   return {
-    all: [head, down, topTube, seat, shell, ...stays, ...dropouts],
+    all: [head, down, topTube, seat, shell, ...stays, ...dropouts, mount],
     down,
     seat,
     topTube,
@@ -281,13 +357,15 @@ export function forkTubes(g: BikeGeometry) {
     {
       side: v3(g.steerNormal.x, g.steerNormal.y, 0),
       width: splined(
-        [0, 10.5],
-        [0.12, 13],
+        [0, 10],
+        [0.13, 11.5],
+        [0.25, 15.5],
         [0.4, 21],
         [0.5, 25],
         [0.6, 21],
-        [0.88, 13],
-        [1, 10.5],
+        [0.75, 15.5],
+        [0.87, 11.5],
+        [1, 10],
       ),
       up: splined(
         [0, 6],
@@ -302,7 +380,8 @@ export function forkTubes(g: BikeGeometry) {
       fillet: 18,
       segments: 76,
       radial: 24,
-      samples: 64,
+      // Enough for smooth reflections around the tight curve of the crown
+      samples: 180,
     },
   );
   const race = new Tube(
@@ -329,7 +408,64 @@ export function forkTubes(g: BikeGeometry) {
         radial: 32,
       }),
   );
-  return { all: [race, blades, ...dropouts], position, length };
+  const mountDir = mountDirection(g, blades);
+  // Flat seat under the plate of the caliper, wider than the back of the blade
+  const seat = (d: number, depth: number, inwards: number) =>
+    at(
+      along(
+        along(g.f, mountDir, d),
+        { x: -mountDir.y, y: mountDir.x },
+        MOUNT - depth,
+      ),
+      FRONT_ROTOR_Z + FRONT_BOLT_Z + inwards,
+    );
+  const mount = new Tube(
+    curveThrough([
+      seat(6, 9, 0),
+      seat(45, 6, 0),
+      seat(85, 7, 1),
+      seat(140, 14, 3.5),
+    ]),
+    {
+      side: LATERAL,
+      width: splined([0, 4], [0.25, 6.6], [0.6, 6.6], [1, 2]),
+      up: splined([0, 3], [0.25, 7], [0.6, 7.6], [1, 2]),
+      exponent: 3.2,
+      fillet: 5,
+      segments: 16,
+      radial: 32,
+    },
+  );
+  return {
+    all: [race, blades, ...dropouts, mount],
+    position,
+    length,
+    mountDir,
+  };
+}
+
+/**
+ * From the front axle, along the back of the left blade: the blade leans with
+ * the offset of the fork, and the caliper has to lie flat on it.
+ */
+function mountDirection(g: BikeGeometry, blades: Tube): Point {
+  const up = { x: -g.steerAxis.x, y: -g.steerAxis.y };
+  /** Upper end of the plate, and how deep it sits in the blade */
+  const [reach, recess] = [108, 2];
+  for (let t = 1; t > 0.5; t -= 0.002) {
+    const { axis, out } = blades.point(t, Math.PI);
+    const p = { x: axis.x + out.x - g.f.x, y: axis.y + out.y - g.f.y };
+    const u = p.x * up.x + p.y * up.y;
+    if (u < reach) continue;
+    const v = -(p.x * g.steerNormal.x + p.y * g.steerNormal.y) - recess;
+    const lean = Math.atan2(v, u) - Math.asin(MOUNT / Math.hypot(u, v));
+    const [c, s] = [Math.cos(lean), Math.sin(lean)];
+    return {
+      x: up.x * c - g.steerNormal.x * s,
+      y: up.y * c - g.steerNormal.y * s,
+    };
+  }
+  return up;
 }
 
 /** Projection of the front axle on the steering axis */

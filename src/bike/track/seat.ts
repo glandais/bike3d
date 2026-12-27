@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import { addSocketHead, v3 } from "../shapes.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
@@ -16,11 +17,11 @@ const LEATHER: [number, number, number, number][] = [
   [148, 9, 125, 27],
   [141, 16, 123, 31],
   [126, 20, 114, 36],
-  [96, 22, 90, 42],
-  [60, 25, 58, 48],
-  [26, 32, 24, 52],
-  [-8, 46, -14, 50],
-  [-42, 62, -44, 43],
+  [96, 22, 90, 44],
+  [60, 25, 58, 54],
+  [26, 32, 24, 62],
+  [-8, 46, -14, 60],
+  [-42, 62, -44, 48],
   [-76, 73, -62, 37],
   [-102, 75, -70, 33],
   [-119, 67, -73, 31],
@@ -31,7 +32,7 @@ const LEATHER: [number, number, number, number][] = [
 
 /** The leather is hung between the nose and the rear: its middle is lower */
 const crest = (x: number) =>
-  22 + (x < 20 ? 10 * ((20 - x) / 145) ** 2 : 6 * ((x - 20) / 130) ** 2);
+  22 + (x < 20 ? 17 * ((20 - x) / 145) ** 2 : 6 * ((x - 20) / 130) ** 2);
 
 const outline = new THREE.CatmullRomCurve3(
   LEATHER.map(([x, z, from]) => v3(x, z, from)),
@@ -149,6 +150,44 @@ function addSaddle(saddle: THREE.Object3D, materials: Materials): void {
     for (const [u, v] of rivets) onLeather(rivet(), u, v, side, copper);
   }
   onLeather(rivet(), 0, 0.45, 1, copper);
+  /** Point of the outline at a distance x along the saddle */
+  const facing = (x: number) => {
+    let [from, to] = [0, 1];
+    for (let i = 0; i < 20; i++) {
+      const u = (from + to) / 2;
+      if (leatherAt(u, 0.8, 1).x > x) from = u;
+      else to = u;
+    }
+    return from;
+  };
+  // On both sides: name stamped in the leather, and holes of its lace
+  for (const side of [1, -1]) {
+    saddle.add(
+      decal(
+        "BIKE3D",
+        (x, y) => {
+          const u = facing(8 + side * x);
+          const v = 0.76 - y / 75;
+          return leatherAt(u, v, side).addScaledVector(
+            leatherNormal(u, v, side),
+            0.2,
+          );
+        },
+        { height: 11, color: "#3d1d0d", font: "bold $px serif" },
+      ),
+    );
+    for (let i = 0; i < 13; i++) {
+      const hole = new THREE.CircleGeometry(1.1, 12).rotateX(-Math.PI / 2);
+      const u = facing(44 - 6 * i);
+      const p = leatherAt(u, 0.95, side);
+      const n = leatherNormal(u, 0.95, side);
+      addMesh(
+        saddle,
+        aligned(hole, p.addScaledVector(n, 0.15), n),
+        materials.pit,
+      );
+    }
+  }
   // Holes for the air
   for (const x of [72, 48, 22]) {
     const eyelet = lathe(
@@ -166,7 +205,7 @@ function addSaddle(saddle: THREE.Object3D, materials: Materials): void {
   for (const side of [1, -1]) {
     const rail = curve(
       [
-        v3(-116, 0, side * 46),
+        v3(-116, 3, side * 46),
         v3(-112, -16, side * 40),
         v3(-86, -34, side * 27),
         v3(-52, RAIL_Y, side * RAIL_Z),
@@ -177,10 +216,10 @@ function addSaddle(saddle: THREE.Object3D, materials: Materials): void {
       ],
       30,
     );
-    addMesh(saddle, sweep(rail, 3.5, { sides: 12 }), chrome);
+    addMesh(saddle, sweep(rail, 3.5, { sides: 12 }), black);
   }
   // Steel plates holding the leather, at the rear and in the nose
-  const cantle = curve([v3(-86, 0, 62), v3(-116, 0, 50), v3(-122, 1, 0)], 12);
+  const cantle = curve([v3(-86, 3, 62), v3(-116, 3, 50), v3(-122, 4, 0)], 12);
   const mirrored = cantle.slice(0, -1).map((p) => v3(p.x, p.y, -p.z));
   addMesh(
     saddle,

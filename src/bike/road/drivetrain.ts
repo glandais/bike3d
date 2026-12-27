@@ -18,10 +18,16 @@ import {
   type Field,
   addSocketHead,
   bar,
+  plate as tubesPlate,
   socketHead,
+  keep,
+  sweep,
+  ellipse,
 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
 import { plate, polygon, stamped } from "../tubes.ts";
+import { corner, polygonField, sculpt } from "../sculpt.ts";
+import { arcDecal, decal } from "../decals.ts";
 
 const { clamp, degToRad, lerp, smoothstep } = THREE.MathUtils;
 const FULL_TURN = 2 * Math.PI;
@@ -115,7 +121,7 @@ interface Rings {
 }
 
 /** Angles of the four arms, from the crank arm: pairs, not at right angles */
-const FOUR_ARMS = [55, 125, 235, 305];
+const FOUR_ARMS = [57, 128, 233, 307];
 const FIVE_ARMS = [36, 108, 180, 252, 324];
 
 /** Chainrings, spider, spindle and crank arms, turning around the origin */
@@ -134,7 +140,9 @@ export function createRoadCrankset(
     z,
     web,
     open: double
-      ? clamp(small + (parts.style === "sram" ? 2 : 6), web - 23, web - 13)
+      ? parts.style === "shimano"
+        ? clamp(small + 1.5, web - 27, web - 13)
+        : clamp(small + (parts.style === "sram" ? 2 : 6), web - 23, web - 13)
       : web - 13,
     // Inside the smallest chainring
     bolts: Math.min(parts.arms === 5 ? 65 : 55, small - 11),
@@ -142,12 +150,22 @@ export function createRoadCrankset(
   addChainrings(part, m, parts, stack, rings);
   if (parts.style === "sram") addDirectMount(part, m, rings);
   else if (parts.style === "classic") addStar(part, m, rings);
-  else addSpider(part, m, rings, parts.style === "campagnolo");
+  else {
+    const campagnolo = parts.style === "campagnolo";
+    const { z, web, open } = rings;
+    // Long to sculpt, and the same for all the lengths of the crank arms
+    part.add(
+      keep(`spider ${[campagnolo, z, web, open]}`, () => {
+        const spider = new Part();
+        addSpider(spider, m, rings, campagnolo);
+        return spider;
+      }),
+    );
+  }
 
   // Spindle and bearing cups
   part.solid(disc(12, -58, 58), m.alloy);
-  part.solid(disc(21, 40, 43), m.black);
-  part.solid(disc(21, -46, -40), m.black);
+  addCups(part, m);
 
   for (const side of [1, -1]) {
     const arm = createArm(m, parts, crankLength, side);
@@ -155,6 +173,31 @@ export function createRoadCrankset(
     part.add(arm);
   }
   return part;
+}
+
+/** Bearing cups screwed in the frame, with the notches of their tool */
+function addCups(part: Part, m: Materials): void {
+  const outline = (r: number, depth: number) =>
+    new THREE.Shape(
+      Array.from({ length: 192 }, (_, i) => {
+        const a = (i * FULL_TURN) / 192;
+        const notch = smoothstep(Math.cos(16 * a), 0.35, 0.6);
+        return new THREE.Vector2(
+          r * Math.cos(a),
+          r * Math.sin(a),
+        ).multiplyScalar(1 - (depth * notch) / r);
+      }),
+    );
+  for (const side of [1, -1]) {
+    const cup = new Part();
+    cup.solid(disc(23.4, 39, 41, { chamfer: 0.4 }), m.black);
+    cup.solid(tubesPlate(outline(22.6, 1.5), 40.6, 45.6, 0.4), m.anodized);
+    // Seal of the bearing
+    cup.solid(disc(19, 45, 46.4, { chamfer: 0.5 }), m.rubber);
+    cup.solid(disc(14.6, 46, 47.4, { chamfer: 0.3 }), m.black);
+    if (side < 0) cup.rotation.y = Math.PI;
+    part.add(cup);
+  }
 }
 
 /** The toothed plates, and what helps the chain to climb */
@@ -234,15 +277,18 @@ function addSpider(
   { z, web, open }: Rings,
   campagnolo: boolean,
 ): void {
-  const hub = campagnolo ? 47 : 27;
+  const hub = campagnolo ? 47 : 29;
   const bars = FOUR_ARMS.map((a) =>
     campagnolo
       ? bar([0, 0], polar(open + 22, a), 2, 24)
-      : bar([0, 0], polar(web, a), 9, 11),
+      : bar([0, 0], polar(web, a), 15, 10.5),
   );
   const star: Field = (x, y) => {
     const r = Math.hypot(x, y);
-    const d = bars.reduce((d, f) => blend(d, f(x, y), 10), hub - r);
+    const d = bars.reduce(
+      (d, f) => blend(d, f(x, y), campagnolo ? 10 : 20),
+      hub - r,
+    );
     // Carbon arms end on the face of the chainring
     return campagnolo ? Math.min(d, open + 9 - r) : d;
   };
@@ -287,25 +333,94 @@ function addSpider(
     return;
   }
   const inside: Field = (x, y) =>
-    Math.min(blend(ring(x, y), star(x, y), 15), web - Math.hypot(x, y));
+    Math.min(blend(ring(x, y), star(x, y), 20), web - Math.hypot(x, y));
   const top: Field = (x, y) => {
     const r = Math.hypot(x, y);
-    const d = inside(x, y);
-    // Each arm is like a roof, which melts in the ring
-    const ridge = 3 * (1 - smoothstep(star(x, y), -2, 8));
-    const arm = 1 - smoothstep(r, open - 14, open + 4);
-    const height = lerp(HUB_FACE - 3, face, smoothstep(r, 24, open + 3));
-    const slope = 2.4 * smoothstep(r, open + 4, web) ** 2;
-    return height - slope - ridge * arm - roundOff(d, 3.2);
+    // Each arm is a ridge between hollow sides, which goes through the ring
+    const lateral = Math.min(
+      ...FOUR_ARMS.map((a) => {
+        const [c, s] = polar(1, a);
+        return x * c + y * s > 0 ? Math.abs(y * c - x * s) : Infinity;
+      }),
+    );
+    const beside = Math.sqrt(lateral * lateral + 1) - 1;
+    const ridge = 7 * (1 - Math.exp(-beside / 7.5));
+    // The crank arm comes out of it without a step
+    const height = lerp(HUB_FACE - 0.4, face, smoothstep(r, 13, open + 3));
+    const across = clamp((r - open) / (web - 3.4 - open), 0, 1);
+    const hollow = 3.3 * Math.sin(Math.PI * across ** 0.8) ** 2;
+    const roof = blend(
+      -ridge * smoothstep(r, 12, 34),
+      -hollow - 7 * (1 - smoothstep(r, open - 8, open + 2)),
+      1.5,
+    );
+    const slope = 1.6 * smoothstep(r, open + 4, web) ** 2;
+    // Thick enough everywhere for its rounded edges
+    return blend(height - slope + Math.min(roof, 0), z + 3, 1.5);
   };
   part.solid(
-    relief(inside, square(web + 2), {
-      top,
-      bottom: () => z + 0.8,
-      step: 2.5,
-      edges: [1, 3.2],
-    }),
+    sculpt(
+      (x, y, h) => {
+        const d = inside(x, y);
+        // Far from the outline, the height does not matter
+        if (d < -6) return -d;
+        // Softer edges on the arms, which are thicker than the ring
+        const thin = smoothstep(Math.hypot(x, y), open - 12, open);
+        const edge = lerp(2.4, 1, thin);
+        return (
+          corner(edge - d, 0.85 * (h - top(x, y)) + edge, z + 0.8 - h + edge) -
+          edge
+        );
+      },
+      [-web - 2, -web - 2, z - 1, web + 2, web + 2, HUB_FACE + 3],
+      1.2,
+    ),
     m.crank,
+  );
+  // Joint between the arms and the crown, a thin dark line across each arm
+  for (const arm of FOUR_ARMS) {
+    const r = 50;
+    const across: THREE.Vector3[] = [];
+    for (let a = arm - 40; a <= arm + 40; a += 0.75) {
+      const [x, y] = polar(r, a);
+      const d = inside(x, y);
+      if (d < 1.2) continue;
+      const height = Math.min(top(x, y), top(x, y) - 1.6 + 0.45 * d);
+      across.push(v3(x, y, height - 0.12));
+    }
+    if (across.length < 4) continue;
+    part.solid(
+      sweep(new THREE.CatmullRomCurve3(across), {
+        section: ellipse(0.32),
+        segments: 60,
+        radial: 6,
+      }),
+      m.rubber,
+    );
+  }
+  // Rivets of the pins behind, and the marking between two arms
+  for (const a of [57, 101, 237, 281]) {
+    const [x, y] = polar(web - 4.4, a);
+    const rivet = disc(1.7, face - 3, face - 0.7, {
+      segments: 18,
+      chamfer: 0.4,
+    });
+    part.solid(rivet.translate(x, y, 0), m.steel);
+  }
+  part.add(
+    arcDecal("BIKE3D", degToRad(180), web - 11, 1, (r) => top(-r, 0), {
+      height: 6,
+      color: "#9a9da1",
+    }),
+  );
+  // Bright line machined at the edge
+  part.solid(
+    disc(web - 1.7, face - 2.4, face - 1.42, {
+      hole: web - 2.3,
+      chamfer: 0,
+      segments: 160,
+    }),
+    m.steel,
   );
 }
 
@@ -492,6 +607,18 @@ function createArm(
     }),
     classic ? m.polished : sram ? m.bareCarbon : carbon ? m.carbon : m.crank,
   );
+  if (!classic && !sram) {
+    // Name along the arm, read from the spindle to the pedal
+    arm.add(
+      decal(
+        "BIKE3D",
+        (x, y) => {
+          return v3(78 + x, y, outer(78 + x) + 0.12);
+        },
+        { height: 17, color: "#8d9095", font: "italic 800 $px sans-serif" },
+      ),
+    );
+  }
   // Metal insert for the pedal
   const face = PEDAL_FACE;
   arm.solid(
@@ -601,65 +728,88 @@ export function createRoadPedal(m: Materials, side: 1 | -1): Part {
   };
 
   // Body seen from above, x: forward, y: lateral
-  const outline = convex(
+  const outline = polygonField(
     symmetric([
-      [-17, 25],
-      [-10, 32],
-      [10, 32],
-      [40, 14],
-      [45, 9],
+      [-29, 21],
+      [-16, 23],
+      [-9, 29],
+      [7, 28.5],
+      [18, 22.5],
+      [32, 14],
+      [42, 7.5],
     ]),
+    3,
   );
-  const loop = convex(
+  const loop = polygonField(
     symmetric([
-      [10, 17],
-      [36, 9],
+      [13, 13],
+      [20, 10],
+      [30, 5],
     ]),
-    6,
+    4,
   );
-  const body: Field = (x, y) => Math.min(outline(x, y), -loop(x, y));
-  const surface = (x: number) =>
-    7 - 5 * smoothstep(x, 10, 26) + 4 * smoothstep(x, 28, 45);
+  const window = polygonField(
+    symmetric([
+      [-27, 14.5],
+      [-19, 14.5],
+      [-19, 9],
+      [-11, 9],
+    ]),
+    1.5,
+  );
+  const body: Field = (x, y) =>
+    Math.min(outline(x, y), -loop(x, y), -window(x, y));
+  const surface = (x: number, y = 30) =>
+    7 -
+    5 * smoothstep(x, 10, 26) +
+    4 * smoothstep(x, 28, 45) -
+    // Channel of the cleat, and lower arms of the binding
+    2.2 * (1 - smoothstep(Math.abs(y), 12, 16)) * (1 - smoothstep(x, 6, 14)) -
+    4 * (1 - smoothstep(x, -20, -13));
   flat(
     relief(body, [-22, -36, 50, 36], {
-      top: (x, y) => surface(x) - roundOff(body(x, y), 2.6),
+      top: (x, y) => surface(x, y) - roundOff(body(x, y), 1.8),
       bottom: (x, y) =>
-        -8 + 8 * smoothstep(x, 4, 44) + roundOff(body(x, y), 2.6),
-      step: 2.4,
-      edges: [0.9, 2.6],
+        -8 + 8 * smoothstep(x, 4, 44) + roundOff(body(x, y), 2.4),
+      step: 1.6,
+      edges: [0.6, 1.8],
     }),
     m.carbon,
   );
   // Steel plates under the cleat
-  const plates: [number, number][][] = [
-    [
-      [-7, -8],
-      [6, -8],
-      [6, 8],
-      [-7, 8],
-    ],
-    [
-      [-8, 20],
-      [9, 18],
-      [13, 27],
-      [-6, 29],
-    ],
-    [
-      [-6, -29],
-      [13, -27],
-      [9, -18],
-      [-8, -20],
-    ],
+  const side0: [number, number][] = [
+    [-9.6, 28.2],
+    [-9, 22.8],
+    [3, 18.6],
+    [5.8, 18],
+    [10, 20.5],
+    [10, 25.6],
+    [-5.8, 29.7],
+  ];
+  const plates = [
+    side0,
+    side0.map(([x, y]): [number, number] => [x, -y]).reverse(),
   ];
   for (const corners of plates) {
-    const shape = convex(corners, 2);
+    const shape = polygonField(corners, 0.3);
+    for (const [x, y] of [
+      [-6.6, 26],
+      [7.4, 22.6],
+    ]) {
+      const lateral = corners === side0 ? y : -y;
+      const screw = disc(1.9, surface(x) + 0.3, surface(x) + 0.75, {
+        segments: 16,
+        chamfer: 0.2,
+      });
+      flat(screw.translate(x, lateral, 0), m.alloy);
+    }
     flat(
       relief(shape, [-9, -30, 15, 30], {
         top: (x, y) => surface(x) + 0.5 - roundOff(shape(x, y), 0.5),
         bottom: () => 3,
         edges: [0.5],
       }),
-      m.steel,
+      m.nickel,
     );
   }
   // Rear binding, its lip holds the cleat
@@ -682,6 +832,18 @@ export function createRoadPedal(m: Materials, side: 1 | -1): Part {
       edges: [0.8, 2, 3],
     }),
     m.black,
+  );
+  // Name on the slope of the binding, read from behind
+  pedal.add(
+    decal(
+      "BIKE3D",
+      (along, above) => {
+        const x = -30.5 + above;
+        const lift = lerp(1, 11, smoothstep(x, -44, -24)) + 0.15;
+        return v3(x, lift, side * PEDAL_CENTER + 12.5 + along);
+      },
+      { height: 4.2, color: "#a9acb0", font: "italic 800 $px sans-serif" },
+    ),
   );
   // Tension of the binding
   const [head, floor] = socketHead(3.4, 2);
@@ -776,6 +938,16 @@ export function createCassette(m: Materials, parts: RoadParts): Part {
       holes.push(
         ...slots(cog.teeth, root(cog) - 4, 0, 4.4, Math.PI / cog.teeth),
       );
+    } else if (!sram && i > 0 && root(cog) - hole > 8) {
+      // Cogs of the carrier: long openings, between solid sectors
+      // Long and round ones in turn, not aligned from a cog to the next
+      const radius = root(cog) - 3.4;
+      const count = Math.round((FULL_TURN * radius) / 21);
+      const start = i * 0.31;
+      holes.push(
+        ...slots(count, radius, 11.5, 4.2, start),
+        ...slots(count, radius + 0.4, 0, 3, start + Math.PI / count),
+      );
     }
     const material = !sram ? m.cog : cog === big ? m.brushed : m.nickel;
     const mesh = part.solid(
@@ -798,6 +970,19 @@ export function createCassette(m: Materials, parts: RoadParts): Part {
         .setPosition(...onRim(root(cog) - 1.6, behind), cog.z + half - 0.12),
     );
     part.add(instanced(ramp, material, ramps));
+    if (!sram && root(cog) > 30) {
+      // Rivets at the foot of some teeth
+      const rivet = disc(1.15, 0, 0.35, { segments: 12, chamfer: 0.12 });
+      const rivets = Array.from({ length: 6 }, (_, k) => {
+        const tooth = Math.round(((k + 0.5) * cog.teeth) / 6) + 0.5;
+        const a = cog.offset + (tooth * FULL_TURN) / cog.teeth;
+        return new THREE.Matrix4().setPosition(
+          ...onRim(root(cog) + 1.6, a),
+          cog.z + half - 0.05,
+        );
+      });
+      part.add(instanced(rivet, m.steel, rivets));
+    }
     // To the next cog: a wall of the hollow cassette, or a thin spacer
     const [z0, z1] = [cog.z + half, stack[i - 1].z - half];
     const wall = root(stack[i - 1]) - 0.6;
@@ -824,7 +1009,8 @@ export function createCassette(m: Materials, parts: RoadParts): Part {
   // Arms of the carrier, behind the holes
   const first = stack.findIndex((_, i) => bore(i) > CORE + 6);
   if (first > 0 && !sram) {
-    const [z0, z1] = [big.z - half + 0.3, stack[first].z + half - 0.3];
+    // The bevel of the arms goes 0.6 mm further, up to the cogs
+    const [z0, z1] = [big.z + half + 0.6, stack[first].z + half - 0.3];
     const arm = polygon([
       [14, z0],
       [bore(stack.length - 1) + 4, z0],
@@ -854,6 +1040,23 @@ export function createCassette(m: Materials, parts: RoadParts): Part {
   lockring.holes.push(polarHole((a) => edge - 4.6 + notch(a), 144));
   const z = small.z + half;
   part.solid(plate(lockring, z, z + 1.8, 0.4), sram ? m.black : m.alloy);
+  if (!sram) {
+    part.solid(
+      disc(edge - 0.8, z + 1.7, z + 2, { hole: edge - 3.2, chamfer: 0.1 }),
+      m.black,
+    );
+    for (const [text, angle] of [
+      ["BIKE3D", Math.PI / 2],
+      ["LOCK 40 N·m", -Math.PI / 2],
+    ] as const) {
+      part.add(
+        arcDecal(text, angle, edge - 2, 1, () => z + 2, {
+          height: 1.7,
+          color: "#d5d7da",
+        }),
+      );
+    }
+  }
   return part;
 }
 

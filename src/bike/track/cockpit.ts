@@ -1,25 +1,28 @@
 import * as THREE from "three";
-import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Materials } from "../materials.ts";
-import { addSocketHead, v3 } from "../shapes.ts";
 import {
-  addMesh,
-  aligned,
-  curve,
-  lathe,
-  line,
-  plate,
-  rounded,
-  sweep,
-} from "../tubes.ts";
+  barrel,
+  box,
+  carve,
+  melt,
+  pill,
+  polygonField,
+  sculpt,
+  slab,
+} from "../sculpt.ts";
+import { addSocketHead, v3 } from "../shapes.ts";
+import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 
 /** Radius of the quill and of the extension of the stem */
 const STEM = 11.1;
 /** Height of the angle of the stem above the head tube */
 const STEM_TOP = 62;
 const EXTENSION = 108;
-/** Of the extension below the horizontal, in degrees */
-const SLOPE = 9;
+/** Top of the expander bolt above the angle, and place of the bolt behind the bar */
+const QUILL_TOP = 19;
+const BOLT_X = -22;
+/** Between the extension and the quill */
+const STEM_ANGLE = THREE.MathUtils.degToRad(115);
 
 /** Half of a track drop bar: forward, up and sideways from the stem */
 const DROPS: [number, number, number][] = [
@@ -37,79 +40,45 @@ const DROPS: [number, number, number][] = [
   [-60, -153, 206],
 ];
 
-/** Quill and extension of the stem, welded with an angle outside */
-function stemBody(
-  bottom: THREE.Vector3,
-  corner: THREE.Vector3,
-  end: THREE.Vector3,
-): THREE.BufferGeometry {
-  const up = corner.clone().sub(bottom).normalize();
-  const out = end.clone().sub(corner).normalize();
-  const bend = up.angleTo(out);
-  const radius = STEM + 2;
-  const tangent = radius * Math.tan(bend / 2);
-  const inside = up.clone().addScaledVector(out, -up.dot(out)).negate();
-  inside.copy(out).addScaledVector(up, -out.dot(up)).normalize();
-  const centre = corner
-    .clone()
-    .addScaledVector(up, -tangent)
-    .addScaledVector(inside, radius);
-  const path = [bottom.clone()];
-  const outer = [STEM];
-  const steps = 16;
-  for (let i = 0; i <= steps; i++) {
-    const a = (bend * i) / steps;
-    path.push(
-      centre
-        .clone()
-        .addScaledVector(inside, -radius * Math.cos(a))
-        .addScaledVector(up, radius * Math.sin(a)),
-    );
-    // Between the round bend and the sharp corner of the two tubes
-    const sharp = (radius + STEM) / Math.cos(Math.min(a, bend - a)) - radius;
-    outer.push(THREE.MathUtils.lerp(STEM, sharp, 0.3));
-  }
-  path.push(end.clone());
-  outer.push(STEM);
-  const last = path.length - 1;
-  return sweep(
-    path,
-    (t, angle) => [
-      STEM,
-      Math.sin(angle) < 0 ? outer[Math.round(t * last)] : STEM,
-    ],
-    { sides: 40 },
-  );
-}
+let forged: THREE.BufferGeometry | undefined;
 
-/** Clamp of the bar with its bolt below, around the z axis */
-function stemClamp(): THREE.BufferGeometry {
-  const shape = rounded([
-    [-17, 8, 14],
-    [-8, 17, 14],
-    [9, 17, 14],
-    [17, 8, 14],
-    [17.5, -10, 16],
-    [12, -30, 6],
-    [2, -30, 6],
-    [-15, -12, 16],
-  ]);
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: 18,
-    bevelThickness: 10,
-    bevelSize: 5,
-    bevelOffset: -5,
-    bevelSegments: 6,
-    curveSegments: 8,
-  }).translate(0, 0, -9);
-  // Thinner around the bolt
-  const position = geometry.getAttribute("position");
-  for (let i = 0; i < position.count; i++) {
-    const thin = THREE.MathUtils.smoothstep(-position.getY(i), 6, 28);
-    position.setZ(i, position.getZ(i) * (1 - 0.42 * thin));
-  }
-  geometry.deleteAttribute("uv");
-  return toCreasedNormals(geometry, 1);
+/**
+ * Stem forged in one piece, x: from the angle to the bar, which is at the
+ * origin. The same for all the frames.
+ */
+function stemShape(): THREE.BufferGeometry {
+  const angle = STEM_ANGLE;
+  const quill = (s: number): [number, number, number] => [
+    s * Math.cos(angle) - EXTENSION,
+    s * Math.sin(angle),
+    0,
+  ];
+  const body = melt(
+    9,
+    melt(
+      12,
+      barrel(quill(-STEM_TOP + 14), quill(7), STEM, 7),
+      pill(quill(0), [-8, 0, 0], STEM, STEM + 0.8),
+      // Fillet inside the angle
+      pill(quill(-20), [-EXTENSION + 20, 0, 0], 5),
+    ),
+    // Eye of the bar, and the lip which its bolt pulls
+    barrel([0, 0, -19], [0, 0, 19], 18, 7),
+    box([-19, -11.5, 0], [13, 7, 9.5], 4),
+  );
+  const slot: [number, number][] = [
+    [-8, -5.2],
+    [-8, -3.8],
+    [-42, -13],
+    [-42, -14.4],
+  ];
+  const solid = carve(
+    1.4,
+    body,
+    barrel([0, 0, -30], [0, 0, 30], 13, 0.1),
+    slab(polygonField(slot), -30, 30, 0.1),
+  );
+  return sculpt(solid, [-138, -64, -22, 22, 26, 22], 0.9);
 }
 
 /** Quill stem, drop bar and its leather tape, above the head tube */
@@ -121,76 +90,34 @@ export function addCockpit(
 ): void {
   const { silver, brushed, black, leather, chrome } = materials;
   const above = (s: number) => headTop.clone().addScaledVector(steerUp, s);
-  const slope = THREE.MathUtils.degToRad(SLOPE);
+  // Forged at a fixed angle: the extension follows the steering axis
+  const slope = STEM_ANGLE - Math.atan2(steerUp.y, steerUp.x);
   const forward = v3(Math.cos(slope), -Math.sin(slope));
   const corner = above(STEM_TOP);
   const bar = corner.clone().addScaledVector(forward, EXTENSION);
-  addMesh(
-    frame,
-    stemBody(above(14), corner, bar.clone().addScaledVector(forward, -10)),
-    silver,
-  );
-  addMesh(
-    frame,
-    stemClamp().rotateZ(-slope).translate(bar.x, bar.y, 0),
-    silver,
-  );
-  // Top of the quill, with the well of the expander bolt
-  const head = STEM + 0.6;
-  const quillTop = STEM + 4;
-  addMesh(
-    frame,
-    aligned(
-      lathe(
-        [
-          [head, -26],
-          [head, quillTop - 1.6],
-          [head - 1.6, quillTop],
-          [7.4, quillTop],
-          [6.8, quillTop - 0.6],
-          [6.8, quillTop - 5],
-          [0, quillTop - 5],
-        ],
-        48,
-      ),
-      corner,
-      steerUp,
-    ),
-    silver,
-  );
+  forged ??= stemShape();
+  const body = addMesh(frame, forged, silver);
+  body.rotation.z = -slope;
+  body.position.copy(bar);
   // Bolts of the clamp and of the expander
-  const low = bar.clone().add(v3(15.5 - 3, -21));
-  const expander = corner.clone().addScaledVector(steerUp, quillTop - 3.2);
+  const down = v3(-Math.sin(slope), -Math.cos(slope));
+  const low = bar
+    .clone()
+    .addScaledVector(forward, BOLT_X)
+    .addScaledVector(down, 21);
+  const expander = corner.clone().addScaledVector(steerUp, QUILL_TOP - 2.3);
   for (const [p, axis, r] of [
-    [low, forward, 5.2],
-    [expander, steerUp, 6.2],
+    [low, down, 5],
+    [expander, steerUp, 5.4],
   ] as const) {
     const shank = line(
-      p.clone().addScaledVector(axis, -3),
+      p.clone().addScaledVector(axis, -9),
       p.clone().addScaledVector(axis, -0.5),
     );
     addMesh(frame, sweep(shank, r), chrome);
     const seat = p.clone().addScaledVector(axis, -0.5);
     addSocketHead(frame, seat, axis, [r, 2.3], [chrome, black]);
   }
-  addMesh(
-    frame,
-    plate(
-      rounded([
-        [-0.7, -30, 0],
-        [0.7, -30, 0],
-        [0.7, -14, 0],
-        [-0.7, -14, 0],
-      ]),
-      -12,
-      12,
-      0.1,
-    )
-      .rotateZ(-slope)
-      .translate(bar.x + 1, bar.y, 0),
-    black,
-  );
-
   const across = { ref: v3(1), sides: 18 };
   // Thick sleeve in the middle of the bar, with knurls at the clamp
   addMesh(

@@ -8,6 +8,7 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "./geometry.ts";
+import { prepareRoad } from "./bike/road/prepare.ts";
 import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
 import { PRESETS, fitChain, slotAround } from "./presets.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
@@ -591,5 +592,6 @@ function frame(now: number): void {
 setupControls();
 restart();
 road.launch(state.rpm);
+prepareRoad();
 setupPanels((left, right) => viewer.setInsets(left, right));
 requestAnimationFrame(frame);

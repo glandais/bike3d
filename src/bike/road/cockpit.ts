@@ -7,7 +7,19 @@ import {
   type GeometryParams,
   type Point,
 } from "../../geometry.ts";
+import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import {
+  barrel,
+  box as block,
+  carve,
+  corner,
+  melt,
+  polygonField,
+  sculpt,
+  slab,
+  type Solid,
+} from "../sculpt.ts";
 import {
   Part,
   addSocketHead,
@@ -15,7 +27,7 @@ import {
   curveThrough,
   ellipse,
   instanced,
-  plate,
+  keep,
   rod,
   splined,
   sweep,
@@ -24,6 +36,7 @@ import {
 } from "../shapes.ts";
 
 const LATERAL = v3(0, 0, 1);
+const smooth = THREE.MathUtils.smoothstep;
 const STEM_LENGTH = 100;
 const SPACERS = 15;
 const STEM_HEIGHT = 40;
@@ -60,6 +73,7 @@ function halfBar(side: number) {
 /** Handlebar with tape and shifters, centered on the stem clamp */
 export function createHandlebar(m: Materials): Part {
   const part = new Part();
+  const shapes = leverShapes();
   for (const side of [1, -1]) {
     const bar = halfBar(side);
     part.solid(
@@ -125,7 +139,7 @@ export function createHandlebar(m: Materials): Part {
     plug.position.copy(bar.getPointAt(1));
     plug.rotation.y = -Math.PI / 2;
 
-    const lever = createLever(m, side);
+    const lever = createLever(m, side, shapes);
     lever.position.set(LEVER[0], LEVER[1], side * LEVER[2]);
     lever.rotation.z = LEVER_ANGLE;
     part.add(lever);
@@ -134,133 +148,227 @@ export function createHandlebar(m: Materials): Part {
   return part;
 }
 
+/** Side view of the hood, from its mouth on the bar to the tip of the horn */
+const HOOD: [number, number][] = [
+  [-15, 14],
+  [8, 15.5],
+  [30, 13],
+  [50, 12],
+  [67, 18],
+  [81, 30],
+  [94, 38],
+  [106, 37],
+  [117, 27],
+  [121, 13],
+  [115, 0],
+  [105, -12],
+  [98, -27],
+  [84, -31],
+  [58, -28],
+  [30, -28],
+  [8, -25],
+  [-9, -14],
+];
+
+/** What is not covered by the rubber: it holds the pivot of the lever */
+const BRACKET: [number, number][] = [
+  [68, -40],
+  [66, -24],
+  [74, -9],
+  [92, -5],
+  [108, 7],
+  [130, 14],
+  [130, -40],
+];
+const PIVOT: [number, number] = [82, -18];
+
+/** Same shape for the other hand */
+function mirrored(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const geometry = source.clone().scale(1, 1, -1);
+  const index = geometry.index!.array;
+  for (let i = 0; i < index.length; i += 3) {
+    [index[i], index[i + 1]] = [index[i + 1], index[i]];
+  }
+  return geometry;
+}
+
+/** Values of a slow function, computed only once */
+function tabulated(f: (x: number) => number, from: number, to: number) {
+  const count = 256;
+  const step = (to - from) / count;
+  const values = Float64Array.from({ length: count + 1 }, (_, i) =>
+    f(from + i * step),
+  );
+  return (x: number) => {
+    const k = Math.min(Math.max((x - from) / step, 0), count);
+    const i = Math.min(Math.floor(k), count - 1);
+    return values[i] + (values[i + 1] - values[i]) * (k - i);
+  };
+}
+
+/** Half width of the hood; its horn leans towards the middle of the bar */
+const hoodWidth = tabulated(
+  splined([-15, 16], [15, 17], [45, 14.8], [92, 16.5], [121, 13]),
+  -20,
+  126,
+);
+const hoodLean = tabulated(
+  splined([-15, 0], [55, 0], [95, -4], [121, -6]),
+  -20,
+  126,
+);
+
+/** Moulded parts of the right lever */
+function leverShapes() {
+  const outline = polygonField(
+    new THREE.CatmullRomCurve3(
+      HOOD.map(([x, y]) => v3(x, y)),
+      true,
+    )
+      .getPoints(64)
+      .slice(0, -1)
+      .map(({ x, y }): [number, number] => [x, y]),
+  );
+  const edge = 11;
+  const hood: Solid = (x, y, across) => {
+    const d = edge - outline(x, y);
+    const h = Math.abs(across - hoodLean(x)) - hoodWidth(x) + edge;
+    // Ribs on both sides of the grip, where the palm and the fingers are
+    const u = x * 0.35 + y;
+    const ribs =
+      y < -1 && u < 4 && u > -22 && x > 2 && x < 60 && h > edge * 0.6
+        ? 0.7 *
+          (0.5 + 0.5 * Math.cos((u * 2 * Math.PI) / 5)) ** 2 *
+          smooth(x, 2, 14) *
+          (1 - smooth(x, 44, 60)) *
+          smooth(-y, 1, 4)
+        : 0;
+    return corner(d, h) - edge + ribs;
+  };
+  const bracket = polygonField(BRACKET);
+  const rubber = sculpt(
+    carve(1, hood, slab(bracket, -40, 40, 0.1)),
+    [-20, -36, -26, 126, 44, 26],
+    1.25,
+  );
+  const holder = sculpt(
+    (x, y, across) => Math.max(hood(x, y, across) + 0.7, 0.3 - bracket(x, y)),
+    [60, -36, -26, 126, 20, 26],
+    1.1,
+  );
+  // Shift buttons behind the blade: two plates, the lower one is ribbed
+  const buttons = polygonField(
+    [
+      [86, -48],
+      [79, -48],
+      [66, -55],
+      [57, -64],
+      [54, -82],
+      [58, -98],
+      [65, -101],
+      [74, -84],
+    ],
+    1.5,
+  );
+  const middle = 3.5;
+  const flat = slab(buttons, middle - 4.5, middle + 4.5, 2);
+  const ribbed: Solid = (x, y, across) => {
+    const u = y - 0.35 * x;
+    const grip =
+      u < -87 && x < 70 ? 0.35 * Math.cos((u * 2 * Math.PI) / 2.6) : 0;
+    return flat(x, y, across) + grip;
+  };
+  const plates = sculpt(
+    carve(
+      0.6,
+      ribbed,
+      // Gap between the two buttons
+      slab(
+        polygonField([
+          [50, -74.6],
+          [90, -60.6],
+          [90, -61.5],
+          [50, -75.5],
+        ]),
+        -20,
+        20,
+        0.1,
+      ),
+    ),
+    [50, -106, middle - 8, 92, -42, middle + 8],
+    0.8,
+  );
+  return { rubber, holder, buttons: plates };
+}
+
 /** Hydraulic brake and shift lever; the origin is on the bar */
-function createLever(m: Materials, side: number): Part {
+function createLever(
+  m: Materials,
+  side: number,
+  shapes: ReturnType<typeof leverShapes>,
+): Part {
   const part = new Part();
   const z = (v: number) => side * v;
-  // Hood: a level grip which rises into a horn, with ribs around the grip
-  const height = splined(
-    [0, 17],
-    [0.06, 20],
-    [0.4, 19.5],
-    [0.62, 19],
-    [0.8, 20.5],
-    [0.93, 19],
-    [1, 16],
-  );
-  const width = splined(
-    [0, 15],
-    [0.06, 17],
-    [0.35, 15.5],
-    [0.6, 14],
-    [0.82, 16.5],
-    [0.93, 15],
-    [1, 10],
-  );
-  /** The horn ends with a rounded face */
-  const face = (t: number) =>
-    Math.sqrt(Math.max(0.12, 1 - Math.max(0, (t - 0.95) / 0.05) ** 2.4));
+  const shape = (geometry: THREE.BufferGeometry) =>
+    side > 0 ? geometry : mirrored(geometry);
+  part.solid(shape(shapes.rubber), m.hood);
+  part.solid(shape(shapes.holder), m.molded);
+  part.solid(shape(shapes.buttons), m.molded);
+  for (const s of [1, -1]) {
+    const seat = z(hoodLean(PIVOT[0])) + s * (hoodWidth(PIVOT[0]) - 0.7);
+    part.solid(
+      rod(v3(...PIVOT, seat - 3 * s), v3(...PIVOT, seat + 0.4 * s), 3.6),
+      m.black,
+    );
+    addSocketHead(
+      part,
+      v3(...PIVOT, seat + 0.4 * s),
+      v3(0, 0, s),
+      [2.6, 1.6],
+      [m.steel, m.rubber],
+    );
+  }
+
+  // Forged blade: wraps the fingers, then curls forwards at its end
+  const spine = curveThrough([
+    v3(93, -14, z(-3.5)),
+    v3(92.5, -31, z(-3)),
+    v3(88, -48, z(-1)),
+    v3(81, -66, z(2)),
+    v3(74, -84, z(6)),
+    v3(68.5, -99, z(9.5)),
+    v3(66.5, -110, z(12)),
+    v3(68, -120, z(14)),
+  ]);
+  const width = splined([0, 11], [0.2, 10.5], [0.6, 8.6], [0.9, 7], [1, 4]);
+  const depth = splined([0, 7], [0.2, 6], [0.75, 5], [0.92, 4.2], [1, 2.4]);
   part.solid(
-    sweep(
-      curveThrough([
-        v3(-9, 1, z(0)),
-        v3(20, 1.5, z(0.5)),
-        v3(48, 5, z(0)),
-        v3(70, 13, z(-1.5)),
-        v3(88, 27, z(-3.5)),
-        v3(103, 41, z(-5)),
-      ]),
-      {
-        side: LATERAL,
-        section: (t, theta) => {
-          const rib =
-            0.55 *
-            Math.max(0, Math.cos(t * 2 * Math.PI * 26)) ** 6 *
-            splined([0.12, 0], [0.18, 1], [0.6, 1], [0.66, 0])(t);
-          // The ribs are on the sides, not on the palm rest
-          const k =
-            face(t) * (1 - (rib * Math.abs(Math.cos(theta)) ** 1.5) / 16);
-          return ellipse(width(t) * k, height(t) * k, 2.35)(t, theta);
-        },
-        segments: 104,
-        radial: 24,
-      },
-    ),
-    m.rubber,
-  );
-  // Bracket showing under the horn, which holds the pivot of the lever
-  part.solid(
-    sweep(curveThrough([v3(80, 13, z(-2)), v3(107, 27, z(-4))]), {
+    sweep(spine, {
       side: LATERAL,
-      section: ellipse(12.5, splined([0, 11], [1, 8.5]), 3),
-      segments: 8,
+      section: ellipse(width, depth, 2.4),
+      segments: 48,
+      radial: 28,
     }),
-    m.black,
+    m.anodized,
   );
-  part.solid(
-    rod(v3(107, 24, z(-4) - 13.4), v3(107, 24, z(-4) + 13.4), 2.6),
-    m.steel,
+  const total = spine.getLength();
+  part.add(
+    decal(
+      "BIKE3D",
+      (x, y) => {
+        const t = 0.5 + x / total;
+        const front = spine.getTangentAt(t).cross(LATERAL).normalize();
+        if (front.x < 0) front.negate();
+        const k = Math.abs(y / width(t)) ** 2.4;
+        return spine
+          .getPointAt(t)
+          .addScaledVector(front, depth(t) * (1 - k) ** (1 / 2.4) + 0.15)
+          .add(v3(0, 0, y));
+      },
+      { height: 8, color: "#a9acb0", font: "italic 800 $px sans-serif" },
+    ),
   );
 
-  // Carbon blade: wraps the fingers, then curls forwards at its end
-  part.solid(
-    sweep(
-      curveThrough([
-        v3(109, 30, z(-4)),
-        v3(107, 14, z(-3.5)),
-        v3(104, -8, z(-2)),
-        v3(103, -30, z(0.5)),
-        v3(100, -48, z(3)),
-        v3(94, -64, z(6)),
-        v3(87.5, -80, z(9)),
-        v3(86, -95, z(12)),
-        v3(91, -112, z(15)),
-      ]),
-      {
-        side: LATERAL,
-        section: ellipse(
-          splined(
-            [0, 5],
-            [0.07, 10],
-            [0.2, 10.5],
-            [0.6, 8.5],
-            [0.92, 7.5],
-            [1, 3],
-          ),
-          splined(
-            [0, 1.5],
-            [0.06, 5],
-            [0.15, 6.2],
-            [0.75, 6.2],
-            [0.92, 4.6],
-            [1, 2],
-          ),
-          2.6,
-        ),
-        segments: 36,
-        radial: 20,
-      },
-    ),
-    m.carbon,
-  );
-  // Shift paddle behind the blade, with its grip lines
-  const outline = new THREE.Shape();
-  outline.moveTo(100, -28);
-  outline.lineTo(84, -39);
-  outline.quadraticCurveTo(76, -43, 75, -48);
-  outline.lineTo(68, -76);
-  outline.quadraticCurveTo(67, -80, 70, -82);
-  outline.lineTo(79, -88);
-  outline.lineTo(98, -52);
-  outline.closePath();
-  const paddle = part.solid(plate(outline, -2.6, 2.6, 1.2, 6), m.black);
-  paddle.position.z = z(3);
-  const ribs = Array.from({ length: 7 }, (_, i) =>
-    new THREE.Matrix4()
-      .makeRotationZ(0.5)
-      .setPosition(84.5 - 1.5 * i, -46 - 3.7 * i, z(3)),
-  );
-  part.add(instanced(new THREE.BoxGeometry(13, 0.9, 6), m.rubber, ribs));
   return part;
 }
 
@@ -301,6 +409,20 @@ function addComputer(part: Part, m: Materials): void {
   const screen = new RoundedBoxGeometry(66, 1.2, 42, 2, 0.6);
   screen.translate(64, 34.4, 0);
   part.solid(screen, m.screen);
+  // Speed, then what helps to ride, read from the saddle
+  const line = (text: string, x: number, z: number, height: number) =>
+    part.add(
+      decal(text, (u, v) => v3(x + v, 35.12, z + u), {
+        height,
+        color: "#dfe5e6",
+        font: "600 $px sans-serif",
+      }),
+    );
+  line("32.4", 80, 0, 17);
+  line("km/h", 68.5, 0, 5);
+  line("245 W", 56, -9.5, 8);
+  line("92", 56, 12, 8);
+  line("48.6 km", 41, 0, 8);
 }
 
 /** Center of the stem clamp */
@@ -317,19 +439,6 @@ export function handlebarCenter(g: BikeGeometry): Point {
 function stemDirection(g: BikeGeometry): Point {
   const a = Math.atan2(g.steerNormal.y, g.steerNormal.x) - (6 * Math.PI) / 180;
   return { x: Math.cos(a), y: Math.sin(a) };
-}
-
-/** Part of a ring around the z axis */
-function arch(
-  [r0, r1]: [number, number],
-  [a0, a1]: [number, number],
-  [z0, z1]: [number, number],
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, r1, a0, a1, false);
-  shape.absarc(0, 0, r0, a1, a0, true);
-  shape.closePath();
-  return plate(shape, z0, z1, 0.5, 9);
 }
 
 /** Stem, spacers and headset: everything depending on the head tube */
@@ -371,20 +480,6 @@ export function createStem(m: Materials, g: BikeGeometry): Part {
       m.carbon,
     );
   }
-  column.solid(
-    turned(
-      [
-        [0, clampBase],
-        [18, clampBase],
-        [18.8, clampBase + 1],
-        [18.8, clampTop - 1],
-        [18, clampTop],
-        [0, clampTop],
-      ],
-      { crease: 0.9 },
-    ),
-    m.black,
-  );
   // Top cap, with the bolt of the headset
   column.solid(
     turned(
@@ -410,62 +505,101 @@ export function createStem(m: Materials, g: BikeGeometry): Part {
   );
   part.add(column);
 
-  // Origin on the bar, x: along the stem
   const dir = stemDirection(g);
   const center = handlebarCenter(g);
-  const stem = new Part();
+  const stem = keep("stem", () => stemBody(m));
   stem.position.copy(at(center));
   stem.rotation.z = Math.atan2(dir.y, dir.x);
   part.add(stem);
+  return part;
+}
+
+/** Stem alone; the origin is on the bar, x: along the stem */
+function stemBody(m: Materials): Part {
+  const stem = new Part();
+  // Forged body: around the steerer, then up to the middle of the bar
+  const lean = (6 * Math.PI) / 180;
+  const up = (d: number): [number, number, number] => [
+    -STEM_LENGTH - d * Math.sin(lean),
+    d * Math.cos(lean),
+    0,
+  ];
+  const half = STEM_HEIGHT / 2;
+  const bore = barrel([0, 0, -40], [0, 0, 40], 15.9, 0.1);
+  const corners = [1, -1].flatMap((y) => [1, -1].map((z) => [y, z]));
+  const body = melt(
+    7,
+    barrel(up(-half), up(half), 19.6, 1.6),
+    block([-52, 0, 0], [46, 14.5, 15], 9),
+    barrel([0, 0, -21.5], [0, 0, 21.5], 21, 2),
+  );
+  const lugs = [11, -11].map((y) =>
+    block([-STEM_LENGTH - 20, y, 0], [6.5, 5.6, 12], 2.6),
+  );
+  const ears = (x: number, depth: number) =>
+    corners.map(([y, z]) =>
+      block([x, 20.5 * y, 14.8 * z], [depth, 6, 6.4], 2.4),
+    );
   stem.solid(
-    sweep(curveThrough([v3(-STEM_LENGTH - 4), v3(-12)]), {
-      side: LATERAL,
-      section: ellipse(
-        splined([0, 17.5], [0.3, 16], [0.75, 16], [0.95, 21], [1, 21]),
-        splined([0, 19.5], [0.3, 17.5], [0.8, 16.5], [0.95, 21], [1, 20]),
-        3,
+    sculpt(
+      carve(
+        0.8,
+        melt(4, body, ...lugs, ...ears(-7, 7)),
+        bore,
+        // In front of it: the face plate
+        block([40, 0, 0], [40.8, 60, 60], 0.1),
+        // Slot closed by the bolts
+        block([-STEM_LENGTH - 24, 0, 0], [12, 40, 0.8], 0.1),
       ),
-      segments: 28,
-      radial: 36,
-    }),
+      [-132, -32, -26, 6, 32, 26],
+      1.15,
+    ),
     m.black,
   );
-  // Lugs and bolts clamping the steerer
-  for (const y of [11, -11]) {
-    const lug = new RoundedBoxGeometry(12, 11, 25, 2, 3);
-    lug.translate(-STEM_LENGTH - 20, y, 0);
-    stem.solid(lug, m.black);
-    for (const side of [1, -1]) {
-      addSocketHead(
-        stem,
-        v3(-STEM_LENGTH - 21, y, 12.5 * side),
-        v3(0, 0, side),
-        [3.6, 1.8],
-        [m.steel, m.black],
-      );
-    }
+  const cover = carve(
+    1.6,
+    melt(4, barrel([0, 0, -21.5], [0, 0, 21.5], 20, 1.6), ...ears(4.5, 4)),
+    block([18, 0, 0], [8, 8.5, 12], 4),
+  );
+  stem.solid(
+    sculpt(
+      carve(0.6, cover, bore, block([-40, 0, 0], [40.8, 60, 60], 0.1)),
+      [-2, -32, -26, 26, 32, 26],
+      1,
+    ),
+    m.black,
+  );
+  for (const [y, z] of corners) {
+    addSocketHead(
+      stem,
+      v3(8.4, 20.5 * y, 14.8 * z),
+      v3(1),
+      [3.7, 2.4],
+      [m.steel, m.rubber],
+    );
   }
-  // Clamp of the bar: half ring of the stem, then the face plate
-  const half = Math.PI / 2;
-  stem.solid(arch([15.9, 21], [half, 3 * half], [-22, 22]), m.black);
-  const gap = 0.05;
-  for (const [z0, z1] of [
-    [-23, -14],
-    [14, 23],
-  ] as [number, number][]) {
-    stem.solid(arch([15.9, 20], [gap - half, half - gap], [z0, z1]), m.black);
+  for (const [y, side] of [
+    [11, 1],
+    [-11, -1],
+  ]) {
+    addSocketHead(
+      stem,
+      v3(-STEM_LENGTH - 21, y, 11.9 * side),
+      v3(0, 0, side),
+      [3.6, 2],
+      [m.steel, m.rubber],
+    );
   }
-  for (const a of [-1.24, 0, 1.24]) {
-    const size = a ? 0.28 : 0.2;
-    stem.solid(arch([15.9, 20], [a - size, a + size], [-22, 22]), m.black);
+  for (const side of [1, -1]) {
+    stem.add(
+      decal("BIKE3D", (x, y) => v3(-52 + side * x, y, side * 15.12), {
+        height: 9,
+        color: "#8d9095",
+        font: "italic 800 $px sans-serif",
+      }),
+    );
   }
-  for (const z of [16.5, -16.5]) {
-    for (const y of [22, -22]) {
-      stem.solid(rod(v3(-9, y, z), v3(8, y, z), 5), m.black);
-      addSocketHead(stem, v3(8, y, z), v3(1), [3.8, 2], [m.steel, m.black]);
-    }
-  }
-  return part;
+  return stem;
 }
 
 /** Half size of the saddle, and of its cut-out */
@@ -481,6 +615,39 @@ const saddleWidth = splined(
   [80, 21],
   [118, 20],
 );
+
+/**
+ * Cradle and bridge holding the rails: an ear along each rail, narrow arms
+ * between the ears and the bolts
+ */
+function saddleClamp(m: Materials): Part {
+  const part = new Part();
+  const half = (ear: number, middle: number, height: number): Solid => {
+    const ears = [22, -22].map((z) => block([0, ear, z], [18, 4, 6.2], 3));
+    const notches = [1, -1].flatMap((x) =>
+      [1, -1].map((z) =>
+        barrel([x * 23, -70, z * 12], [x * 23, -30, z * 12], 10.5, 0.5),
+      ),
+    );
+    return carve(
+      1.5,
+      melt(5, block([0, middle, 0], [21, height, 24], 2.5), ...ears),
+      ...notches,
+      // Pocket between the bolts
+      block([0, middle + Math.sign(middle - ear) * 5, 0], [7, 4, 9], 2),
+      ...[22, -22].map((z) => barrel([-60, -49, z], [60, -49, z], 3.55, 0.2)),
+    );
+  };
+  // They do not touch: a gap stays open between the two halves
+  const split = (solid: Solid, side: number): Solid => {
+    return (x, y, z) => corner(solid(x, y, z), side * (y + 49) + 0.7);
+  };
+  const cradle = split(half(-52, -55, 3.3), 1);
+  const bridge = split(half(-46, -43.4, 3.2), -1);
+  part.solid(sculpt(cradle, [-24, -62, -31, 24, -47, 31], 0.8), m.black);
+  part.solid(sculpt(bridge, [-24, -51, -31, 24, -37, 31], 0.8), m.black);
+  return part;
+}
 
 /** Saddle, centered on the seatpost clamp; the origin is on its top */
 export function createSaddle(m: Materials): Part {
@@ -589,6 +756,48 @@ export function createSaddle(m: Materials): Part {
     m.carbon,
   );
 
+  // Holes for the air, in rows along the thighs
+  const holes: THREE.Matrix4[] = [];
+  const facing = new THREE.Quaternion();
+  const onTop = (x: number, z: number) => v3(x, top(x, z), z);
+  for (let i = 0; i < 26; i++) {
+    for (let j = 0; j < 9; j++) {
+      const x = -92 + 3.6 * i + 1.8 * (j % 2);
+      const across = (18 + 3.4 * j) * (1 - Math.max(0, x + 60) * 0.0065);
+      // The pattern gets narrower at both ends
+      if (Math.abs(j - 4) > 5 - 4.5 * (Math.abs(x + 46) / 48) ** 2) continue;
+      for (const side of [1, -1]) {
+        const z = side * across;
+        const normal = onTop(x, z + 1)
+          .sub(onTop(x, z - 1))
+          .cross(onTop(x + 1, z).sub(onTop(x - 1, z)))
+          .normalize();
+        facing.setFromUnitVectors(LATERAL, normal);
+        holes.push(
+          new THREE.Matrix4().compose(
+            onTop(x, z).addScaledVector(normal, 0.08),
+            facing,
+            v3(1, 1, 1),
+          ),
+        );
+      }
+    }
+  }
+  part.add(instanced(new THREE.CircleGeometry(0.75, 10), m.pit, holes));
+  for (const side of [1, -1]) {
+    part.add(
+      decal(
+        "BIKE3D",
+        (x, y) => {
+          const u = 78 + side * x;
+          const p = onTop(u, side * (saddleWidth(u) * 0.8 - 0.55 * y));
+          return p.add(v3(0, 0.35, side * 0.3));
+        },
+        { height: 8, color: "#a9acb0", font: "italic 800 $px sans-serif" },
+      ),
+    );
+  }
+
   // Rails
   for (const side of [1, -1]) {
     part.solid(
@@ -616,19 +825,9 @@ export function createSaddle(m: Materials): Part {
   nose.translate(100, -13, 0);
   part.solid(nose, m.carbon);
 
-  // Clamp: cradle on the post, upper jaws, and their two bolts
-  const cradle = new RoundedBoxGeometry(38, 9, 54, 3, 3.5);
-  cradle.translate(0, -54, 0);
-  part.solid(cradle, m.black);
-  for (const side of [1, -1]) {
-    const jaw = new RoundedBoxGeometry(34, 5, 13, 2, 2);
-    jaw.translate(0, -44.5, side * 21);
-    part.solid(jaw, m.black);
-  }
+  // Clamp: forged cradle on the post, upper bridge, and their two bolts
+  part.add(keep("saddle clamp", () => saddleClamp(m)));
   for (const x of [-15, 15]) {
-    const yoke = new RoundedBoxGeometry(11, 7, 40, 2, 2.5);
-    yoke.translate(x, -43.5, 0);
-    part.solid(yoke, m.black);
     // Tight: the head and its washer touch the cradle, the nut the yoke
     part.solid(rod(v3(x, -60, 0), v3(x, -36, 0), 2.5), m.steel);
     part.solid(rod(v3(x, -59.6, 0), v3(x, -58.3, 0), 5.6), m.steel);

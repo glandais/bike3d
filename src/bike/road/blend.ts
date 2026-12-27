@@ -23,7 +23,7 @@ export interface TubeOptions {
   open?: [start: boolean, end: boolean];
 }
 
-const SAMPLES = 48;
+const SAMPLES = 128;
 const END_EDGE = 4;
 const table = (size: Size): Float64Array =>
   Float64Array.from({ length: SAMPLES + 1 }, (_, i) =>
@@ -58,7 +58,8 @@ export class Tube {
   constructor(curve: THREE.Curve<THREE.Vector3>, options: TubeOptions) {
     this.curve = curve;
     this.length = curve.getLength();
-    this.fillet = options.fillet;
+    // The fillets start very progressively: they look smaller than they are
+    this.fillet = 1.35 * options.fillet;
     this.segments = options.segments ?? 32;
     this.radial = options.radial ?? 32;
     this.exponent = options.exponent ?? 2;
@@ -223,7 +224,8 @@ export function blendedDistance(
       result === Infinity
         ? tube.fillet
         : fillet + ((tube.fillet - fillet) * (1 + share)) / 2;
-    result = Math.min(result, d) - (h * h * k) / 4;
+    // Cubic: the curvature is continuous too, as the reflections show it
+    result = Math.min(result, d) - (h * h * h * k) / 6;
   }
   return result;
 }
@@ -236,7 +238,7 @@ export interface Cut {
 }
 
 /** Of the mesh of the junctions, mm */
-const CELL = 4.2;
+const CELL = 3;
 /** Cells of this mesh around a junction, over the plain tubes */
 const MARGIN = 2;
 
@@ -326,7 +328,8 @@ class Skin {
 
   /** Gradient of the distance, from the corners of a tetrahedron */
   setNormal({ x, y, z }: THREE.Vector3): THREE.Vector3 {
-    const e = 0.4;
+    // Wide enough to smooth what is left of the segments of the axes
+    const e = 2;
     const a = this.distance(x + e, y - e, z - e);
     const b = this.distance(x - e, y - e, z + e);
     const c = this.distance(x - e, y + e, z - e);

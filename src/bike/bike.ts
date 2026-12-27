@@ -27,6 +27,7 @@ import {
   createRoadPedal,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
+import { preparedSkins } from "./road/prepare.ts";
 import { type Skins, computeSkins } from "./road/skins.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { at } from "./shapes.ts";
@@ -231,7 +232,7 @@ export class Bike extends THREE.Group {
     this.frame.position.x = 0;
     this.rearAxle.build(["road"], () => only());
     this.frame.build(["road", g], () => {
-      const { frame, fork } = spec.skins ?? computeSkins(g);
+      const { frame, fork } = spec.skins ?? preparedSkins(g) ?? computeSkins(g);
       return only(
         createRoadFrame(m, g, frame),
         createRoadFork(m, g, fork),
