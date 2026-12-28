@@ -374,11 +374,31 @@ export function fitChain(
   return best;
 }
 
-/** The state with a real bike and its drivetrain, or with the default ones */
+/** The state with a real bike and its drivetrain, or with the custom ones */
 export function startState(style: BikeStyle, preset?: Preset): State {
   const state = createState(style);
-  if (!preset) return state;
-  const bike = state.bikes[style];
+  if (preset) putPreset(state, preset);
+  return state;
+}
+
+/** The real bike of each style which is shown at first */
+const FIRST_BIKES: Record<BikeStyle, string> = {
+  track: "Look 875 Madison RS",
+  road: "Specialized Tarmac SL8",
+};
+
+/** The state when the page is opened without a link, or after a reset */
+export function defaultState(style: BikeStyle = "track"): State {
+  const state = createState(style);
+  for (const name of Object.values(FIRST_BIKES)) {
+    putPreset(state, PRESETS.find((p) => p.name === name)!);
+  }
+  return state;
+}
+
+/** Puts a real bike and its drivetrain; the bike of the other style stays */
+export function putPreset(state: State, preset: Preset): void {
+  const bike = state.bikes[preset.style];
   const { params, paint = bike.paint, model = "custom" } = preset;
   Object.assign(bike, {
     model,
@@ -398,5 +418,4 @@ export function startState(style: BikeStyle, preset?: Preset): State {
     state.slot = slot ? { ...slot } : slotAround(params.chainStay);
   }
   if (preset.drivetrain) Object.assign(state.road, preset.drivetrain);
-  return state;
 }

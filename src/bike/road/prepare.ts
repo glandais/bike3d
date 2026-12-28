@@ -11,7 +11,7 @@ export interface Prepared {
 const prepared: { request: SkinRequest; skins: Skins }[] = [];
 
 /**
- * Computes the carbon bikes in a worker while the steel bike is shown. When
+ * Computes the carbon bikes in a worker while the first bike is shown. When
  * one is wanted earlier, the page computes it by itself.
  */
 export function prepareCarbon(): void {

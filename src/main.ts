@@ -23,6 +23,7 @@ import {
   MAX_LINKS,
   MIN_LINKS,
   PRESETS,
+  defaultState,
   startState,
   tightChainstay,
   tightenChain,
@@ -34,7 +35,7 @@ import { FixedDrive } from "./sim/fixed.ts";
 import { RoadDrive } from "./sim/road/drive.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
 import { Ride } from "./sim/road/ride.ts";
-import { createState, type AxleSlot, type State } from "./state.ts";
+import type { AxleSlot, State } from "./state.ts";
 import {
   byId,
   checkbox,
@@ -84,7 +85,7 @@ startLanguage();
 const readAddress = () => decode(location.hash.slice(1));
 
 const opened = readAddress();
-let state: State = opened?.state ?? createState();
+let state: State = opened?.state ?? defaultState();
 let geometry: BikeGeometry;
 const fixed = new FixedDrive();
 const road = new RoadDrive();
@@ -236,7 +237,7 @@ function showPresets(): void {
   );
 }
 
-/** Puts a real bike, with its drivetrain; an empty name restores the defaults */
+/** Puts a real bike, with its drivetrain; an empty name puts the custom one */
 function applyPreset(name: string): void {
   if (name === CHANGED) return;
   const { style } = state;
@@ -692,7 +693,7 @@ function setupControls(): void {
   });
   byId("reset").addEventListener("click", () => {
     viewer.setView("bike");
-    start(createState(state.style));
+    start(defaultState(state.style));
     record();
     notify(t.resetDone, { label: t.undo, run: undo });
   });

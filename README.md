@@ -69,7 +69,7 @@ the wheels, the cranks and the pedals turn around their own origin.
 The address of the page always describes what is shown: bike, drivetrain, gear,
 camera, display and finder. The link button copies it. Only what differs from the
 closest known bike is written, so a link is short: `#A` is a Specialized Tarmac,
-and the default bike needs nothing.
+and the default bike, the Look 875, needs nothing.
 
 ### Languages
 

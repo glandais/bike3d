@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFinderState } from "../src/finder/wishes.ts";
 import { GROUPSETS } from "../src/groupsets.ts";
-import { PRESETS, startState } from "../src/presets.ts";
+import {
+  PRESETS,
+  defaultState,
+  putPreset,
+  startState,
+} from "../src/presets.ts";
 import { fromText, toText } from "../src/share/code.ts";
 import { decode, encode, MODELS, type Shared } from "../src/share/share.ts";
 import { createState } from "../src/state.ts";
 
 const shared = (changes: Partial<Shared> = {}): Shared => ({
-  state: createState(),
+  state: defaultState(),
   view: "bike",
   finder: createFinderState(),
   ...changes,
@@ -16,8 +21,17 @@ const shared = (changes: Partial<Shared> = {}): Shared => ({
 
 const withPreset = (name: string) => {
   const preset = PRESETS.find((p) => p.name === name)!;
-  return startState(preset.style, preset);
+  const state = defaultState(preset.style);
+  putPreset(state, preset);
+  return state;
 };
+
+/** The custom track bike; the road bike is the default one */
+const customTrack = () => ({
+  ...createState(),
+  bikes: { ...defaultState().bikes, track: createState().bikes.track },
+  road: defaultState().road,
+});
 
 /** Always the same numbers, from 0 to 1 */
 function generator(seed: number): () => number {
@@ -121,6 +135,25 @@ function randomState(seed: number, probability: number): Shared {
 test("the default state needs nothing in the link", () => {
   assert.equal(encode(shared()), "");
   assert.deepEqual(decode(""), shared());
+});
+
+test("the default bikes are the Look 875 and the Tarmac SL8", () => {
+  const { style, bikes } = decode("")!.state;
+  assert.equal(style, "track");
+  assert.equal(bikes.track.preset, "Look 875 Madison RS");
+  assert.equal(bikes.road.preset, "Specialized Tarmac SL8");
+});
+
+test("the custom bikes are not taken for the default ones", () => {
+  for (const state of [
+    customTrack(),
+    createState("track"),
+    createState("road"),
+  ]) {
+    const text = encode(shared({ state }));
+    assert.notEqual(text, "");
+    assert.deepEqual(decode(text), shared({ state }), text);
+  }
 });
 
 test("a link gives the same state back", () => {
@@ -255,7 +288,7 @@ test("the links already shared stay valid", () => {
     ["Y", shared({ state: withPreset("Surly Pacer") })],
     ["1pUltl9JfW", shared({ state: pacer })],
     ["xRlC5ls7GpCo", shared({ state: gravel })],
-    ["B9MtV7B4FJ3", shared({ finder, view })],
+    ["B9MtV7B4FJ3", shared({ state: customTrack(), finder, view })],
   ];
   for (const [text, expected] of LINKS) {
     assert.deepEqual(decode(text), expected, text);

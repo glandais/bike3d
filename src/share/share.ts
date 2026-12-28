@@ -6,7 +6,7 @@ import {
 } from "../finder/wishes.ts";
 import type { BikeStyle, GeometryParams } from "../geometry.ts";
 import { GROUPSETS, findGroupset } from "../groupsets.ts";
-import { PRESETS, startState } from "../presets.ts";
+import { PRESETS, defaultState, startState } from "../presets.ts";
 import { createState, type BikeModel, type State } from "../state.ts";
 import type { FreeView, SharedView, ViewName } from "../view/camera.ts";
 import { Reader, Writer, fromText, toText, type Coder } from "./code.ts";
@@ -20,6 +20,10 @@ import { Reader, Writer, fromText, toText, type Coder } from "./code.ts";
  *   end of their lists; the cassettes of a groupset too
  * - the numbers and the order of the fields below do not change. Another format
  *   would start with a character which is not a letter or a digit
+ *
+ * The bike of the other style is written unless it is its default one. An empty
+ * text is the default state; the custom track bike, which would be empty too,
+ * is written with its road bike.
  */
 
 /** What a link gives back */
@@ -402,11 +406,16 @@ function codeFinder(io: Coder, finder: FinderState): void {
   finder.open = io.pick(finder.open ? 1 : 0, [15, 1]) === 1;
 }
 
-/** Fills shared when reading. What is rarely changed comes last: it is free */
+/**
+ * Fills shared when reading. What is rarely changed comes last: it is free.
+ * The hidden bike is the one of the other style: when it is not written, it
+ * stays as it is in shared.
+ */
 function codeShared(
   io: Coder,
   shared: Shared,
   origins: Record<BikeStyle, Origin>,
+  writeHidden: boolean,
 ): void {
   const { state, finder } = shared;
   state.style = io.pick(state.style === "track" ? 0 : 1, [1, 1])
@@ -418,34 +427,56 @@ function codeShared(
   codeSettings(io, state);
   codeFinder(io, finder);
   const hidden = state.style === "track" ? "road" : "track";
-  const { index, size } = origins[hidden];
-  if (io.pick(size ? 1 : 0, [15, 1])) codeBike(io, state, hidden, index);
+  const { index } = origins[hidden];
+  if (io.pick(writeHidden ? 1 : 0, [15, 1])) {
+    codeBike(io, state, hidden, index);
+  }
 }
 
 /** Letters and digits; empty for the default state */
 export function encode(shared: Shared): string {
+  const text = write(shared);
+  return text === DEFAULT_TEXT ? "" : text;
+}
+
+function write(shared: Shared): string {
   const { state } = shared;
-  const io = new Writer();
-  codeShared(io, structuredClone(shared), {
+  const origins = {
     track: findOrigin(state, "track"),
     road: findOrigin(state, "road"),
-  });
-  return toText(io.finish());
+  };
+  const hidden = state.style === "track" ? "road" : "track";
+  const usual = findOrigin(defaultState(), hidden);
+  const { index, size, misses } = origins[hidden];
+  const changed =
+    index !== usual.index || size !== usual.size || misses !== usual.misses;
+  const finish = (writeHidden: boolean) => {
+    const io = new Writer();
+    codeShared(io, structuredClone(shared), origins, writeHidden);
+    return toText(io.finish());
+  };
+  return finish(changed) || finish(true);
 }
+
+const createShared = (): Shared => ({
+  state: defaultState(),
+  view: "bike",
+  finder: createFinderState(),
+});
+
+/** What the default state would be, if it was not empty */
+const DEFAULT_TEXT = write(createShared());
 
 /** null when the text is not the one of a state */
 export function decode(text: string): Shared | null {
+  const shared = createShared();
+  if (!text) return shared;
   const value = fromText(text);
   if (value === null) return null;
   const io = new Reader(value);
-  const shared: Shared = {
-    state: createState(),
-    view: "bike",
-    finder: createFinderState(),
-  };
   const origin: Origin = { index: 0, misses: 0, size: 0n };
   try {
-    codeShared(io, shared, { track: origin, road: origin });
+    codeShared(io, shared, { track: origin, road: origin }, false);
   } catch {
     return null;
   }
