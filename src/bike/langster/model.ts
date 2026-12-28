@@ -107,6 +107,7 @@ const BAR: HalfBar = [
 
 /** Specialized Langster of 2016, red with white markings */
 export const LANGSTER_MODEL: TrackModel = {
+  modern: true,
   frame: (m, g, skins, travel) =>
     createMetalFrame(m, g, skins, travel, {
       shape: LANGSTER,

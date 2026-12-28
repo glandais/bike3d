@@ -23,14 +23,14 @@ import {
 type Corner = [number, number, number];
 
 /** Half thickness of the chainring and of the sprocket: a 1/8" chain */
-const HALF = 1.55;
+export const HALF = 1.55;
 /** Inner face of the crank arms at the axle, thickness, then their slope */
 const CRANK_Z = 48.5;
 const CRANK_THICKNESS = 12;
 const CRANK_OUT = 8.5;
 
 /** Largest usual bolt circle fitting in the chainring */
-function boltCircle(teeth: number): number {
+export function boltCircle(teeth: number): number {
   if (teeth >= 42) return 144;
   if (teeth >= 38) return 130;
   if (teeth >= 34) return 110;

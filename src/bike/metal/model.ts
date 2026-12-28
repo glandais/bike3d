@@ -13,6 +13,8 @@ export interface Finish {
 export interface TrackModel {
   /** Of the paint, when it is not the usual one */
   finish?: Finish;
+  /** Crankset on a solid disc, clipless pedals and carbon wheels */
+  modern?: boolean;
   /** When the frame differs from the one of the published chart */
   geometry?: (params: GeometryParams, g: BikeGeometry) => BikeGeometry;
   /** travel: how far the axle can go forward, in mm */

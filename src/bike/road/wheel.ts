@@ -18,22 +18,25 @@ import {
 } from "../shapes.ts";
 import { FRONT_ROTOR_Z, REAR_ROTOR_Z, ROTOR_RADIUS } from "./rotors.ts";
 
-const SPOKES = 24;
 /** Spokes of the same side crossed by each spoke */
 const CROSSINGS = 2;
-/** Carbon rim: 44 mm deep, 25 mm wide inside */
-const RIM_INNER = 273;
 const RIM_OUTER = 317;
 
-interface Flange {
+export interface Flange {
   z: number;
   /** Of the circle of the holes */
   radius: number;
 }
 
-interface HubSpec {
+/** Where the spokes start */
+export interface SpokedHub {
   /** Non drive side, drive side */
   flanges: [Flange, Flange];
+  /** Of both sides, a multiple of 4 */
+  spokes: number;
+}
+
+interface HubSpec extends SpokedHub {
   rotorZ: number;
   halfWidth: number;
   /** Radius of the end caps */
@@ -41,6 +44,7 @@ interface HubSpec {
 }
 
 const FRONT_HUB: HubSpec = {
+  spokes: 24,
   flanges: [
     { z: -21, radius: 22 },
     { z: 31, radius: 22 },
@@ -51,6 +55,7 @@ const FRONT_HUB: HubSpec = {
 };
 /** The biggest cog is just next to the right flange */
 const REAR_HUB: HubSpec = {
+  spokes: 24,
   flanges: [
     { z: -35, radius: 24 },
     { z: 14, radius: 28 },
@@ -59,13 +64,13 @@ const REAR_HUB: HubSpec = {
   halfWidth: 71,
   end: 9.5,
 };
-const FLANGE_HALF = 1.6;
+export const FLANGE_HALF = 1.6;
 /** From the circle of the holes to the edge of the flange */
-const FLANGE_EDGE = 3.4;
+export const FLANGE_EDGE = 3.4;
 /** Of the round ends of the spokes */
 const SPOKE_RADIUS = 1;
 
-const polar = (r: number, a: number, z: number) =>
+export const polar = (r: number, a: number, z: number) =>
   v3(r * Math.cos(a), r * Math.sin(a), z);
 
 /** Shallow grooves of the tread, repeated around the tire */
@@ -115,7 +120,16 @@ function treadMaterial(m: Materials): THREE.Material {
   return tread;
 }
 
-function addTire(part: Part, m: Materials, width: number) {
+export interface TireLook {
+  casing: THREE.Material;
+  tread: THREE.Material;
+  /** After the size */
+  name: string;
+  /** Of the markings */
+  color: string;
+}
+
+export function addTire(part: Part, width: number, look: TireLook) {
   const r = width / 2;
   const center = RIM_RADIUS + r;
   // Tan sidewalls, and a slightly thicker black tread on the outside
@@ -124,7 +138,7 @@ function addTire(part: Part, m: Materials, width: number) {
     const a = 1 + ((2 * Math.PI - 2) * i) / 14;
     casing.push([center + (r - 0.7) * Math.cos(a), (r - 0.7) * Math.sin(a)]);
   }
-  part.solid(turned(casing, { segments: 100, crease: 1 }), m.tanwall);
+  part.solid(turned(casing, { segments: 100, crease: 1 }), look.casing);
 
   const half = 1.22;
   const tread: THREE.Vector2[] = [];
@@ -141,7 +155,7 @@ function addTire(part: Part, m: Materials, width: number) {
   }
   const band = new THREE.LatheGeometry(tread, 120);
   band.rotateX(Math.PI / 2);
-  part.solid(band, treadMaterial(m));
+  part.solid(band, look.tread);
 
   // Markings of the sidewalls
   const depth = (radius: number) =>
@@ -151,49 +165,75 @@ function addTire(part: Part, m: Materials, width: number) {
     for (const angle of [0.2]) {
       part.add(
         arcDecal(
-          `700×${Math.round(width)}C TUBELESS`,
+          `700×${Math.round(width)}C ${look.name}`,
           angle,
           center - r * 0.18,
           side,
           depth,
-          { height: Math.min(6, r * 0.42), color: "#33241a" },
+          { height: Math.min(6, r * 0.42), color: look.color },
         ),
       );
     }
   }
 }
 
-/** Half width of the rim, from its inner to its outer radius */
+/** Half width of a rim of 44 mm, from its inner to its outer radius */
 const RIM_PROFILE: [number, number][] = [
-  [RIM_INNER, 0],
-  [RIM_INNER + 0.6, 2.6],
-  [RIM_INNER + 2.2, 5],
-  [RIM_INNER + 5, 7.4],
-  [RIM_INNER + 10, 10.2],
-  [RIM_INNER + 16, 12.6],
-  [RIM_INNER + 23, 14.2],
-  [RIM_INNER + 30, 14.8],
+  [273, 0],
+  [273.6, 2.6],
+  [275.2, 5],
+  [278, 7.4],
+  [283, 10.2],
+  [289, 12.6],
+  [296, 14.2],
+  [303, 14.8],
   [RIM_OUTER - 1.6, 14.2],
   [RIM_OUTER, 12.9],
 ];
 
-function rimDepth(radius: number): number {
-  const i = RIM_PROFILE.findIndex(([r]) => r >= radius);
-  if (i <= 0) return 0;
-  const [r0, z0] = RIM_PROFILE[i - 1];
-  const [r1, z1] = RIM_PROFILE[i];
-  return z0 + ((z1 - z0) * (radius - r0)) / (r1 - r0);
+export interface Rim {
+  /** Where the spokes end */
+  inner: number;
+  /** Half width, from the inner to the outer radius */
+  profile: [number, number][];
+  /** Of the bead seats and of the well between them */
+  inside: [number, number][];
 }
 
-function addRim(part: Part, m: Materials) {
-  // Hookless bead seats, and the well in the middle
-  const inside: [number, number][] = [
-    [RIM_OUTER - 0.4, 12.4],
-    [RIM_RADIUS, 12.4],
-    [RIM_RADIUS - 1, 7],
-    [RIM_RADIUS - 4, 5],
-  ];
-  const half = [...RIM_PROFILE, ...inside];
+/** Carbon rim; narrow: 1 for a rim of 25 mm inside, for the road */
+export function carbonRim(depth: number, narrow = 1): Rim {
+  const scaled = (points: [number, number][], stretch: number) =>
+    points.map(([r, z]): [number, number] => [
+      RIM_OUTER - (RIM_OUTER - r) * stretch,
+      z * narrow,
+    ]);
+  return {
+    inner: RIM_OUTER - depth,
+    profile: scaled(RIM_PROFILE, depth / 44),
+    // Hookless bead seats, and the well in the middle
+    inside: scaled(
+      [
+        [RIM_OUTER - 0.4, 12.4],
+        [RIM_RADIUS, 12.4],
+        [RIM_RADIUS - 1, 7],
+        [RIM_RADIUS - 4, 5],
+      ],
+      1,
+    ),
+  };
+}
+
+const ROAD_RIM = carbonRim(44);
+
+export function addRim(part: Part, m: Materials, rim: Rim) {
+  const rimDepth = (radius: number): number => {
+    const i = rim.profile.findIndex(([r]) => r >= radius);
+    if (i <= 0) return 0;
+    const [r0, z0] = rim.profile[i - 1];
+    const [r1, z1] = rim.profile[i];
+    return z0 + ((z1 - z0) * (radius - r0)) / (r1 - r0);
+  };
+  const half = [...rim.profile, ...rim.inside];
   const profile: [number, number][] = [
     ...half,
     ...half
@@ -206,7 +246,7 @@ function addRim(part: Part, m: Materials) {
   for (const side of [1, -1] as const) {
     for (const angle of [0, Math.PI]) {
       part.add(
-        arcDecal("BIKE3D", angle, RIM_INNER + 24, side, rimDepth, {
+        arcDecal("BIKE3D", angle, rim.inner + 24, side, rimDepth, {
           height: 19,
           color: "#6d7075",
           font: "italic 800 $px sans-serif",
@@ -235,29 +275,34 @@ function addRim(part: Part, m: Materials) {
     ),
     m.black,
   );
-  valve.position.y = RIM_INNER + 0.6;
+  valve.position.y = rim.inner + 0.6;
   valve.rotation.x = Math.PI / 2;
 }
 
-function addSpokes(part: Part, m: Materials, hub: HubSpec) {
+export function addSpokes(
+  part: Part,
+  m: Materials,
+  { flanges, spokes }: SpokedHub,
+  rim: Rim,
+) {
   const ends: THREE.Matrix4[] = [];
   const blades: THREE.Matrix4[] = [];
   const nipples: THREE.Matrix4[] = [];
   const heads: THREE.Matrix4[] = [];
   // On each flange, the holes are as far apart as the crossed spokes
-  const turn = (CROSSINGS * 2 * Math.PI) / (SPOKES / 2);
-  for (let i = 0; i < SPOKES; i++) {
+  const turn = (CROSSINGS * 2 * Math.PI) / (spokes / 2);
+  for (let i = 0; i < spokes; i++) {
     // Shifted by half a spoke to leave room for the valve
-    const rimAngle = Math.PI / 2 + ((i + 0.5) * 2 * Math.PI) / SPOKES;
+    const rimAngle = Math.PI / 2 + ((i + 0.5) * 2 * Math.PI) / spokes;
     const drive = i % 2;
     const leading = Math.floor(i / 2) % 2 ? 1 : -1;
-    const { z, radius } = hub.flanges[drive];
+    const { z, radius } = flanges[drive];
     const hole = rimAngle + leading * turn;
     // J-bend: one spoke out of two goes out of the flange, its head is inside
     const out = (drive ? 1 : -1) * leading;
     const lying = z + out * (FLANGE_HALF + SPOKE_RADIUS + 0.05);
     const elbow = polar(radius, hole, lying);
-    const nipple = polar(RIM_INNER + 1, rimAngle, drive ? 1.2 : -1.2);
+    const nipple = polar(rim.inner + 1, rimAngle, drive ? 1.2 : -1.2);
     // Lies on the flange up to its edge: straight, it would go through it
     const heading = nipple.clone().sub(elbow).setZ(0).normalize();
     const along = elbow.dot(heading);
@@ -495,9 +540,14 @@ export function createRoadWheel(
 ): Part {
   const hub = position === "front" ? FRONT_HUB : REAR_HUB;
   const part = new Part();
-  addTire(part, m, tireWidth);
-  addRim(part, m);
-  addSpokes(part, m, hub);
+  addTire(part, tireWidth, {
+    casing: m.tanwall,
+    tread: treadMaterial(m),
+    name: "TUBELESS",
+    color: "#33241a",
+  });
+  addRim(part, m, ROAD_RIM);
+  addSpokes(part, m, hub, ROAD_RIM);
   addHub(part, m, hub);
   if (rotor) addRotor(part, m, hub.rotorZ);
   return part;

@@ -35,9 +35,9 @@ const OUTWARD = v3(0, 0, 1);
 const INWARD = v3(0, 0, -1);
 
 /** Outer face of the crank arms at the pedals: half of the Q factor */
-const PEDAL_FACE = 74;
+export const PEDAL_FACE = 74;
 /** Outer face of the crank arms at the spindle */
-const HUB_FACE = 66;
+export const HUB_FACE = 66;
 
 /** Index of the seat at an angle of a sprocket */
 const seatAt = ({ teeth, offset }: Sprocket, angle: number): number => {
@@ -176,7 +176,7 @@ export function createRoadCrankset(
 }
 
 /** Bearing cups screwed in the frame, with the notches of their tool */
-function addCups(part: Part, m: Materials): void {
+export function addCups(part: Part, m: Materials): void {
   const outline = (r: number, depth: number) =>
     new THREE.Shape(
       Array.from({ length: 192 }, (_, i) => {

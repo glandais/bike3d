@@ -37,6 +37,8 @@ import {
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
 import { preparedSkins } from "./road/prepare.ts";
 import { createRoadWheel } from "./road/wheel.ts";
+import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";
+import { createDiscCrankset } from "./track/disc-crankset.ts";
 import { at } from "./shapes.ts";
 import { type SkinRequest, type Skins, sameSkins, skinsOf } from "./skins.ts";
 import { ROAD_MODELS } from "./road-models.ts";
@@ -224,13 +226,14 @@ export class Bike extends THREE.Group {
     this.rearDerailleur.visible = style === "road";
     this.frontDerailleur.visible = style === "road";
     const rings = style === "track" ? chainring : spec.parts;
-    this.crankset.build([style, rings, p.crankLength], () =>
-      only(
-        style === "track"
-          ? createTrackCrankset(m, chainring, p.crankLength)
-          : createRoadCrankset(m, spec.parts, p.crankLength),
-      ),
-    );
+    const modern = style === "track" && trackModel(spec.model)?.modern;
+    this.crankset.build([style, modern, rings, p.crankLength], () => {
+      if (style === "road") {
+        return only(createRoadCrankset(m, spec.parts, p.crankLength));
+      }
+      const create = modern ? createDiscCrankset : createTrackCrankset;
+      return only(create(m, chainring, p.crankLength));
+    });
 
     this.skeleton.geometry.setFromPoints(
       [
@@ -253,16 +256,23 @@ export class Bike extends THREE.Group {
     if (model) this.updateRealFrame(spec, model);
     else this.updateSteelFrame(spec);
     this.rearAxle.build(["track"], () => only(createRearAxle(m)));
-    for (const wheel of [this.frontWheel, this.rearWheel]) {
-      wheel.build(["track", p.tireWidth], () =>
-        only(createTrackWheel(m, p.tireWidth)),
+    const modern = model?.modern;
+    for (const position of ["front", "rear"] as const) {
+      const wheel = position === "front" ? this.frontWheel : this.rearWheel;
+      wheel.build(["track", modern, p.tireWidth], () =>
+        only(
+          modern
+            ? createCarbonTrackWheel(m, position, p.tireWidth)
+            : createTrackWheel(m, p.tireWidth),
+        ),
       );
     }
     this.sprocket.build(["track", sprocket], () =>
       only(createTrackSprocket(m, sprocket)),
     );
     this.pedals.forEach((slot, i) =>
-      slot.build(["track"], () => {
+      slot.build(["track", modern], () => {
+        if (modern) return only(createRoadPedal(m, i ? -1 : 1));
         const pedal = createTrackPedal(m);
         pedal.scale.z = i ? -1 : 1;
         return only(pedal);

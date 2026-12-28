@@ -18,7 +18,8 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 - Wheelbase, trail, front center and other deduced values, with warnings when
   something does not fit
 - Presets of ten real track and road bikes, from their published charts, drawn
-  like the real ones: frame, fork, seatpost, cockpit
+  like the real ones: frame, fork, seatpost, cockpit; the Look and the Langster
+  also have a modern track crankset and carbon track wheels
 
 ### Road drivetrain
 

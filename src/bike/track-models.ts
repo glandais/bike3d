@@ -16,6 +16,7 @@ import { STEAMROLLER_MODEL } from "./surly/model.ts";
 /** Real track bikes, whose frame, seatpost and cockpit are drawn like theirs */
 export const TRACK_MODELS: Record<RealTrackBike, TrackModel> = {
   "look-875": {
+    modern: true,
     geometry: lookGeometry,
     frame: createLookFrame,
     seatpost: createLookSeatpost,
