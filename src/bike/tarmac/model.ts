@@ -6,14 +6,11 @@ import {
   createMouldedStem,
 } from "../carbon/stem.ts";
 import { brand } from "../langster/artwork.ts";
-import {
-  type SaddleShape,
-  clampPosition,
-  createMetalSaddle,
-} from "../metal/seat.ts";
+import { clampPosition, createMetalSaddle } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
 import { type BarShape, createHandlebar } from "../road/cockpit.ts";
 import { SRAM_HOOD } from "../road/hoods.ts";
+import { POWER } from "../road/saddles.ts";
 import { Part, splined } from "../shapes.ts";
 import { NAME, headLogo } from "./artwork.ts";
 import { TARMAC } from "./shape.ts";
@@ -37,44 +34,6 @@ const POST: AeroPost = {
   barrel: { radius: 14, y: -2, half: 26.5 },
   bolts: [-17, 19],
   material: "bareCarbon",
-};
-
-/** Power, with its short nose */
-const SADDLE: SaddleShape = {
-  top: [
-    [-119, 51],
-    [-111, 55],
-    [-76, 45.5],
-    [-46, 39.5],
-    [-10, 37],
-    [31, 37],
-    [73, 37.5],
-    [94, 37],
-    [112, 30],
-    [121, 18],
-  ],
-  bottom: [
-    [-119, 45],
-    [-90, 28],
-    [-64, 13],
-    [-40, 7],
-    [-10, 12],
-    [13, 19],
-    [55, 24],
-    [91, 24],
-    [121, 14],
-  ],
-  width: [
-    [-119, 52],
-    [-104, 66],
-    [-76, 71.5],
-    [-45, 64],
-    [-10, 42],
-    [30, 27],
-    [75, 21.5],
-    [121, 19],
-  ],
-  rail: "crank",
 };
 
 /** Shallow bend: 75 mm of reach, 125 mm of drop */
@@ -217,7 +176,7 @@ export const TARMAC_MODEL: RoadModel = {
     part.add(createMouldedStem(m, g, STEM), bar);
     return part;
   },
-  saddle: (m) => createMetalSaddle(m, SADDLE),
+  saddle: (m) => createMetalSaddle(m, POWER),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
   braze: true,
 };

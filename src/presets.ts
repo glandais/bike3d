@@ -195,6 +195,8 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2020,
     style: "road",
+    model: "venge",
+    paint: "#d2d7de",
     drivetrain: { groupset: "sram-force", rings: 1, cassette: "10-33" },
     params: {
       stack: 534,

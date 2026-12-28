@@ -39,6 +39,8 @@ export interface Gasket {
   height: number;
   /** Length of its tongue on the top tube, 0: none */
   tongue: number;
+  /** Of the tongue, above the top tube alone */
+  raise?: number;
 }
 
 function addGasket(
@@ -46,7 +48,7 @@ function addGasket(
   m: Materials,
   g: BikeGeometry,
   { top }: CarbonTubes,
-  { rear, front, width, height, tongue }: Gasket,
+  { rear, front, width, height, tongue, raise = 0 }: Gasket,
 ): void {
   const collar = part.solid(
     sweep(curveThrough([v3(0, 0, -1), v3(0, 0, height)]), {
@@ -68,7 +70,7 @@ function addGasket(
   const points = Array.from({ length: 9 }, (_, i) => {
     const t = start + ((tongue + 6) * i) / 8 / top.length;
     const { axis, out } = top.point(Math.max(0.001, t), Math.PI / 2);
-    return axis.add(out);
+    return axis.addScaledVector(out, 1 + raise / out.length());
   });
   part.solid(
     sweep(curveThrough(points), {

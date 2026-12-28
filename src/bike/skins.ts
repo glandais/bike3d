@@ -9,6 +9,7 @@ import { type MetalShape, computeMetalSkins } from "./metal/skins.ts";
 import { type Skins, computeSkins } from "./road/skins.ts";
 import { STEAMROLLER } from "./surly/shape.ts";
 import { TARMAC } from "./tarmac/shape.ts";
+import { VENGE } from "./venge/shape.ts";
 
 export type { Skins } from "./road/skins.ts";
 
@@ -29,6 +30,7 @@ const METAL: Record<Exclude<RealTrackBike, "look-875">, MetalShape> = {
 
 const CARBON: Record<RealRoadBike, CarbonShape> = {
   "tarmac-sl8": TARMAC,
+  venge: VENGE,
 };
 
 export function skinsOf({ model, geometry, travel }: SkinRequest): Skins {

@@ -18,7 +18,7 @@ export type RealTrackBike =
   | "big-block"
   | "steamroller";
 
-export type RealRoadBike = "tarmac-sl8";
+export type RealRoadBike = "tarmac-sl8" | "venge";
 
 /** What the frame and its cockpit look like; custom: the one of the style */
 export type BikeModel = "custom" | RealTrackBike | RealRoadBike;

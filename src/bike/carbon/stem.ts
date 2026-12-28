@@ -141,7 +141,7 @@ export function createMouldedStem(
         barrel([0, 0, -half], [0, 0, half], radius, 1.8),
         ...ears(-6, 6),
       );
-      const cut = [bore, box([40, 0, 0], [40.5, 70, 70], 0.1)].map((tool) =>
+      const cut = [bore, box([40, 0, 0], [40.5, by + 6, 70], 0.1)].map((tool) =>
         placed(front, tool),
       );
       solid = carve(0.8, melt(8, solid, placed(front, around)), ...cut);
