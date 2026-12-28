@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { v3 } from "../bike/shapes.ts";
 import type { Insets } from "../ui/panel.ts";
+import type { Rect } from "./frame.ts";
 import type { Sample } from "./samples.ts";
 
 export type ViewName =
@@ -136,6 +137,14 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 /** Radius of the hole of the lens, mm: small, for most of the bike to stay sharp */
 const APERTURE = 3;
 
+const UP = v3(0, 1, 0);
+
+/** The camera does not go further, unless the bike would not fit, mm */
+const FURTHEST = 7000;
+/** What is closer is not drawn, mm; a share of the distance when it is far */
+const NEAR = 10;
+const NEAR_SHARE = 0.01;
+
 /** Duration of the move between two views, in ms */
 const TRANSITION = 700;
 
@@ -144,8 +153,8 @@ export class BikeCamera {
   camera: THREE.PerspectiveCamera = new THREE.PerspectiveCamera(
     26,
     1,
-    10,
-    14000,
+    NEAR,
+    2 * FURTHEST,
   );
   controls: OrbitControls;
 
@@ -161,8 +170,14 @@ export class BikeCamera {
   private height: number = 1;
   /** Hidden by the panels */
   private insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
+  /** The image of a photo is as small as it is */
+  private strict = false;
+  /** The part of the page which is drawn, and its width in pixels; or all */
+  private crop: { frame: Rect; pixels: number } | null = null;
   private transition: { from: Placement; to: Placement; time: number } | null =
     null;
+  /** Where a turn around the bike started from */
+  private turned: ViewName | null = null;
   private followed: THREE.Vector3 | null = null;
   /** Since the last update; the controls also move the camera by themselves */
   private moved = false;
@@ -173,12 +188,13 @@ export class BikeCamera {
     this.controls.dampingFactor = 0.12;
     this.controls.zoomToCursor = true;
     this.controls.minDistance = 70;
-    this.controls.maxDistance = 7000;
+    this.controls.maxDistance = FURTHEST;
     // Stay above the floor
     this.controls.maxPolarAngle = Math.PI / 2;
     this.controls.addEventListener("change", () => (this.moved = true));
     this.controls.addEventListener("start", () => {
       this.view = null;
+      this.turned = null;
       this.transition = null;
     });
   }
@@ -190,21 +206,36 @@ export class BikeCamera {
     this.reframe();
   }
 
-  /** What the panels hide on each side; false when nothing changed */
-  setInsets(next: Insets): boolean {
+  /**
+   * What the panels hide on each side; strict: even if little is left. False
+   * when nothing changed.
+   */
+  setInsets(next: Insets, strict = false): boolean {
     const { insets } = this;
     const sides = ["left", "right", "top", "bottom"] as const;
-    if (sides.every((side) => insets[side] === next[side])) return false;
+    if (
+      strict === this.strict &&
+      sides.every((side) => insets[side] === next[side])
+    ) {
+      return false;
+    }
+    this.strict = strict;
     this.insets = { ...next };
     this.reframe();
     return true;
   }
 
+  /** Draws only a part of the page, for a photo or a video; null for all */
+  setCrop(frame: Rect | null, pixels = 1): void {
+    this.crop = frame && { frame, pixels };
+    this.reframe();
+  }
+
   /** The insets, but for the ones which would leave too little to see */
   private get hidden(): Insets {
     const { left, right, top, bottom } = this.insets;
-    const wide = this.width - left - right > 240;
-    const high = this.height - top - bottom > 120;
+    const wide = this.strict || this.width - left - right > 240;
+    const high = this.strict || this.height - top - bottom > 120;
     return {
       left: wide ? left : 0,
       right: wide ? right : 0,
@@ -218,7 +249,20 @@ export class BikeCamera {
     const { left, right, top, bottom } = this.hidden;
     const x = (right - left) / 2;
     const y = (bottom - top) / 2;
-    this.camera.setViewOffset(width, height, x, y, width, height);
+    const drawn = this.crop?.frame ?? { left: 0, top: 0, width, height };
+    this.camera.setViewOffset(
+      width,
+      height,
+      x + drawn.left,
+      y + drawn.top,
+      drawn.width,
+      drawn.height,
+    );
+    // The whole bike has to fit in a narrow image
+    this.controls.maxDistance = Math.max(
+      FURTHEST,
+      1.2 * this.getDistance(...WHOLE),
+    );
     if (!this.view) return;
     if (this.transition) this.transition.to = this.placementOf(this.view);
     else this.setView(this.view, false);
@@ -293,6 +337,30 @@ export class BikeCamera {
     });
   }
 
+  /** Whether it goes to a view */
+  get travelling(): boolean {
+    return this.transition !== null;
+  }
+
+  /** To call before the first orbit: the view is the one of the start */
+  startTurn(): void {
+    this.turned = this.view;
+    this.view = null;
+  }
+
+  /** Goes back to the view of the start, unless another one was chosen */
+  endTurn(): void {
+    if (this.turned && !this.view) this.setView(this.turned, true);
+    this.turned = null;
+  }
+
+  /** Turns around the target, angle in radians */
+  orbit(angle: number): void {
+    const { position } = this.camera;
+    const { target } = this.controls;
+    position.sub(target).applyAxisAngle(UP, angle).add(target);
+  }
+
   /** Turns around another point, seen from the same direction */
   setTarget(target: THREE.Vector3): void {
     this.view = null;
@@ -308,9 +376,9 @@ export class BikeCamera {
     focus: THREE.Vector3,
     draw: () => void,
   ): void {
-    const { camera, width, height } = this;
+    const { camera, height, crop } = this;
     const position = camera.position.clone();
-    const { offsetX, offsetY } = camera.view!;
+    const view = { ...camera.view! };
     const [right, up, back] = [v3(), v3(), v3()];
     camera.matrixWorld.extractBasis(right, up, back);
     const depth = Math.max(position.clone().sub(focus).dot(back), camera.near);
@@ -320,15 +388,17 @@ export class BikeCamera {
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const scale = height / 2 / tan / depth;
     // The image may have more pixels than the page
-    const dot = 1 / Math.min(window.devicePixelRatio, 2);
+    const dot = crop
+      ? crop.frame.width / crop.pixels
+      : 1 / Math.min(window.devicePixelRatio, 2);
     const shift = (dx: number, dy: number) =>
       camera.setViewOffset(
-        width,
-        height,
-        offsetX + dx,
-        offsetY + dy,
-        width,
-        height,
+        view.fullWidth,
+        view.fullHeight,
+        view.offsetX + dx,
+        view.offsetY + dy,
+        view.width,
+        view.height,
       );
     shift(pixel[0] * dot - x * scale, pixel[1] * dot + y * scale);
     draw();
@@ -364,6 +434,17 @@ export class BikeCamera {
       width / (this.width - left - right),
     );
     return (scale * this.height) / 2 / tan;
+  }
+
+  /** From far away, the depths would not be precise enough for the decals */
+  private fitDepth(): void {
+    const { camera } = this;
+    const distance = camera.position.distanceTo(this.controls.target);
+    const near = distance > FURTHEST ? NEAR_SHARE * distance : NEAR;
+    const far = Math.max(2 * FURTHEST, distance + FURTHEST);
+    if (near === camera.near && far === camera.far) return;
+    Object.assign(camera, { near, far });
+    camera.updateProjectionMatrix();
   }
 
   private place({ target, yaw, pitch, distance }: Placement): void {
@@ -416,6 +497,7 @@ export class BikeCamera {
       if (k >= 1) this.transition = null;
     }
     this.controls.update();
+    this.fitDepth();
     if (rivet) this.camera.rotateZ(linkAngle);
     const { moved } = this;
     this.moved = false;

@@ -77,6 +77,11 @@ export class Exposure {
     return this.count === SAMPLES;
   }
 
+  /** Part of the images which are already added */
+  get share(): number {
+    return this.count / SAMPLES;
+  }
+
   /** Something changed: to call after the plain image is drawn */
   restart(): void {
     this.count = 0;

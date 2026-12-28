@@ -20,10 +20,17 @@ interface Actions {
   undo: () => void;
   redo: () => void;
   help: () => void;
+  shoot: () => void;
 }
 
 /** The arrows, which shift gears, are in shifter.ts */
-export function setupKeys({ playPause, undo, redo, help }: Actions): void {
+export function setupKeys({
+  playPause,
+  undo,
+  redo,
+  help,
+  shoot,
+}: Actions): void {
   document.addEventListener("keydown", (e) => {
     const { target } = e;
     if (e.defaultPrevented || e.altKey || needsKeys(target) || isDialogOpen()) {
@@ -46,6 +53,7 @@ export function setupKeys({ playPause, undo, redo, help }: Actions): void {
       target.closest("button, input, summary") !== null;
     if (key === "p" || (key === " " && !onControl)) act(playPause);
     if (key === "?") act(help);
+    if (key === "c") act(shoot);
     // The place of the key: digits need Shift on a French keyboard
     const digit = e.code.match(/^(?:Digit|Numpad)([1-9])$/)?.[1];
     const views = byId("views").querySelectorAll<HTMLElement>(

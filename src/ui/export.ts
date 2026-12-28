@@ -37,7 +37,7 @@ function trace(
   }).finally(() => worker.terminate());
 }
 
-function download(name: string, content: BlobPart, type: string): void {
+export function download(name: string, content: BlobPart, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = Object.assign(document.createElement("a"), {
     href: url,

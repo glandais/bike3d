@@ -105,10 +105,32 @@ export const en = {
       ["P or Space", "Pause and play"],
       ["↑ ↓", "Harder, easier gear (road)"],
       ["← →", "Small, big chainring (road)"],
+      ["C", "Photos and videos; Esc to leave"],
       ["Ctrl + Z", "Undo; with Shift, redo"],
       ["Click on a value", "Write it exactly"],
       ["?", "This help"],
     ] as [keys: string, action: string][],
+  },
+
+  /** The mode which makes images of the bike */
+  shooting: {
+    title: "Photos and videos",
+    open: "Photos and videos (C)",
+    leave: "Leave (Esc)",
+    photo: "Photo",
+    film: "Video",
+    format: "Format",
+    size: "Size",
+    camera: "Camera",
+    cameras: { turn: "Whole turn", free: "By hand" },
+    duration: "Duration",
+    seconds: (s: number) => `${s} s`,
+    take: "Take the photo",
+    record: "Record",
+    stop: "Stop",
+    stopAfter: (s: number) => `Stop · ${s} s`,
+    exposing: "Taking the photo…",
+    failed: "The image could not be made: try a smaller size",
   },
 
   explain: {

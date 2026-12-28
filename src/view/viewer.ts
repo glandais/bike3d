@@ -16,6 +16,8 @@ import { Assembly } from "./assembly.ts";
 import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
 import { PHONE } from "./device.ts";
 import { Exposure } from "./exposure.ts";
+import { startFilm } from "./film.ts";
+import type { Rect, Size } from "./frame.ts";
 import { Occlusion } from "./occlusion.ts";
 import { Lighter } from "./lighter.ts";
 import { Resolution } from "./resolution.ts";
@@ -50,6 +52,15 @@ export class Viewer {
   /** In the last image, which was blurred */
   private moving = false;
   private dirty = true;
+  /** The part of the page which a photo or a video shows */
+  private frame: Rect | null = null;
+  /** Of the photo or of the video which is made: the canvas only draws it */
+  private shot: Size | null = null;
+  /** A photo is made of what was shown: nothing moves */
+  private held = false;
+  /** A whole turn around the bike, ms */
+  private turn: { duration: number; time: number; end: () => void } | null =
+    null;
   private readonly assembly: Assembly;
   /** The new bike is not ready to be drawn */
   private compiling = false;
@@ -86,14 +97,147 @@ export class Viewer {
 
   private resize(): void {
     const { clientWidth, clientHeight } = this.container;
-    this.setScale(this.resolution.level.scale);
-    this.renderer.setSize(clientWidth, clientHeight);
+    if (!this.shot) {
+      this.setScale(this.resolution.level.scale);
+      this.renderer.setSize(clientWidth, clientHeight);
+    }
     this.camera.resize(clientWidth, clientHeight);
     this.invalidate();
   }
 
+  /** What a photo or a video would show; null when none can be made */
+  setFrame(frame: Rect | null): void {
+    this.frame = frame;
+    if (this.shot) this.placeShot();
+  }
+
+  /** The canvas is only as large as the frame, with the pixels of the file */
+  private startShot(size: Size): void {
+    if (!this.frame) throw new Error("No frame");
+    this.shot = size;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(size.width, size.height, false);
+    this.placeShot();
+    const { drawingBufferWidth, drawingBufferHeight } =
+      this.renderer.getContext();
+    if (
+      drawingBufferWidth !== size.width ||
+      drawingBufferHeight !== size.height
+    ) {
+      throw new Error("Image too large for this device");
+    }
+  }
+
+  private placeShot(): void {
+    const { frame, shot } = this;
+    if (!frame || !shot) return;
+    const { style } = this.renderer.domElement;
+    style.position = "absolute";
+    for (const key of ["left", "top", "width", "height"] as const) {
+      style[key] = `${frame[key]}px`;
+    }
+    this.camera.setCrop(frame, shot.width);
+    this.invalidate();
+  }
+
+  private endShot(): void {
+    this.shot = null;
+    const { style } = this.renderer.domElement;
+    style.position = style.left = style.top = "";
+    this.camera.setCrop(null);
+    this.resize();
+  }
+
+  /** Once nothing is built or computed, and the camera is where it goes */
+  private async settled(): Promise<void> {
+    await this.ready();
+    while (
+      this.dirty ||
+      this.assembly.busy ||
+      this.occlusion.busy ||
+      this.lighter.busy ||
+      this.camera.travelling
+    ) {
+      await new Promise(requestAnimationFrame);
+    }
+  }
+
+  /** A long exposure of what the frame shows; onStep: share which is done */
+  async photo(
+    size: Size,
+    following: boolean,
+    onStep: (share: number) => void,
+  ): Promise<Blob> {
+    await this.settled();
+    const { controls } = this.camera;
+    this.held = true;
+    controls.enabled = false;
+    try {
+      this.startShot(size);
+      this.exposure.restart();
+      this.expose(following);
+      while (!this.exposure.done) {
+        onStep(this.exposure.share);
+        await new Promise(requestAnimationFrame);
+        this.expose(following);
+      }
+      // At once: the canvas does not keep its image
+      const { domElement } = this.renderer;
+      return await new Promise<Blob>((resolve, reject) =>
+        domElement.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error("No image"))),
+          "image/png",
+        ),
+      );
+    } finally {
+      this.held = false;
+      controls.enabled = true;
+      this.exposure.restart();
+      this.endShot();
+    }
+  }
+
+  /**
+   * Films what the frame shows until it is stopped, or for a whole turn around
+   * the bike; turn: its duration, ms. Null when it was stopped before it began.
+   */
+  async film(
+    size: Size,
+    turn: number | null,
+    stop: AbortSignal,
+    onStart: () => void,
+  ): Promise<Blob | null> {
+    await this.settled();
+    if (stop.aborted) return null;
+    try {
+      this.startShot(size);
+      // The film starts with a whole image
+      await this.ready();
+      const film = startFilm(this.renderer.domElement, size);
+      onStart();
+      const ended = new Promise<void>((resolve) => {
+        if (stop.aborted) resolve();
+        stop.addEventListener("abort", () => resolve(), { once: true });
+        if (turn === null) return;
+        this.camera.startTurn();
+        this.turn = { duration: turn, time: 0, end: resolve };
+      });
+      await Promise.race([ended, film.done]);
+      this.turn = null;
+      await painted();
+      film.stop();
+      return await film.done;
+    } finally {
+      this.turn = null;
+      this.endShot();
+      this.camera.endTurn();
+    }
+  }
+
   /** scale: part of the pixels of the screen; false when nothing changed */
   private setScale(scale: number): boolean {
+    // Those of a photo or of a video are chosen
+    if (this.shot) return false;
     const ratio = scale * Math.min(window.devicePixelRatio, 2);
     if (ratio === this.renderer.getPixelRatio()) return false;
     this.renderer.setPixelRatio(ratio);
@@ -171,8 +315,8 @@ export class Viewer {
   }
 
   /** What the panels hide on each side */
-  setInsets(insets: Insets): void {
-    if (this.camera.setInsets(insets)) this.invalidate();
+  setInsets(insets: Insets, strict = false): void {
+    if (this.camera.setInsets(insets, strict)) this.invalidate();
   }
 
   /** Asks for a new image, needed when nothing moves */
@@ -231,6 +375,7 @@ export class Viewer {
     display: Display,
     { moving, following }: { moving: boolean; following: boolean },
   ): void {
+    if (this.held) return;
     const start = performance.now();
     // The previous bike does not move in the drivetrain of the next one
     const still = this.assembly.replacing;
@@ -247,6 +392,9 @@ export class Viewer {
     }
     if (this.lighter.step(dt)) this.dirty = true;
     if (this.occlusion.step(dt)) this.dirty = true;
+    // A film needs all its images, even when they are the same
+    if (this.shot) this.dirty = true;
+    this.advanceTurn(dt);
     const viewMoved = this.camera.update(dt, followed, linkAngle);
     // The wheels are sharp again once they stop
     if (this.moving && !moving) this.dirty = true;
@@ -264,7 +412,12 @@ export class Viewer {
       return;
     }
     // These other works also take time
-    if (this.occlusion.busy || this.lighter.busy || !this.drawing) {
+    if (
+      this.occlusion.busy ||
+      this.lighter.busy ||
+      this.shot ||
+      !this.drawing
+    ) {
       this.resolution.pause();
     } else this.resolution.add(dt);
     this.drawing = true;
@@ -290,10 +443,22 @@ export class Viewer {
     this.drawDuration = performance.now() - start;
   }
 
+  private advanceTurn(dt: number): void {
+    const { turn } = this;
+    if (!turn || turn.time >= turn.duration) return;
+    const step = Math.min(dt, turn.duration - turn.time);
+    turn.time += step;
+    this.camera.orbit((2 * Math.PI * step) / turn.duration);
+    if (turn.time >= turn.duration) turn.end();
+  }
+
   /** details: size of the ones which are left out, pixels */
   private draw(details = 1): void {
     const { camera } = this.camera;
-    this.lighter.aim(camera, this.renderer.domElement.height / details);
+    const { fullHeight, height } = camera.view!;
+    // Of the whole page, if it had the pixels of the photo
+    const pixels = (this.renderer.domElement.height * fullHeight) / height;
+    this.lighter.aim(camera, pixels / details);
     this.renderer.render(this.scene, camera);
   }
 

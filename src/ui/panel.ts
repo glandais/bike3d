@@ -51,8 +51,9 @@ function setupTabs(): void {
 /**
  * Settings on the left, or in a sheet at the bottom of a phone, and finder.
  * What is over the scene stays between them; tells how much of it is hidden.
+ * Returns what to call when the photo mode, which hides them, starts or ends.
  */
-export function setupPanels(onInsets: (insets: Insets) => void): void {
+export function setupPanels(onInsets: (insets: Insets) => void): () => void {
   const panel = byId("panel");
   const content = byId("panel-content");
   const button = byId("fold");
@@ -63,8 +64,9 @@ export function setupPanels(onInsets: (insets: Insets) => void): void {
 
   const layout = () => {
     const { innerWidth, innerHeight } = window;
-    const open = !content.hidden;
-    const finding = !finder.hidden;
+    const shooting = root.classList.contains("shooting");
+    const open = !content.hidden && !shooting;
+    const finding = !finder.hidden && !shooting;
     // The finder takes the place of the settings
     const covered = finding && innerWidth < BOTH_PANELS;
     panel.inert = covered;
@@ -72,7 +74,9 @@ export function setupPanels(onInsets: (insets: Insets) => void): void {
     root.classList.toggle("sheet", phone.matches && (open || finding));
 
     let [left, right, bottom, start] = [GAP, GAP, GAP, 0];
-    if (phone.matches) {
+    if (shooting) {
+      // The whole page is for the image
+    } else if (phone.matches) {
       const sheet = finding ? finder : panel;
       bottom = innerHeight - sheet.getBoundingClientRect().top + GAP;
     } else {
@@ -109,4 +113,5 @@ export function setupPanels(onInsets: (insets: Insets) => void): void {
   for (const element of [panel, views, dock]) sizes.observe(element);
   setupTabs();
   adapt();
+  return layout;
 }

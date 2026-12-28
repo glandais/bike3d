@@ -49,8 +49,11 @@ void main() {
       height.value = size.y;
       const view = (camera as THREE.PerspectiveCamera).view;
       if (!view?.enabled) return;
-      middle.x -= (view.offsetX * size.x) / view.fullWidth;
-      middle.y += (view.offsetY * size.y) / view.fullHeight;
+      // A photo is only a part of the page
+      const scale = size.y / view.height;
+      height.value = view.fullHeight * scale;
+      middle.x = (view.fullWidth / 2 - view.offsetX) * scale;
+      middle.y = size.y - (view.fullHeight / 2 - view.offsetY) * scale;
     };
   }
 }

@@ -826,6 +826,60 @@ dd,
   white-space: nowrap;
 }
 
+/* Photos and videos: the image, and what is around it */
+#frame {
+  position: fixed;
+  outline: 1px solid rgb(255 255 255 / 80%);
+  box-shadow: 0 0 0 200vmax rgb(20 30 40 / 45%);
+  pointer-events: none;
+}
+
+.shooting :is(#panel, #finder, #hud),
+.shooting:not(.filming) #gears,
+:root:not(.shooting) #shooting {
+  display: none;
+}
+
+#shooting,
+#shooting-settings,
+#shooting-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+}
+
+#shooting {
+  padding-bottom: 6px;
+}
+
+#shooting-settings[inert] > * {
+  opacity: 0.4;
+}
+
+#shooting .select {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+
+#shooting .select select {
+  width: auto;
+}
+
+/* The same width with the time of the film: the image must not move */
+#shutter {
+  width: auto;
+  min-width: 150px;
+  font-variant-numeric: tabular-nums;
+}
+
+#shutter.recording,
+#shutter.recording:hover {
+  background: var(--bad);
+}
+
 /* Finder */
 #finder {
   position: fixed;
@@ -1098,6 +1152,18 @@ summary {
   }
 }
 
+@container (max-width: 640px) {
+  /* The settings on a line of their own */
+  #shooting-settings {
+    display: contents;
+  }
+
+  #shooting-options {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 @container (max-width: 480px) {
   #dock {
     width: 100%;
@@ -1183,6 +1249,16 @@ summary {
 
 /* A phone on its side: the settings scroll as a whole */
 @media (max-height: 499px) {
+  /* The values are enough, and the image needs the height */
+  #shooting .select .name {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .filming #gears {
+    display: none;
+  }
+
   #panel-content {
     display: block;
     overflow-y: auto;

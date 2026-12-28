@@ -60,6 +60,7 @@ import { setupKeys } from "./ui/keys.ts";
 import { setupPanels } from "./ui/panel.ts";
 import { Progress } from "./ui/progress.ts";
 import { Shifter } from "./ui/shifter.ts";
+import { setupShooting } from "./ui/shooting.ts";
 import { live, translatePage } from "./ui/texts.ts";
 import type { ViewName } from "./view/camera.ts";
 import { PHONE } from "./view/device.ts";
@@ -842,7 +843,13 @@ function setupControls(): void {
     refresh();
     viewer.invalidate();
   });
-  setupKeys({ playPause, undo, redo, help: setupHelp() });
+  setupKeys({
+    playPause,
+    undo,
+    redo,
+    help: setupHelp(),
+    shoot: shooting.toggle,
+  });
   // They reach the document last: the state is already the new one
   for (const type of ["change", "click", "keyup"]) {
     document.addEventListener(type, (e) => record(e.target));
@@ -989,6 +996,17 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+let layout = () => {};
+const { shooting, refresh: refreshShooting } = setupShooting({
+  viewer,
+  layout: () => layout(),
+  name: bikeName,
+  following: () => state.followPin,
+  notify,
+  progress,
+});
+refreshers.push(refreshShooting);
+
 translatePage();
 setupControls();
 restart();
@@ -1004,7 +1022,7 @@ onLanguage(() => {
   showGeometry(bike().params);
   showFit();
 });
-setupPanels((insets) => viewer.setInsets(insets));
+layout = setupPanels(shooting.setInsets);
 // Nothing is empty any more in the panels
 document.documentElement.classList.remove("starting");
 if (opened) showShared(opened);

@@ -62,6 +62,17 @@ work with a single chain. A click puts a gear on the bike.
 
 ![Chainring finder](docs/finder.jpg)
 
+### Photos and videos
+
+The camera button, or `C`, only leaves the bike and a frame: 16:9, 3:2, 1:1, 4:5
+or 9:16.
+
+- Photo: a long exposure up to 4K (.png), with soft shadows and a depth of field;
+  the wheels are blurred when the bike rides
+- Video: up to 1080p (.mp4, or .webm when the browser cannot), of a whole turn
+  around the bike, which loops, or with the camera moved by hand. The gears, the
+  cadence and the slow motion still work meanwhile
+
 ### Export
 
 The **Export** tab of the settings makes files of the bike as it is shown.
@@ -99,6 +110,7 @@ English and French: the one of the browser at first, then the one chosen with
 | Pause                     | `P` or `Space`                  |
 | Slow motion               | **Time** slider                 |
 | Exact value               | Click on the number of a slider |
+| Photos and videos         | `C`, `Esc` to leave             |
 | Undo, redo                | `Ctrl+Z`, `Ctrl+Shift+Z`        |
 | Chain load, hidden parts  | **Display** tab                 |
 | These shortcuts           | `?`                             |
@@ -136,7 +148,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/view/`: studio, camera, long exposure when nothing moves; `assembly.ts`
   builds a new bike part after part, while `src/ui/progress.ts` tells what is
   computed. For 60 images per second on a phone, `lighter.ts` merges the meshes
-  and `resolution.ts` draws fewer pixels when the phone is too slow
+  and `resolution.ts` draws fewer pixels when the phone is too slow. `frame.ts`
+  and `film.ts` are for the photos and the videos
 - `src/share/`: state of the site in a link; the links already shared have to stay
   valid
 - `src/i18n/`: texts of the site, a file for each language; a missing text does not
