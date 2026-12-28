@@ -58,6 +58,9 @@ function toLabel(canvas: HTMLCanvasElement): Label {
   };
 }
 
+/** Drawings printed so far */
+let printed = 0;
+
 const labels = new Map<string, Label>();
 
 function getLabel(key: string, create: () => Label): Label {
@@ -131,6 +134,8 @@ function print(
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
+  // The last one printed is above the others, wherever it is seen from
+  mesh.renderOrder = ++printed;
   return mesh;
 }
 

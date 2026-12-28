@@ -171,7 +171,6 @@ export const BIG_BLOCK_MODEL: TrackModel = {
         { head, seat, down, top, chainStays, seatStays },
       ) => {
         frame.around(BADGE, head, 0.5 * head.length, Math.PI / 2, [61, 38], -1);
-        frame.around(TUBES, seat, 425, -Math.PI / 2, [35, 31], 1);
         for (const [tube, from, to, height, edges, brand] of [
           [top, 0.24, 0.85, 30, [0.5, -0.5]],
           [down, 0.32, 0.92, 33, [0.8, 0.8], [0.26, 0.64]],
@@ -184,6 +183,8 @@ export const BIG_BLOCK_MODEL: TrackModel = {
           const ends: Pair = [from * tube.length, to * tube.length];
           frame.sides(right, tube, ends, height, { other: left });
         }
+        // On the panels
+        frame.around(TUBES, seat, 425, -Math.PI / 2, [35, 31], 1);
 
         const blade = bladePoint(g, FORK, 1);
         const flat = (d: number) => blade.at(d).setZ(0);

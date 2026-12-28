@@ -152,8 +152,8 @@ export const TIPO_PISTA_MODEL: TrackModel = {
       beads: { shape: { size: [3.2, 1.5], pitch: 3.2 }, ends: [3, 3] },
       brakeHole: [15, 22.6],
       marks: (frame, fork, { head, down, top, chainStays, seatStays }) => {
-        frame.sides(BRAND, down, [168, 508], 37);
-        frame.sides(BRAND, chainStays[0], [39, 211], 19.6);
+        frame.sides(BRAND, down, [168, 508], 37, { wrap: true });
+        frame.sides(BRAND, chainStays[0], [39, 211], 19.6, { wrap: true });
         frame.sides(NAME, top, [70, 172], 6.4, { above: 7 });
         frame.front(DARK_EMBLEM, head, 0.42 * head.length, [24]);
         // All around the stays, a bit thinner at their top

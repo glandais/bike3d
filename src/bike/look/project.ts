@@ -3,7 +3,9 @@ import * as THREE from "three";
 /** Size of the cells which sort the triangles, mm */
 const CELL = 8;
 /** Of the drawings above the surface, mm */
-const LIFT = 0.25;
+export const LIFT = 0.25;
+/** Behind the edge of the surface, to meet the drawing of the other side, mm */
+const WRAP = 1;
 
 /**
  * Point of a surface at two distances along the directions of a projection.
@@ -77,6 +79,7 @@ export function projector(
   let last = 0;
   return (x, y, towards) => {
     let height = heightAt(x, y);
+    let lift = LIFT;
     if (height === -Infinity && towards) {
       // Halves the way between a point on the surface and one beside it
       let [on, beside] = [1, 0];
@@ -90,8 +93,12 @@ export function projector(
         if (heightAt(a, b) > -Infinity) on = t;
         else beside = t;
       }
-      [x, y] = between(on);
-      height = heightAt(x, y);
+      const [edgeX, edgeY] = between(on);
+      height = heightAt(edgeX, edgeY);
+      // Around the edge, and out of the surface there
+      const out = LIFT / (Math.hypot(x - edgeX, y - edgeY) || 1);
+      [x, y] = [edgeX + out * (x - edgeX), edgeY + out * (y - edgeY)];
+      lift = -WRAP;
     }
     // Beside the surface: as high as the last point which was on it
     if (height === -Infinity) height = last;
@@ -99,6 +106,6 @@ export function projector(
     return new THREE.Vector3()
       .addScaledVector(u, x)
       .addScaledVector(v, y)
-      .addScaledVector(w, height + LIFT);
+      .addScaledVector(w, height + lift);
   };
 }

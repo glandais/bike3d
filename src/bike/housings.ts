@@ -247,7 +247,8 @@ export function addZipTie(
       .clone()
       .multiplyScalar(Math.cos(a))
       .addScaledVector(across, Math.sin(a));
-    const around = tube.point(d / tube.length, angle + a).out;
+    // The angles of the tube go the other way
+    const around = tube.point(d / tube.length, angle - a).out;
     const small = up
       .clone()
       .multiplyScalar(far)

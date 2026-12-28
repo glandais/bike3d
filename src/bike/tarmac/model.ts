@@ -181,7 +181,7 @@ export const TARMAC_MODEL: RoadModel = {
       bosses: { seat: [186, 250], down: [203, 267, 332] },
       gasket: { rear: 26.8, front: 13, width: 12, height: 4.5, tongue: 24 },
       marks: (frame, fork, { down, head, seat, chainStay, blades }) => {
-        frame.sides(brand(BLACK), down, [150, 545], 40, { above: 0 });
+        frame.sides(brand(BLACK), down, [150, 545], 40, { wrap: true });
         frame.front(headLogo(BLACK), head, 0.55 * head.length, [
           0.6 * head.length,
           32,

@@ -126,7 +126,10 @@ export const LANGSTER_MODEL: TrackModel = {
         ]),
       bolts: { seat: [165, 230], down: [218, 282], material: "black" },
       marks: (frame, _fork, { down, head, seat }) => {
-        frame.sides(BRAND, down, [118, 547], 45.5, { above: -3 });
+        frame.sides(BRAND, down, [118, 547], 45.5, {
+          above: -3,
+          wrap: true,
+        });
         frame.front(LOGO, head, 38, [27, 18]);
         const top = seat.length;
         frame.sides(NAME, seat, [top - 88, top - 232], 11.8);
