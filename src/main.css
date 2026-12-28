@@ -239,6 +239,8 @@ button.explain:hover {
   stroke-width: 9;
   stroke-linecap: round;
   stroke-linejoin: round;
+  /* It stays over the bike, which the mouse has to reach */
+  pointer-events: none;
   transition: opacity 0.4s;
 }
 
