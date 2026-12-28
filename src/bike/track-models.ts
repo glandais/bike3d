@@ -11,6 +11,7 @@ import {
 } from "./look/seat.ts";
 import { lookGeometry } from "./look/skins.ts";
 import type { TrackModel } from "./metal/model.ts";
+import { STEAMROLLER_MODEL } from "./surly/model.ts";
 
 /** Real track bikes, whose frame, seatpost and cockpit are drawn like theirs */
 export const TRACK_MODELS: Record<Exclude<BikeModel, "custom">, TrackModel> = {
@@ -25,4 +26,5 @@ export const TRACK_MODELS: Record<Exclude<BikeModel, "custom">, TrackModel> = {
   langster: LANGSTER_MODEL,
   "tipo-pista": TIPO_PISTA_MODEL,
   "big-block": BIG_BLOCK_MODEL,
+  steamroller: STEAMROLLER_MODEL,
 };

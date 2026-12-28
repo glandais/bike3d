@@ -6,6 +6,7 @@ import { LANGSTER } from "./langster/shape.ts";
 import { computeLookSkins } from "./look/skins.ts";
 import { type MetalShape, computeMetalSkins } from "./metal/skins.ts";
 import { type Skins, computeSkins } from "./road/skins.ts";
+import { STEAMROLLER } from "./surly/shape.ts";
 
 export type { Skins } from "./road/skins.ts";
 
@@ -24,6 +25,7 @@ const METAL: Record<
   langster: LANGSTER,
   "tipo-pista": TIPO_PISTA,
   "big-block": BIG_BLOCK,
+  steamroller: STEAMROLLER,
 };
 
 export function skinsOf({ model, geometry, travel }: SkinRequest): Skins {

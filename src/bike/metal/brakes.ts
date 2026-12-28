@@ -22,6 +22,7 @@ import {
   sweep,
 } from "../tubes.ts";
 import type { HalfBar } from "./bars.ts";
+import type { CrownFork } from "./forks.ts";
 
 /* Side pull brakes of the steel bikes, with their levers and their housings */
 
@@ -207,7 +208,7 @@ function caliper(m: Materials, reach: number): THREE.Group {
   return mergeMeshes(group);
 }
 
-export interface BrakePlace {
+interface BrakePlace {
   /** On the frame, in the middle plane */
   bolt: THREE.Vector3;
   /** Away from the frame, and up from the pads to the bolt */
@@ -238,18 +239,14 @@ function brakePlace(
 }
 
 /** On the crown of the fork; ahead: its front face */
-export function frontBrake(
-  g: BikeGeometry,
-  below: number,
-  ahead: number,
-): BrakePlace {
+function frontBrake(g: BikeGeometry, below: number, ahead: number): BrakePlace {
   const bolt = along(along(g.c, g.steerAxis, below), g.steerNormal, ahead);
   const up = { x: -g.steerAxis.x, y: -g.steerAxis.y };
   return brakePlace(bolt, g.steerNormal, up, g.f);
 }
 
 /** On a bridge between the seat stays, for an axle in its track ends */
-export function rearBrake(
+function rearBrake(
   [right, left]: Tube[],
   axle: Point,
 ): BrakePlace & { ends: [THREE.Vector3, THREE.Vector3] } {
@@ -273,7 +270,7 @@ export function rearBrake(
 }
 
 /** Bridge between the seat stays, with the hole for the brake */
-export function addBridge(
+function addBridge(
   group: THREE.Group,
   { paint }: Materials,
   [right, left]: [THREE.Vector3, THREE.Vector3],
@@ -295,7 +292,7 @@ export function addBridge(
   );
 }
 
-export function addBrake(
+function addBrake(
   group: THREE.Group,
   m: Materials,
   { bolt, out, up, reach }: BrakePlace,
@@ -312,6 +309,24 @@ export function addBrake(
     new THREE.Matrix4().makeBasis(side, up, out).setPosition(bolt),
   );
   group.add(brake);
+}
+
+/** Both brakes, in the crown of a fork and on a bridge of the seat stays */
+export function addRimBrakes(
+  group: THREE.Group,
+  m: Materials,
+  g: BikeGeometry,
+  { crown }: CrownFork,
+  seatStays: Tube[],
+  /** Middle of the track ends */
+  axle: Point,
+): { front: BrakePlace; rear: BrakePlace } {
+  const front = frontBrake(g, crown.below, crown.fore + 13);
+  const { ends, ...rear } = rearBrake(seatStays, axle);
+  addBridge(group, m, ends, rear.out);
+  addBrake(group, m, front, 12);
+  addBrake(group, m, rear);
+  return { front, rear };
 }
 
 /** Housing of a cable, through points */
@@ -399,8 +414,11 @@ function leverFrame(half: HalfBar, bar: THREE.Vector3, shape: LeverShape) {
   const [a, b] = [v3(...half[i - 1]), v3(...half[i])];
   const p = a.clone().lerp(b, (shape.z - a.z) / (b.z - a.z));
   const lean = THREE.MathUtils.degToRad(shape.drop);
+  const dir = b.sub(a).normalize();
+  // Square to the bar
   const ahead = v3(Math.cos(lean), -Math.sin(lean));
-  return { p, dir: b.sub(a).normalize(), ahead, bar };
+  ahead.addScaledVector(dir, -ahead.dot(dir)).normalize();
+  return { p, dir, ahead, bar };
 }
 
 /** End of the housing at the lever; side 1: right */

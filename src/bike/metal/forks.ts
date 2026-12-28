@@ -117,6 +117,8 @@ export interface CrownFork {
   crown: { fore: number; up: number; below: number; arch: number };
   /** Radius of the seat of the headset */
   race: number;
+  /** Top of the blades below the race, when it is not hidden in the crown */
+  top?: number;
 }
 
 /** The blades stop that far above the axle, at their flat ends */
@@ -149,7 +151,7 @@ export function crownFork(g: BikeGeometry, shape: CrownFork): Tube[] {
   const normal = v3(g.steerNormal.x, g.steerNormal.y, 0);
   const blades = [1, -1].map((side) => {
     const { at: point, length } = bladePoint(g, shape, side);
-    const [from, to] = [crown.below - 4, length - TIP];
+    const [from, to] = [shape.top ?? crown.below - 4, length - TIP];
     const curve = curveThrough(
       Array.from({ length: 12 }, (_, i) =>
         point(from + ((to - from) * i) / 11),

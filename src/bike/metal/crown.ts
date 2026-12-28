@@ -22,7 +22,7 @@ export function addCrown(
   shape: CrownFork,
   { length, point, corners = 0, thickness = 1.8 }: CrownLugs,
 ): void {
-  const start = shape.crown.below + 2;
+  const start = shape.top ? shape.top + 0.3 : shape.crown.below + 2;
   const size = (sizes: CrownFork["fore"]) => sizes[0][1];
   for (const side of [1, -1]) {
     const blade = bladePoint(g, shape, side);
@@ -58,12 +58,13 @@ export function addCrown(
       [-8, 16, 6],
     ]);
     const [z0, z1] = [50, 56].map((z) => side * z).sort((a, b) => a - b);
+    const end = blade
+      .at(blade.length - 30)
+      .sub(at(g.f))
+      .setZ(0)
+      .normalize();
     const place = new THREE.Matrix4()
-      .makeBasis(
-        v3(g.steerNormal.x, g.steerNormal.y),
-        v3(-g.steerAxis.x, -g.steerAxis.y),
-        v3(0, 0, 1),
-      )
+      .makeBasis(v3(end.y, -end.x), end, v3(0, 0, 1))
       .setPosition(at(g.f));
     addMesh(group, plate(tip, z0, z1, 0.8, 10).applyMatrix4(place), paint);
   }

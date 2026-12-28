@@ -145,6 +145,9 @@ export const PRESETS: readonly Preset[] = [
     size: "56",
     year: 2018,
     style: "track",
+    model: "steamroller",
+    paint: "#c49b04",
+    slot: { min: 398, max: 422 },
     chainring: 45,
     sprocket: 18,
     params: {

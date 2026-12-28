@@ -17,7 +17,8 @@ export type BikeModel =
   | "look-875"
   | "langster"
   | "tipo-pista"
-  | "big-block";
+  | "big-block"
+  | "steamroller";
 
 export interface BikeState {
   model: BikeModel;

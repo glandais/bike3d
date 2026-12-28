@@ -3,14 +3,11 @@ import type { BikeGeometry } from "../../geometry.ts";
 import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
 import {
   type LeverShape,
-  addBrake,
-  addBridge,
   addClip,
   addHousing,
   addLevers,
-  frontBrake,
+  addRimBrakes,
   leverCable,
-  rearBrake,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
 import { bladePoint } from "../metal/forks.ts";
@@ -124,11 +121,7 @@ function addBrakes(
   }: Parameters<NonNullable<Parameters<typeof createMetalFrame>[4]["more"]>>[1],
   axle: { x: number; y: number },
 ): void {
-  const front = frontBrake(g, FORK.crown.below, FORK.crown.fore + 13);
-  const rear = rearBrake(seatStays, axle);
-  addBridge(group, m, rear.ends, rear.out);
-  addBrake(group, m, front, 12);
-  addBrake(group, m, rear);
+  const { front, rear } = addRimBrakes(group, m, g, FORK, seatStays, axle);
 
   const bar = stemBar(g, STEM);
   const [right, left] = [1, -1].map((side) =>
