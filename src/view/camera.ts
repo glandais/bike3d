@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { v3 } from "../bike/shapes.ts";
 import type { Insets } from "../ui/panel.ts";
+import type { Sample } from "./samples.ts";
 
 export type ViewName =
   | "bike"
@@ -131,6 +132,9 @@ const VIEWS: ViewName[] = [
 const WHOLE = [1880, 1180] as const;
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Radius of the hole of the lens, mm: small, for most of the bike to stay sharp */
+const APERTURE = 3;
 
 /** Duration of the move between two views, in ms */
 const TRANSITION = 700;
@@ -293,6 +297,44 @@ export class BikeCamera {
   setTarget(target: THREE.Vector3): void {
     this.view = null;
     this.moveTo({ ...this.placement(0), target });
+  }
+
+  /**
+   * Draws from another point of the lens: what is as far as the focus does not
+   * move in the image.
+   */
+  through(
+    { lens, pixel }: Sample,
+    focus: THREE.Vector3,
+    draw: () => void,
+  ): void {
+    const { camera, width, height } = this;
+    const position = camera.position.clone();
+    const { offsetX, offsetY } = camera.view!;
+    const [right, up, back] = [v3(), v3(), v3()];
+    camera.matrixWorld.extractBasis(right, up, back);
+    const depth = Math.max(position.clone().sub(focus).dot(back), camera.near);
+    const [x, y] = lens.map((v) => v * APERTURE);
+    camera.position.addScaledVector(right, x).addScaledVector(up, y);
+    // Pixels for each mm, at the focus
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const scale = height / 2 / tan / depth;
+    // The image may have more pixels than the page
+    const dot = 1 / Math.min(window.devicePixelRatio, 2);
+    const shift = (dx: number, dy: number) =>
+      camera.setViewOffset(
+        width,
+        height,
+        offsetX + dx,
+        offsetY + dy,
+        width,
+        height,
+      );
+    shift(pixel[0] * dot - x * scale, pixel[1] * dot + y * scale);
+    draw();
+    camera.position.copy(position);
+    shift(0, 0);
+    camera.updateMatrixWorld();
   }
 
   private moveTo(to: Placement): void {

@@ -14,10 +14,14 @@ import type { Insets } from "../ui/panel.ts";
 import { type Progress, painted } from "../ui/progress.ts";
 import { Assembly } from "./assembly.ts";
 import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
+import { Exposure } from "./exposure.ts";
 import { Studio } from "./studio.ts";
 
 /** How far from a thin part a double click still catches it, pixels */
 const NEAR = 5;
+
+/** Nothing has to move for this long before a long exposure, ms */
+const STILL = 200;
 
 /** Draws the bike in the studio, in mm */
 export class Viewer {
@@ -27,6 +31,10 @@ export class Viewer {
   private readonly studio: Studio;
   private readonly camera: BikeCamera;
   private readonly bike = new Bike();
+  private readonly exposure: Exposure;
+  /** Since something moved, ms */
+  private still = 0;
+  private focus = v3();
   private dirty = true;
   /** The sliders may move several times per frame: built when drawn */
   private pending: BikeSpec | null = null;
@@ -51,6 +59,7 @@ export class Viewer {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.append(this.renderer.domElement);
+    this.exposure = new Exposure(this.renderer);
     this.studio = new Studio(this.scene, this.renderer);
     this.camera = new BikeCamera(this.renderer.domElement);
     this.scene.add(this.bike);
@@ -217,12 +226,48 @@ export class Viewer {
       followed = pin.add(this.bike.position);
     }
     const viewMoved = this.camera.update(dt, followed, linkAngle);
-    if ((still || !moving) && !viewMoved && !this.dirty) return;
+    if ((still || !moving) && !viewMoved && !this.dirty) {
+      this.still += dt;
+      // The next bike needs the processor
+      if (this.still > STILL && !still && !this.exposure.done) {
+        this.expose(following);
+      }
+      return;
+    }
+    this.still = 0;
     this.dirty = false;
     this.studio.showWheels(display.wheels);
     if (!still) this.studio.roll(this.bike.move(pose, derailleurs, display));
-    this.renderer.render(this.scene, this.camera.camera);
+    this.draw();
+    this.exposure.restart();
     this.container.classList.add("ready");
     this.drawDuration = performance.now() - start;
+  }
+
+  private draw(): void {
+    this.renderer.render(this.scene, this.camera.camera);
+  }
+
+  /** Adds an image to the long exposure */
+  private expose(following: boolean): void {
+    this.exposure.step((sample) => {
+      this.studio.light(sample);
+      if (sample) this.camera.through(sample, this.focus, () => this.draw());
+      else {
+        this.focus = this.findFocus(following);
+        this.draw();
+      }
+    });
+    // For the next plain image
+    this.studio.light(null);
+  }
+
+  /** What is in the middle of the image, unless the view is about a part */
+  private findFocus(following: boolean): THREE.Vector3 {
+    const { camera, controls, named } = this.camera;
+    const target = controls.target.clone();
+    if (named || following) return target;
+    const { x, y } = target.clone().project(camera);
+    return this.bike.pick(new THREE.Vector2(x, y), camera) ?? target;
   }
 }

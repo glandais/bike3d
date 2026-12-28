@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import { v3 } from "../bike/shapes.ts";
 import { Backdrop } from "./backdrop.ts";
-import { Floor, type Stance } from "./floor.ts";
+import { Floor, LIGHT_SPREAD, type Stance } from "./floor.ts";
+import type { Sample } from "./samples.ts";
+
+/** From the middle of the bike to the key light */
+const KEY = v3(500, 1700, 1100);
+/** Of the key light: what each image of a long exposure sees of it */
+const KEY_PART = 0.3;
 
 /** Photo studio with soft boxes, only seen in the reflections */
 function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -85,14 +91,15 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
 /** Lights, reflections and floor */
 export class Studio {
   private readonly floor: Floor;
+  private readonly key = new THREE.DirectionalLight("#fff4e6", 3.4);
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     scene.environment = createEnvironment(renderer);
     scene.environmentIntensity = 0.62;
 
-    const key = new THREE.DirectionalLight("#fff4e6", 3.4);
+    const { key } = this;
     key.target.position.set(90, 450, 0);
-    key.position.copy(key.target.position).add(v3(500, 1700, 1100));
+    key.position.copy(key.target.position).add(KEY);
     key.castShadow = true;
     key.shadow.mapSize.setScalar(
       Math.min(4096, renderer.capabilities.maxTextureSize),
@@ -114,6 +121,20 @@ export class Studio {
     this.floor.material.envMap = scene.environment;
     this.floor.material.envMapIntensity = 0.25;
     scene.add(key, key.target, rim, new Backdrop(), this.floor);
+  }
+
+  /** Lights the bike from a point of the key light, or from all of it */
+  light(sample: Sample | null): void {
+    const { key, floor } = this;
+    key.position.copy(key.target.position).add(KEY);
+    floor.light(sample ? KEY_PART : 1, sample?.turn ?? 0);
+    if (!sample) return;
+    const right = v3(0, 1, 0).cross(KEY).normalize();
+    const up = KEY.clone().cross(right).normalize();
+    const radius = LIGHT_SPREAD * KEY.length();
+    const [x, y] = sample.lamp;
+    key.position.addScaledVector(right, x * radius);
+    key.position.addScaledVector(up, y * radius);
   }
 
   /** Where the wheels touch the floor */

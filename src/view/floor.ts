@@ -7,7 +7,7 @@ const RADIUS = 5000;
  * Half of the size of the key light over its distance: the penumbra of a part
  * grows by this much for each mm between the part and the floor
  */
-const LIGHT_SPREAD = 0.07;
+export const LIGHT_SPREAD = 0.07;
 /** Longest way of the light from a part of the bike to the floor, in mm */
 const FARTHEST = 1400;
 
@@ -71,6 +71,7 @@ const FUNCTIONS = /* glsl */ `
 varying vec2 vFloor;
 uniform sampler2D keyNearness;
 uniform float keySpread;
+uniform float keyTurn;
 uniform vec4 stance;
 uniform float standing;
 
@@ -81,7 +82,7 @@ float softShadow(sampler2DShadow map, vec2 size, vec4 coord) {
   if (any(lessThan(here, vec3(0.0))) || any(greaterThan(here, vec3(1.0)))) {
     return 1.0;
   }
-  float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2;
+  float turn = (interleavedGradientNoise(gl_FragCoord.xy) + keyTurn) * PI2;
   float texel = 1.0 / size.x;
   float total = 0.0;
   float found = 0.0;
@@ -123,11 +124,15 @@ export class Floor extends THREE.Mesh<
   THREE.CircleGeometry,
   THREE.MeshStandardMaterial
 > {
+  /** Of the whole key light, for keySpread */
+  private readonly spread: number;
   private readonly uniforms = {
     /** 1 - depth, seen from the key light, 1 where there is nothing */
     keyNearness: { value: null as THREE.Texture | null },
     /** Growth of the penumbra in the shadow map, for a gap in its depth */
     keySpread: { value: 0 },
+    /** Turns the noise of the shadows, from 0 to 1 */
+    keyTurn: { value: 0 },
     /** Rear contact, front contact, radius of the wheels, width of the tires */
     stance: { value: new THREE.Vector4(-400, 580, 334, 28) },
     standing: { value: 1 },
@@ -139,8 +144,8 @@ export class Floor extends THREE.Mesh<
     this.receiveShadow = true;
 
     const { left, right, near, far } = key.shadow.camera;
-    this.uniforms.keySpread.value =
-      (LIGHT_SPREAD * (far - near)) / (right - left);
+    this.spread = (LIGHT_SPREAD * (far - near)) / (right - left);
+    this.uniforms.keySpread.value = this.spread;
     this.material.defines = {
       ...this.material.defines,
       SEARCHES: 8,
@@ -196,6 +201,12 @@ outgoingLight *= mix(1.0, 0.6, smoothstep(500.0, 3200.0, length(vFloor)));
 
   showWheels(shown: boolean): void {
     this.uniforms.standing.value = shown ? 1 : 0;
+  }
+
+  /** part: of the size of the key light, for the softness of the shadows */
+  light(part: number, turn: number): void {
+    this.uniforms.keySpread.value = part * this.spread;
+    this.uniforms.keyTurn.value = turn;
   }
 
   /** Makes the floor go backwards, distance in mm */
