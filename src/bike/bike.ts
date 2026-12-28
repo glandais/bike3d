@@ -160,6 +160,7 @@ export class Bike extends THREE.Group {
   readonly gps = new GpsScreen();
   private readonly frame = new Slot();
   private readonly seatpost = new Slot();
+  private readonly rearPads = new Slot();
   private readonly rearAxle = new Slot();
   private readonly cockpit = new Slot();
   private readonly saddle = new Slot();
@@ -184,6 +185,7 @@ export class Bike extends THREE.Group {
     this.add(
       this.frame,
       this.seatpost,
+      this.rearPads,
       this.rearAxle,
       this.cockpit,
       this.saddle,
@@ -287,6 +289,7 @@ export class Bike extends THREE.Group {
       only(createTrackFrame(this.materials, params, geometry, travel)),
     );
     this.frame.position.x = shift;
+    this.rearPads.build(["track"], () => only());
     for (const slot of [this.cockpit, this.saddle, this.seatpost]) {
       slot.build(["track"], () => only());
     }
@@ -300,13 +303,17 @@ export class Bike extends THREE.Group {
       const skins = spec.skins ?? preparedSkins(request) ?? skinsOf(request);
       return only(model.frame(m, g, skins, travel));
     });
+    this.rearPads.build([spec.model, g, travel, shift], () =>
+      only(...(model.rearPads ? [model.rearPads(m, g, travel, -shift)] : [])),
+    );
     this.seatpost.build([spec.model, p], () => only(model.seatpost(m, p, g)));
     this.cockpit.build([spec.model, g], () => only(model.cockpit(m, g)));
     this.saddle.build([spec.model], () => only(model.saddle(m)));
     this.saddle.position.copy(at(model.saddlePosition(p, g)));
     this.saddle.position.x += shift;
     this.cockpit.position.set(shift, 0, 0);
-    for (const slot of [this.frame, this.seatpost]) slot.position.x = shift;
+    for (const slot of [this.frame, this.seatpost, this.rearPads])
+      slot.position.x = shift;
   }
 
   private updateRoad(spec: BikeSpec): void {
@@ -314,6 +321,7 @@ export class Bike extends THREE.Group {
     const m = this.materials;
     this.frame.position.x = this.seatpost.position.x = 0;
     this.rearAxle.build(["road"], () => only());
+    this.rearPads.build(["road"], () => only());
     const model = roadModel(spec.model);
     this.frame.build(["road", spec.model, g], () => {
       const request = skinRequest(spec)!;
@@ -419,7 +427,7 @@ export class Bike extends THREE.Group {
       colored: display.debug,
       marked: display.marked || display.debug,
     });
-    this.frame.visible = display.frame;
+    this.frame.visible = this.rearPads.visible = display.frame;
     this.rearAxle.visible = display.wheels;
     this.cockpit.visible = this.saddle.visible = display.frame;
     this.seatpost.visible = display.frame;

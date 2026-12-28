@@ -8,6 +8,7 @@ import {
   addLevers,
   addRimBrakes,
   leverCable,
+  rearPads,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
 import { bladePoint } from "../metal/forks.ts";
@@ -21,8 +22,10 @@ import {
   createMetalSaddle,
   createPost,
 } from "../metal/seat.ts";
+import { metalTubes } from "../metal/skins.ts";
 import { type StemShape, createStem, stemBar, tapered } from "../metal/stem.ts";
 import { at, v3 } from "../shapes.ts";
+import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
 import { mergeMeshes } from "../tubes.ts";
 import { BADGE, SHIELD, TUBES, panels } from "./artwork.ts";
 import { BIG_BLOCK, FORK } from "./shape.ts";
@@ -111,6 +114,9 @@ const BAR: HalfBar = [
 ];
 const LEVERS: LeverShape = { z: 172, reach: 92, drop: 32, blade: "polished" };
 
+/** Middle of the track ends */
+const middle = (travel: number) => ({ x: travel / 2, y: 0 });
+
 function addBrakes(
   group: THREE.Group,
   m: Parameters<TrackModel["frame"]>[0],
@@ -119,9 +125,18 @@ function addBrakes(
     top,
     seatStays,
   }: Parameters<NonNullable<Parameters<typeof createMetalFrame>[4]["more"]>>[1],
-  axle: { x: number; y: number },
+  travel: number,
 ): void {
-  const { front, rear } = addRimBrakes(group, m, g, FORK, seatStays, axle);
+  const { front, rear } = addRimBrakes(
+    group,
+    m,
+    g,
+    FORK,
+    seatStays,
+    middle(travel),
+    TRACK_BRAKE_RIM,
+    true,
+  );
 
   const bar = stemBar(g, STEM);
   const [right, left] = [1, -1].map((side) =>
@@ -132,8 +147,8 @@ function addBrakes(
     left,
     bar.clone().add(v3(36, -4, -94)),
     bar.clone().add(v3(58, -62, -42)),
-    front.cable.clone().add(v3(20, 100, -2)),
-    front.cable.clone().add(v3(-6, 34)),
+    front.cable.clone().add(v3(32, 92, -28)),
+    front.cable.clone().addScaledVector(front.entry, 30),
     front.cable,
   ]);
   // Under the top tube
@@ -205,9 +220,18 @@ export const BIG_BLOCK_MODEL: TrackModel = {
       },
       more: (group, tubes) => {
         addCrown(group, g, m, FORK, { length: 20, point: 20, corners: 5 });
-        addBrakes(group, m, g, tubes, { x: 0.5 * travel, y: 0 });
+        addBrakes(group, m, g, tubes, travel);
       },
     }),
+  rearPads: (m, g, travel, axle) =>
+    rearPads(
+      m,
+      g,
+      metalTubes(BIG_BLOCK, g, travel).seatStays,
+      middle(travel),
+      TRACK_BRAKE_RIM,
+      { x: axle, y: 0 },
+    ),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
   cockpit: (m, g) => {
     const { stem, bar } = createStem(m, g, STEM);

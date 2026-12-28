@@ -1,212 +1,37 @@
 import * as THREE from "three";
-import { along, type BikeGeometry, type Point } from "../../geometry.ts";
+import {
+  RIM_RADIUS,
+  along,
+  type BikeGeometry,
+  type Point,
+} from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import type { Tube } from "../road/blend.ts";
-import {
-  type Solid,
-  barrel,
-  box,
-  carve,
-  melt,
-  sculpt,
-  slab,
-} from "../sculpt.ts";
+import { barrel, box, carve, melt, sculpt } from "../sculpt.ts";
 import { addSocketHead, at, v3 } from "../shapes.ts";
 import {
   addMesh,
-  aligned,
   curve,
-  lathe,
   line,
   mergeMeshes,
   sweep,
 } from "../tubes.ts";
 import type { HalfBar } from "./bars.ts";
+import {
+  type BrakeRim,
+  createCaliper,
+  createPads,
+  housingEnd,
+  padPlace,
+} from "./calipers.ts";
 import type { CrownFork } from "./forks.ts";
 
 /* Side pull brakes of the steel bikes, with their levers and their housings */
 
-/** Middle of the brake track of the rims */
-const TRACK = 305.5;
-
-/** Flat arm through points, with a radius for each one */
-function arm(
-  points: [x: number, y: number, r: number][],
-  z0: number,
-  z1: number,
-): Solid {
-  return slab(
-    (x, y) => {
-      let best = -Infinity;
-      for (let i = 1; i < points.length; i++) {
-        const [ax, ay, ar] = points[i - 1];
-        const [bx, by, br] = points[i];
-        const [ex, ey] = [bx - ax, by - ay];
-        const t = Math.min(
-          1,
-          Math.max(
-            0,
-            ((x - ax) * ex + (y - ay) * ey) / Math.max(ex * ex + ey * ey, 1e-9),
-          ),
-        );
-        const d = Math.hypot(x - ax - t * ex, y - ay - t * ey);
-        best = Math.max(best, ar + t * (br - ar) - d);
-      }
-      return best;
-    },
-    z0,
-    z1,
-    1.6,
-  );
-}
-
-/**
- * Dual pivot caliper. In its axes, x goes sideways, y up from the bolt in the
- * frame, and z away from it; the pads are a reach below.
- */
-function caliper(m: Materials, reach: number): THREE.Group {
-  const group = new THREE.Group();
-  // Long arm from the middle, then the short one from its own pivot
-  const long = melt(
-    3,
-    arm(
-      [
-        [0, 1, 9.5],
-        [-20, 4, 7.5],
-        [-31, -8, 6.5],
-        [-30, -24, 5.6],
-        [-23, -reach, 6],
-      ],
-      4,
-      12,
-    ),
-    arm(
-      [
-        [0, 1, 9],
-        [20, 9, 6],
-        [36, 18, 5],
-      ],
-      4,
-      12,
-    ),
-  );
-  const short = melt(
-    3,
-    arm(
-      [
-        [25, 3, 8],
-        [32, -10, 6.5],
-        [30, -24, 5.6],
-        [23, -reach, 6],
-      ],
-      11,
-      19,
-    ),
-    arm(
-      [
-        [25, 3, 8],
-        [10, -3, 6],
-        [0, 0, 7.5],
-      ],
-      12.5,
-      19,
-    ),
-    arm(
-      [
-        [25, 3, 8],
-        [38, 6, 5],
-      ],
-      11,
-      19,
-    ),
-  );
-  const bounds = (z0: number, z1: number) =>
-    [-46, -reach - 9, z0, 48, 27, z1] as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-  addMesh(group, sculpt(long, bounds(1, 15), 1.1), m.crank);
-  addMesh(group, sculpt(short, bounds(8, 22), 1.1), m.crank);
-  for (const side of [1, -1]) {
-    const pad = melt(
-      1,
-      box([side * 17.4, -reach, 8], [2.6, 4.6, 24], 1.6),
-      barrel([side * 18, -reach, 10], [side * 24, -reach, 10], 4.6, 0.8),
-    );
-    const cut = carve(
-      0.5,
-      pad,
-      box([side * 14, -reach - 2, 14], [1.4, 12, 1], 0.2),
-      box([side * 14, -reach - 2, 2], [1.4, 12, 1], 0.2),
-    );
-    addMesh(
-      group,
-      sculpt(
-        cut,
-        [side * 20 - 9, -reach - 8, -19, side * 20 + 9, -reach + 8, 35],
-        0.9,
-      ),
-      m.tape,
-    );
-    addSocketHead(
-      group,
-      v3(side * 28.6, -reach, 10),
-      v3(side),
-      [4, 2.6],
-      [m.polished, m.black],
-    );
-  }
-  for (const [x, y, z] of [
-    [0, 0, 19.6],
-    [25, 3, 19.6],
-  ]) {
-    addSocketHead(
-      group,
-      v3(x, y, z),
-      v3(0, 0, 1),
-      [4.8, 2],
-      [m.polished, m.black],
-    );
-  }
-  // Cable: adjuster above, anchor below, and the bare cable between them
-  addMesh(
-    group,
-    aligned(
-      lathe([
-        [0, 0],
-        [3.4, 0],
-        [3.4, 5],
-        [4.6, 5.4],
-        [4.6, 13],
-        [3.2, 13.6],
-        [3.2, 19],
-        [0, 19],
-      ]),
-      v3(37, 18, 8),
-      v3(0, 1),
-    ),
-    m.anodized,
-  );
-  addMesh(group, sweep(line(v3(37, 20, 8), v3(38, -6, 10)), 0.8), m.steel);
-  addSocketHead(
-    group,
-    v3(38, 6, 19.4),
-    v3(0, 0, 1),
-    [4, 2.4],
-    [m.polished, m.black],
-  );
-  // Bolt in the frame
-  addMesh(
-    group,
-    sweep(line(v3(0, 0, -14), v3(0, 0, 5)), 3, { sides: 16 }),
-    m.polished,
-  );
-  return mergeMeshes(group);
-}
+/** From the axle to the bolts at the rear: middle of the reach of the brakes */
+const REAR_BOLT = 352.5;
+/** Room for the tire below the bolts */
+const TIRE_ROOM = 13.5;
 
 interface BrakePlace {
   /** On the frame, in the middle plane */
@@ -214,32 +39,55 @@ interface BrakePlace {
   /** Away from the frame, and up from the pads to the bolt */
   out: THREE.Vector3;
   up: THREE.Vector3;
-  /** Towards the cable */
-  side: THREE.Vector3;
-  /** Where the housing ends */
+  /** Where the housing ends, and its direction from the brake */
   cable: THREE.Vector3;
-  reach: number;
+  entry: THREE.Vector3;
 }
+
+/** To the right of who looks at the brake: the cable is on the other side */
+const across = ({ up, out }: Pick<BrakePlace, "up" | "out">) =>
+  up.clone().cross(out);
+
+const placed = (place: Pick<BrakePlace, "bolt" | "up" | "out">) =>
+  new THREE.Matrix4()
+    .makeBasis(across(place), place.up, place.out)
+    .setPosition(place.bolt);
 
 function brakePlace(
   bolt: Point,
   out: Point,
   up: Point,
-  axle: Point,
-  turned: boolean,
+  rim: BrakeRim,
 ): BrakePlace {
-  const reach = Math.max(
-    30,
-    Math.hypot(bolt.x - axle.x, bolt.y - axle.y) - TRACK,
+  const place = { bolt: at(bolt), out: at(out), up: at(up) };
+  const matrix = placed(place);
+  const { end, dir } = housingEnd(rim);
+  return {
+    ...place,
+    cable: end.applyMatrix4(matrix),
+    entry: dir.transformDirection(matrix),
+  };
+}
+
+/** Pads of a brake around a wheel, whose axle may slide in the track ends */
+function padsOf(
+  m: Materials,
+  g: BikeGeometry,
+  rim: BrakeRim,
+  place: BrakePlace,
+  axle: Point,
+): THREE.Group {
+  const center = at(axle).sub(place.bolt);
+  const pads = createPads(
+    m,
+    rim,
+    padPlace(rim, g.wheelRadius - RIM_RADIUS, [
+      center.dot(place.up),
+      center.dot(place.out),
+    ]),
   );
-  const [o, u] = [v3(out.x, out.y), v3(up.x, up.y)];
-  const side = u.clone().cross(o);
-  if (turned) side.negate();
-  const cable = at(bolt)
-    .addScaledVector(side, 37)
-    .addScaledVector(u, 36)
-    .addScaledVector(o, 8);
-  return { bolt: at(bolt), out: o, up: u, side, cable, reach };
+  pads.applyMatrix4(placed(place));
+  return pads;
 }
 
 /** On the crown of the fork; ahead: its front face */
@@ -247,25 +95,30 @@ function frontBrake(
   g: BikeGeometry,
   below: number,
   ahead: number,
-  turned: boolean,
+  rim: BrakeRim,
 ): BrakePlace {
   const bolt = along(along(g.c, g.steerAxis, below), g.steerNormal, ahead);
   const up = { x: -g.steerAxis.x, y: -g.steerAxis.y };
-  return brakePlace(bolt, g.steerNormal, up, g.f, turned);
+  return brakePlace(bolt, g.steerNormal, up, rim);
 }
+
+/** From the axis of the seat stays to the back of the brake */
+const SEAT = 12;
 
 /** On a bridge between the seat stays, for an axle in its track ends */
 function rearBrake(
+  g: BikeGeometry,
   [right, left]: Tube[],
   axle: Point,
-  turned: boolean,
+  rim: BrakeRim,
 ): BrakePlace & { ends: [THREE.Vector3, THREE.Vector3] } {
   // Above the tire
+  const radius = Math.max(REAR_BOLT, g.wheelRadius + TIRE_ROOM);
   let [a, b] = [0, 1];
   for (let i = 0; i < 20; i++) {
     const t = (a + b) / 2;
     const { x, y } = right.point(t, 0).axis;
-    if (Math.hypot(x - axle.x, y - axle.y) < TRACK + 47) a = t;
+    if (Math.hypot(x - axle.x, y - axle.y) < radius) a = t;
     else b = t;
   }
   const ends: [THREE.Vector3, THREE.Vector3] = [
@@ -275,7 +128,7 @@ function rearBrake(
   const dir = right.point(1, 0).axis.sub(right.point(0, 0).axis).setZ(0);
   dir.normalize();
   const out = { x: -dir.y, y: dir.x };
-  const place = brakePlace(along(ends[0], out, 9), out, dir, axle, turned);
+  const place = brakePlace(along(ends[0], out, SEAT), out, dir, rim);
   return { ...place, ends };
 }
 
@@ -293,49 +146,13 @@ function addBridge(
     sweep(
       line(
         middle.clone().addScaledVector(out, -8),
-        middle.clone().addScaledVector(out, 8),
+        middle.clone().addScaledVector(out, SEAT - 0.4),
       ),
       8,
       { sides: 32 },
     ),
     paint,
   );
-}
-
-/** Triangles seen from outside once their group is a mirror image */
-function turnOver(group: THREE.Group): void {
-  for (const mesh of group.children) {
-    if (!(mesh instanceof THREE.Mesh)) continue;
-    const { attributes } = mesh.geometry as THREE.BufferGeometry;
-    for (const { array, itemSize } of Object.values(attributes)) {
-      const before = array.slice();
-      for (let i = 0; i < array.length; i += 3 * itemSize) {
-        for (let k = 0; k < itemSize; k++) {
-          array[i + itemSize + k] = before[i + 2 * itemSize + k];
-          array[i + 2 * itemSize + k] = before[i + itemSize + k];
-        }
-      }
-    }
-  }
-}
-
-function addBrake(
-  group: THREE.Group,
-  m: Materials,
-  { bolt, out, up, side, reach }: BrakePlace,
-  /** Length of the spacer between the frame and the brake */
-  spacer = 0,
-): void {
-  const brake = caliper(m, reach);
-  if (spacer) {
-    const ends = line(v3(0, 0, -spacer - 2), v3(0, 0, 4.5));
-    addMesh(brake, sweep(ends, 6.4, { sides: 28 }), m.polished);
-  }
-  if (up.clone().cross(out).dot(side) < 0) turnOver(brake);
-  brake.applyMatrix4(
-    new THREE.Matrix4().makeBasis(side, up, out).setPosition(bolt),
-  );
-  group.add(brake);
 }
 
 /** Both brakes, in the crown of a fork and on a bridge of the seat stays */
@@ -345,17 +162,42 @@ export function addRimBrakes(
   g: BikeGeometry,
   { crown }: CrownFork,
   seatStays: Tube[],
-  /** Middle of the track ends */
+  /** Rear one, or the middle of the track ends */
   axle: Point,
-  /** With the cables on the other side */
-  turned = false,
+  rim: BrakeRim,
+  /** The rear pads are apart when the wheel slides, see rearPads */
+  sliding = false,
 ): { front: BrakePlace; rear: BrakePlace } {
-  const front = frontBrake(g, crown.below, crown.fore + 13, turned);
-  const { ends, ...rear } = rearBrake(seatStays, axle, turned);
+  const front = frontBrake(g, crown.below, crown.fore + 13, rim);
+  const { ends, ...rear } = rearBrake(g, seatStays, axle, rim);
   addBridge(group, m, ends, rear.out);
-  addBrake(group, m, front, 12);
-  addBrake(group, m, rear);
+  // The front one is on a spacer, ahead of the blades
+  const spacer = 12;
+  const caliper = createCaliper(m, rim, spacer + 2);
+  addMesh(
+    caliper,
+    sweep(line(v3(0, 0, -spacer - 2), v3(0, 0, 0.5)), 6.4, { sides: 28 }),
+    m.black,
+  );
+  caliper.applyMatrix4(placed(front));
+  const other = createCaliper(m, rim);
+  other.applyMatrix4(placed(rear));
+  group.add(caliper, other);
+  group.add(padsOf(m, g, rim, front, g.f));
+  if (!sliding) group.add(padsOf(m, g, rim, rear, axle));
   return { front, rear };
+}
+
+/** Pads of the rear brake, for the place of the axle in the track ends */
+export function rearPads(
+  m: Materials,
+  g: BikeGeometry,
+  seatStays: Tube[],
+  middle: Point,
+  rim: BrakeRim,
+  axle: Point,
+): THREE.Group {
+  return padsOf(m, g, rim, rearBrake(g, seatStays, middle, rim), axle);
 }
 
 /** Housing of a cable, through points */

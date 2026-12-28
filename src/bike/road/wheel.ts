@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RIM_RADIUS } from "../../geometry.ts";
 import { arcDecal, decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import type { BrakeRim } from "../metal/calipers.ts";
 import {
   Part,
   bar,
@@ -225,14 +226,24 @@ export function carbonRim(depth: number, narrow = 1): Rim {
 
 const ROAD_RIM = carbonRim(44);
 
-export function addRim(part: Part, m: Materials, rim: Rim) {
-  const rimDepth = (radius: number): number => {
-    const i = rim.profile.findIndex(([r]) => r >= radius);
+/** Half width of a rim at a radius */
+const halfOf =
+  ({ profile }: Rim) =>
+  (radius: number): number => {
+    const i = profile.findIndex(([r]) => r >= radius);
     if (i <= 0) return 0;
-    const [r0, z0] = rim.profile[i - 1];
-    const [r1, z1] = rim.profile[i];
+    const [r0, z0] = profile[i - 1];
+    const [r1, z1] = profile[i];
     return z0 + ((z1 - z0) * (radius - r0)) / (r1 - r0);
   };
+
+export const ROAD_BRAKE_RIM: BrakeRim = {
+  top: RIM_OUTER,
+  half: halfOf(ROAD_RIM),
+};
+
+export function addRim(part: Part, m: Materials, rim: Rim) {
+  const rimDepth = halfOf(rim);
   const half = [...rim.profile, ...rim.inside];
   const profile: [number, number][] = [
     ...half,

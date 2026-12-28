@@ -24,6 +24,13 @@ export interface TrackModel {
     skins: Skins,
     travel: number,
   ) => THREE.Group;
+  /** Pads of the rear brake, which follow the axle: how far it is forward */
+  rearPads?: (
+    m: Materials,
+    g: BikeGeometry,
+    travel: number,
+    axle: number,
+  ) => THREE.Group;
   seatpost: (m: Materials, p: GeometryParams, g: BikeGeometry) => THREE.Group;
   cockpit: (m: Materials, g: BikeGeometry) => THREE.Group;
   saddle: (m: Materials) => THREE.Group;

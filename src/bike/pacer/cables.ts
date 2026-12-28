@@ -7,6 +7,7 @@ import type { MetalTubes } from "../metal/frame.ts";
 import { chainStayOf } from "../metal/skins.ts";
 import type { Tube } from "../road/blend.ts";
 import type { Port } from "../road/derailleurs.ts";
+import { ROAD_BRAKE_RIM } from "../road/wheel.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, curve, line, sweep } from "../tubes.ts";
 import { FORK, PACER } from "./shape.ts";
@@ -78,7 +79,7 @@ export function addCables(
     FORK,
     seatStays,
     axle,
-    true,
+    ROAD_BRAKE_RIM,
   );
   const bar = (u: number, v: number, z: number) => barCenter(g, [u, v]).setZ(z);
   const wire = (...points: THREE.Vector3[]) =>
@@ -139,8 +140,9 @@ export function addCables(
       bar(140 + outer, -22, -side * 40),
       bar(128 + 1.6 * outer, -72, -side * 10),
       bar(98 + 1.6 * outer, -103 - outer, side * 11),
-      bar(50, -121 - 0.5 * outer, side * 21),
-      bar(4, -127, side * 24.5),
+      // Above the arm of the front brake, on the right
+      bar(50, side > 0 ? -103 : -124, side * 21),
+      bar(4, side > 0 ? -117 : -127, side * 24.5),
       place
         .clone()
         .addScaledVector(dir, 44)

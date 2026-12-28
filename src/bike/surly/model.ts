@@ -9,6 +9,7 @@ import {
   addLevers,
   addRimBrakes,
   leverCable,
+  rearPads,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
 import { type MetalTubes, createMetalFrame } from "../metal/frame.ts";
@@ -21,9 +22,11 @@ import {
   createMetalSaddle,
   createPost,
 } from "../metal/seat.ts";
+import { metalTubes } from "../metal/skins.ts";
 import { type StemShape, createStem, stemBar, tapered } from "../metal/stem.ts";
 import { at, disc, v3 } from "../shapes.ts";
 import { SLOT_BEHIND } from "../track-ends.ts";
+import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
 import { addMesh, line, mergeMeshes, sweep } from "../tubes.ts";
 import { BADGE, BRAND, NAME, SADDLE_BRAND, TIRES, TUBES } from "./artwork.ts";
 import { FORK, STEAMROLLER } from "./shape.ts";
@@ -112,6 +115,9 @@ const BAR: HalfBar = [
 ];
 const LEVERS: LeverShape = { z: 150, reach: 88, drop: 42, blade: "crank" };
 
+/** Middle of the track ends */
+const middle = (travel: number) => ({ x: travel / 2, y: 0 });
+
 /** Brakes, and their housings: the rear one is above the top tube */
 function addBrakes(
   group: THREE.Group,
@@ -120,8 +126,16 @@ function addBrakes(
   { top, seatStays }: MetalTubes,
   travel: number,
 ): void {
-  const axle = { x: travel / 2, y: 0 };
-  const { front, rear } = addRimBrakes(group, m, g, FORK, seatStays, axle);
+  const { front, rear } = addRimBrakes(
+    group,
+    m,
+    g,
+    FORK,
+    seatStays,
+    middle(travel),
+    TRACK_BRAKE_RIM,
+    true,
+  );
   const bar = stemBar(g, STEM);
   const [right, left] = [1, -1].map((side) =>
     leverCable(BAR, bar, LEVERS, side),
@@ -130,8 +144,8 @@ function addBrakes(
     left,
     bar.clone().add(v3(42, -14, -80)),
     bar.clone().add(v3(48, -74, -42)),
-    front.cable.clone().add(v3(26, 100, -2)),
-    front.cable.clone().add(v3(-6, 34)),
+    front.cable.clone().add(v3(34, 88, -26)),
+    front.cable.clone().addScaledVector(front.entry, 30),
     front.cable,
   ]);
   const over = (d: number) => {
@@ -195,6 +209,15 @@ export const STEAMROLLER_MODEL: TrackModel = {
         }
       },
     }),
+  rearPads: (m, g, travel, axle) =>
+    rearPads(
+      m,
+      g,
+      metalTubes(STEAMROLLER, g, travel).seatStays,
+      middle(travel),
+      TRACK_BRAKE_RIM,
+      { x: axle, y: 0 },
+    ),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
   cockpit: (m, g) => {
     const { stem, bar } = createStem(m, g, STEM);

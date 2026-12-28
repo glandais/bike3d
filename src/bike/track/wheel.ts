@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RIM_RADIUS } from "../../geometry.ts";
 import { arcDecal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import type { BrakeRim } from "../metal/calipers.ts";
 import { v3 } from "../shapes.ts";
 import {
   addMesh,
@@ -56,6 +57,8 @@ function rimDepth(r: number): number {
   }
   return 0;
 }
+
+export const TRACK_BRAKE_RIM: BrakeRim = { top: HOOK_TOP, half: rimDepth };
 
 interface Tyre {
   /** Of the section */
