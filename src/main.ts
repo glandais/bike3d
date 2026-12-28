@@ -38,14 +38,18 @@ import { createState, type AxleSlot, type State } from "./state.ts";
 import {
   byId,
   checkbox,
-  color,
   create,
   select,
   slider,
   type Refresh,
   type SliderOptions,
 } from "./ui/controls.ts";
+import { readableAccent } from "./ui/color.ts";
 import { setupExport, type ExportedBike } from "./ui/export.ts";
+import { setupHelp } from "./ui/help.ts";
+import { History } from "./ui/history.ts";
+import { Hud, type HudValues } from "./ui/hud.ts";
+import { setupKeys } from "./ui/keys.ts";
 import { setupPanels } from "./ui/panel.ts";
 import { Shifter } from "./ui/shifter.ts";
 import { translatePage } from "./ui/texts.ts";
@@ -62,8 +66,11 @@ const MAX_FRAME = 100;
 const GPS_PERIOD = 500;
 /** Between two updates of the address, ms; Safari refuses more than 3 per s */
 const ADDRESS_PERIOD = 1000;
-/** How long the result of the copy of the link is shown, ms */
+/** How long a notice is shown, ms: longer when it has a button */
 const NOTICE = 2500;
+const NOTICE_WITH_ACTION = 8000;
+/** A bike which takes longer than this to prepare is announced, ms */
+const LONG_WAIT = 250;
 
 interface GeometryOptions {
   step?: number;
@@ -83,9 +90,28 @@ const fixed = new FixedDrive();
 const road = new RoadDrive();
 const ride = new Ride();
 let parts: RoadParts;
-const viewer = new Viewer(byId("scene"));
+const viewer = createViewer();
 const refreshers: Refresh[] = [];
 let finder: FinderUi;
+
+function createViewer(): Viewer {
+  try {
+    return new Viewer(byId("scene"));
+  } catch (error) {
+    byId("scene").replaceChildren(create("p", {}, t.noWebgl));
+    throw error;
+  }
+}
+
+/** Neither the gear nor the pause are changes to undo */
+const changes = new History(state, (s) =>
+  JSON.stringify({
+    ...s,
+    paused: 0,
+    followPin: 0,
+    road: { ...s.road, ring: 0, cog: 0 },
+  }),
+);
 
 const bike = () => state.bikes[state.style];
 const drive = () => (state.style === "track" ? fixed : road);
@@ -116,9 +142,16 @@ function update(): void {
     mechanism: road.mechanism,
     paint,
   });
-  document.documentElement.style.setProperty("--accent", paint);
+  document.documentElement.style.setProperty("--accent", readableAccent(paint));
+  showName();
   showGeometry(params);
   showFit();
+}
+
+function showName(): void {
+  const name = bikeName();
+  document.title = `${name} – bike3d`;
+  byId("scene").setAttribute("aria-label", name);
 }
 
 function showGeometry(params: GeometryParams): void {
@@ -155,18 +188,21 @@ function findTightChain(): ChainFit | null {
 function showFit(): void {
   if (state.style !== "track") return;
   const { chainring, sprocket, links, wear } = state;
+  finder.setMounted(chainring, sprocket, links);
   const { chainStay } = bike().params;
   const ideal = tightChainstay(chainring, sprocket, links, wear / 100);
   const slack = ideal === null ? -Infinity : ideal - chainStay;
   const fit = findTightChain();
-  let text = t.fit.good;
-  if (slack < -0.15) text = t.fit.short;
-  else if (slack > 0.3) text = t.fit.loose;
+  let quality: "good" | "short" | "loose" = "good";
+  if (slack < -0.15) quality = "short";
+  else if (slack > 0.3) quality = "loose";
+  let text = t.fit[quality];
   if (fit && fit.links !== links) {
     text += t.fit.withLinks(fit.links, decimal(fit.chainstay));
   } else if (Math.abs(slack) > 0.05 && ideal) {
     text += fit ? t.fit.at(decimal(ideal)) : t.fit.outside(decimal(ideal));
   }
+  byId("fit").dataset.quality = quality;
   byId("fit-text").textContent = text;
   byId<HTMLButtonElement>("fit-button").disabled =
     !fit ||
@@ -185,18 +221,24 @@ function showPresets(): void {
     new Option(t.presets.custom[state.style], ""),
     ...(changed ? [new Option(t.presets.modified(origin.name), CHANGED)] : []),
     ...PRESETS.filter(({ style }) => style === state.style).map(
-      ({ name, size, year, kind }) =>
-        new Option(
-          `${name}, ${size} (${year}, ${t.presets.kinds[kind]})`,
-          name,
-        ),
+      ({ name, size }) => new Option(`${name}, ${size}`, name),
     ),
   );
   byId<HTMLSelectElement>("preset").value = changed ? CHANGED : preset;
+  byId("preset-details").hidden = !origin;
+  byId("restore").hidden = !changed;
+  if (!origin) return;
+  const { size, year, kind } = origin;
+  byId("preset-text").textContent = t.presets.details(
+    size,
+    year,
+    t.presets.kinds[kind],
+  );
 }
 
 /** Puts a real bike, with its drivetrain; an empty name restores the defaults */
 function applyPreset(name: string): void {
+  if (name === CHANGED) return;
   const { style } = state;
   const preset = PRESETS.find((p) => p.name === name);
   const start = startState(style, preset);
@@ -237,6 +279,44 @@ function refresh(): void {
       String(button.dataset.style === state.style),
     );
   }
+  byId<HTMLInputElement>("paint").value = bike().paint;
+  const play = byId("play");
+  const label = state.paused ? t.playback.play : t.playback.pause;
+  play.title = label;
+  play.setAttribute("aria-label", label);
+  play
+    .querySelector("use")!
+    .setAttribute("href", state.paused ? "#icon-play" : "#icon-pause");
+}
+
+function record(source: unknown = null): void {
+  changes.record(state, source, performance.now());
+  showChanges();
+}
+
+function showChanges(): void {
+  byId<HTMLButtonElement>("undo").disabled = !changes.canUndo;
+  byId<HTMLButtonElement>("redo").disabled = !changes.canRedo;
+}
+
+/** Goes to a state of the history; the bike keeps riding in its gear */
+function travel(next: State | null): void {
+  if (!next) return;
+  const { paused, followPin, road } = state;
+  const { ring, cog } = road;
+  state = { ...next, paused, followPin, road: { ...next.road, ring, cog } };
+  fitGear();
+  restart();
+  showChanges();
+}
+
+const undo = () => travel(changes.undo());
+const redo = () => travel(changes.redo());
+
+function playPause(): void {
+  state.paused = !state.paused;
+  refresh();
+  viewer.invalidate();
 }
 
 /** New state: everything has to be shown again */
@@ -276,12 +356,24 @@ function updateAddress(): void {
 
 let noticeTimer = 0;
 
-function notify(text: string): void {
+function notify(
+  text: string,
+  action?: { label: string; run: () => void },
+): void {
   const notice = byId("notice");
-  notice.textContent = text;
+  const close = () => (notice.hidden = true);
+  notice.replaceChildren(create("span", {}, text));
+  if (action) {
+    const button = create("button", { type: "button" }, action.label);
+    button.addEventListener("click", () => {
+      close();
+      action.run();
+    });
+    notice.append(button);
+  }
   notice.hidden = false;
   clearTimeout(noticeTimer);
-  noticeTimer = window.setTimeout(() => (notice.hidden = true), NOTICE);
+  noticeTimer = window.setTimeout(close, action ? NOTICE_WITH_ACTION : NOTICE);
 }
 
 async function share(): Promise<void> {
@@ -326,6 +418,7 @@ async function exportedBike(): Promise<ExportedBike> {
 
 function setupControls(): void {
   const drivetrain = byId("drivetrain");
+  const playback = byId("playback");
   const dimension = (options: SliderOptions) =>
     refreshers.push(
       slider(drivetrain, {
@@ -337,7 +430,7 @@ function setupControls(): void {
       }),
     );
   refreshers.push(
-    slider(drivetrain, {
+    slider(playback, {
       label: () => t.controls.cadence,
       min: -120,
       max: 120,
@@ -345,7 +438,7 @@ function setupControls(): void {
       get: () => state.rpm,
       set: (v) => (state.rpm = v),
     }),
-    slider(drivetrain, {
+    slider(playback, {
       label: () => t.controls.time,
       min: 0,
       max: 200,
@@ -468,7 +561,7 @@ function setupControls(): void {
   };
   const slotEnd = (label: () => string, end: "min" | "max") =>
     refreshers.push(
-      slider(byId("geometry"), {
+      slider(byId("geometry-rear"), {
         label,
         min: MIN_CHAINSTAY,
         max: MAX_CHAINSTAY,
@@ -488,12 +581,13 @@ function setupControls(): void {
   slotEnd(() => t.controls.slotFront, "min");
   slotEnd(() => t.controls.slotRear, "max");
   const setupGeometry = (
+    group: "frame" | "rear" | "fork" | "parts",
     key: keyof GeometryParams,
     min: number,
     max: number,
     { step = 1, unit = " mm", only }: GeometryOptions = {},
   ) =>
-    slider(byId("geometry"), {
+    slider(byId(`geometry-${group}`), {
       label: () => t.dimensions[key],
       min,
       max,
@@ -510,24 +604,24 @@ function setupControls(): void {
     });
   const angle = { step: 0.1, unit: "°" };
   refreshers.push(
-    setupGeometry("chainStay", MIN_CHAINSTAY, MAX_CHAINSTAY, {
+    setupGeometry("rear", "chainStay", MIN_CHAINSTAY, MAX_CHAINSTAY, {
       only: "road",
     }),
-    setupGeometry("stack", 450, 650),
-    setupGeometry("reach", 300, 450),
-    setupGeometry("bbDrop", 0, 100),
-    setupGeometry("seattubeCT", 350, 750),
-    setupGeometry("seattubeAngle", 65, 90, angle),
-    setupGeometry("headtubeAngle", 65, 90, angle),
-    setupGeometry("forkLength", 300, 500),
-    setupGeometry("forkOffset", 0, 70),
-    setupGeometry("lowerHeadset", 0, 20),
-    setupGeometry("tireWidth", 20, 40),
-    setupGeometry("crankLength", 155, 185, { step: 2.5 }),
+    setupGeometry("frame", "stack", 450, 650),
+    setupGeometry("frame", "reach", 300, 450),
+    setupGeometry("frame", "bbDrop", 0, 100),
+    setupGeometry("frame", "seattubeCT", 350, 750),
+    setupGeometry("frame", "seattubeAngle", 65, 90, angle),
+    setupGeometry("frame", "headtubeAngle", 65, 90, angle),
+    setupGeometry("fork", "forkLength", 300, 500),
+    setupGeometry("fork", "forkOffset", 0, 70),
+    setupGeometry("fork", "lowerHeadset", 0, 20),
+    setupGeometry("parts", "tireWidth", 20, 40),
+    setupGeometry("parts", "crankLength", 155, 185, { step: 2.5 }),
   );
 
   const display = byId("display");
-  const toggle = (key: "paused" | "frame" | "wheels" | "debug" | "followPin") =>
+  const toggle = (key: "frame" | "wheels" | "debug") =>
     checkbox(display, {
       label: () => t.controls[key],
       get: () => state[key],
@@ -536,21 +630,20 @@ function setupControls(): void {
         viewer.invalidate();
       },
     });
-  refreshers.push(
-    toggle("paused"),
-    toggle("followPin"),
-    toggle("debug"),
-    toggle("frame"),
-    toggle("wheels"),
-    color(display, {
-      label: () => t.controls.paint,
-      get: () => bike().paint,
-      set: (v) => {
-        bike().paint = v;
-        update();
-      },
-    }),
-  );
+  refreshers.push(toggle("frame"), toggle("wheels"), toggle("debug"));
+  byId("paint").addEventListener("input", (e) => {
+    bike().paint = (e.target as HTMLInputElement).value;
+    update();
+  });
+  byId("play").addEventListener("click", playPause);
+  byId("undo").addEventListener("click", undo);
+  byId("redo").addEventListener("click", redo);
+  byId("restore").addEventListener("click", () => {
+    const { model } = bike();
+    const origin = PRESETS.find((p) => p.model === model);
+    if (origin) applyPreset(origin.name);
+    byId("preset").focus();
+  });
 
   refreshers.push(
     select(byId("language"), {
@@ -586,7 +679,10 @@ function setupControls(): void {
   byId("preset").addEventListener("change", (e) =>
     applyPreset((e.target as HTMLSelectElement).value),
   );
-  byId("open-finder").addEventListener("click", () => finder.toggle());
+  byId("open-finder").addEventListener("click", () => {
+    finder.toggle();
+    if (finder.state.open) byId("finder").focus();
+  });
   byId("fit-button").addEventListener("click", () => {
     const fit = findTightChain();
     if (!fit) return;
@@ -597,6 +693,8 @@ function setupControls(): void {
   byId("reset").addEventListener("click", () => {
     viewer.setView("bike");
     start(createState(state.style));
+    record();
+    notify(t.resetDone, { label: t.undo, run: undo });
   });
   setupExport(
     { drawing: exportedBike, model: () => viewer.model(bikeName) },
@@ -616,6 +714,17 @@ function setupControls(): void {
       viewer.setView(button.dataset.view as ViewName);
     });
   }
+  byId("follow").addEventListener("click", () => {
+    state.followPin = !state.followPin;
+    refresh();
+    viewer.invalidate();
+  });
+  setupKeys({ playPause, undo, redo, help: setupHelp() });
+  // They reach the document last: the state is already the new one
+  for (const type of ["change", "click", "keyup"]) {
+    document.addEventListener(type, (e) => record(e.target));
+  }
+  showChanges();
 }
 
 const shifter = new Shifter(byId("gears"), ({ ring, cog }) => {
@@ -623,77 +732,100 @@ const shifter = new Shifter(byId("gears"), ({ ring, cog }) => {
   update();
 });
 
-const hud = byId("hud");
+const hud = new Hud(byId("hud"));
 
 /** Tensions of the runs of the track chain, N, smoothed to be readable */
 const tensions = [0, 0];
 
-/** The state of the chain of the fixed gear, in plain words */
-function describeChain(elapsed: number): string[] {
-  if (fixed.status === "short") return [t.hud.chainShort];
+function smoothTensions(elapsed: number): number[] {
   const blend = 1 - Math.exp(-elapsed / 250);
   [fixed.upperTension, fixed.lowerTension].forEach((tension, i) => {
     tensions[i] += (tension - tensions[i]) * blend;
   });
-  const [upper, lower] = tensions.map((tension) => Math.round(tension));
-  const lines = [t.hud.tensions(upper, lower)];
-  if (fixed.status === "loose") lines.push(t.hud.chainLoose);
-  return lines;
+  return tensions.map((tension) => Math.round(tension));
 }
 
 function showHud(elapsed: number): void {
+  const track = state.style === "track";
   const wheelSpeed = state.paused ? 0 : drive().pose.wheelSpeed;
-  const [chainring, cog] =
-    state.style === "track"
-      ? [state.chainring, state.sprocket]
-      : [
-          parts.chainrings[road.rings.newest].teeth,
-          parts.cassette[road.cassette.newest].teeth,
-        ];
+  const [chainring, cog] = track
+    ? [state.chainring, state.sprocket]
+    : [
+        parts.chainrings[road.rings.newest].teeth,
+        parts.cassette[road.cassette.newest].teeth,
+      ];
   const ratio = chainring / cog;
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
-  const lines = [
-    // + 0 turns -0 into 0
-    `${decimal(Math.round((wheelSpeed * geometry.wheelRadius * 36) / 1000) / 10 + 0, 1)} km/h`,
-    `${chainring} × ${cog} = ${decimal(ratio, 2)}, ${decimal(development, 2)} m`,
+  const rows: HudValues["rows"] = [
+    [t.hud.gear, `${chainring} × ${cog}`],
+    [t.hud.ratio, decimal(ratio, 2)],
+    [t.hud.development, `${decimal(development, 2)} m`],
   ];
-  if (state.style === "track") {
+  const alerts: string[] = [];
+  const debug: string[] = [];
+  if (track) {
     const [single, both] = computeSkidPatches(chainring, state.sprocket);
-    lines.push(t.hud.skids(single, both), ...describeChain(elapsed));
-  }
-  if (state.style === "road") {
+    rows.push([t.hud.skids, t.hud.skidPatches(single, both)]);
+    if (fixed.status === "short") alerts.push(t.hud.chainShort);
+    else {
+      const [upper, lower] = smoothTensions(elapsed);
+      rows.push([t.hud.tensions, `${upper} / ${lower} N`]);
+    }
+    if (fixed.status === "loose") alerts.push(t.hud.chainLoose);
+    if (state.debug) debug.push(...fixed.debugLines());
+  } else {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
-    lines.push(
-      `${rpm.toFixed(0)} ${t.units.rpm}${road.shifting ? `, ${t.hud.shifting}` : ""}`,
-    );
-    if (road.rubbing) lines.push(t.hud.rubbing);
-    if (road.slack > 0) lines.push(t.hud.gearLoose);
-    if (road.slack < 0) lines.push(t.hud.gearShort);
+    rows.push([t.controls.cadence, `${rpm.toFixed(0)} ${t.units.rpm}`]);
+    if (road.rubbing) alerts.push(t.hud.rubbing);
+    if (road.slack > 0) alerts.push(t.hud.gearLoose);
+    if (road.slack < 0) alerts.push(t.hud.gearShort);
     const { rings, cassette } = road;
     shifter.show(parts, state.road, {
       ring: rings.newest,
       cog: cassette.newest,
     });
-  }
-  if (state.debug) {
-    lines.push("");
-    if (state.style === "track") lines.push(...fixed.debugLines());
-    else {
-      lines.push(
+    if (state.debug) {
+      debug.push(
         t.debug.links(road.links),
         t.debug.lowerRun(road.lowerTension.toFixed(0)),
       );
     }
-    lines.push(
+  }
+  if (state.debug) {
+    debug.push(
       t.debug.lastDraw(decimal(viewer.drawDuration, 1)),
       t.debug.fps((elapsed > 0 ? 1000 / elapsed : 0).toFixed(0)),
     );
   }
-  lines.forEach((text, i) => {
-    const line = hud.children[i] ?? hud.appendChild(create("div"));
-    if (line.textContent !== text) line.textContent = text;
-  });
-  while (hud.children.length > lines.length) hud.lastChild!.remove();
+  // + 0 turns -0 into 0
+  const speed =
+    Math.round((wheelSpeed * geometry.wheelRadius * 36) / 1000) / 10 + 0;
+  hud.show({ speed: `${decimal(speed, 1)} km/h`, rows, alerts, debug });
+}
+
+const viewButtons = [
+  ...document.querySelectorAll<HTMLElement>("#views button"),
+];
+let shownView: string | null | undefined;
+
+/** The button of the current view, none once the camera was moved */
+function showView(): void {
+  const view = state.followPin ? "follow" : viewer.named;
+  if (view === shownView) return;
+  shownView = view;
+  for (const button of viewButtons) {
+    const active = (button.dataset.view ?? "follow") === view;
+    button.setAttribute("aria-pressed", String(active));
+    // On a phone the views do not fit: this one has to be seen
+    if (active) button.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
+let busySince = Infinity;
+
+function showLoading(now: number): void {
+  busySince = viewer.busy ? Math.min(busySince, now) : Infinity;
+  byId("loading").hidden = !(now - busySince > LONG_WAIT);
 }
 
 let gpsTime = -Infinity;
@@ -737,6 +869,8 @@ function frame(now: number): void {
     { moving, following: state.followPin },
   );
   showHud(elapsed);
+  showView();
+  showLoading(now);
   requestAnimationFrame(frame);
 }
 
@@ -748,10 +882,11 @@ prepareCarbon();
 // What is written again with each value of the state
 onLanguage(() => {
   refresh();
+  showName();
   showGeometry(bike().params);
   showFit();
 });
-setupPanels((left, right) => viewer.setInsets(left, right));
+setupPanels((insets) => viewer.setInsets(insets));
 if (opened) showShared(opened);
 setInterval(updateAddress, ADDRESS_PERIOD);
 // Another link was put in the address of the page
@@ -761,5 +896,6 @@ window.addEventListener("hashchange", () => {
   address = location.hash.slice(1);
   start(shared.state);
   showShared(shared);
+  record();
 });
 requestAnimationFrame(frame);

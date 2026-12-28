@@ -15,7 +15,12 @@ export const fr: Texts = {
   geometry: "Géométrie",
   display: "Affichage",
   tighten: "Tendre",
-  reset: "Réinitialiser",
+  reset: "Tout réinitialiser",
+  resetDone: "Retour au vélo par défaut",
+  undo: "Annuler",
+  redo: "Rétablir",
+  loading: "Préparation du vélo…",
+  noWebgl: "Impossible d’afficher le vélo\xa0: ce navigateur n’a pas WebGL 2.",
   language: "Langue",
   close: "Fermer",
   linkCopied: "Lien copié",
@@ -31,6 +36,35 @@ export const fr: Texts = {
     drivetrain: "Transmission",
     sprocket: "Pignon",
     derailleur: "Dérailleur",
+    chain: "Chaîne",
+    chainTitle: "Suivre un maillon de la chaîne",
+  },
+
+  groups: {
+    frame: "Cadre",
+    rear: "Arrière",
+    fork: "Fourche",
+    parts: "Pneus et manivelles",
+    values: "Valeurs obtenues",
+  },
+
+  playback: { title: "Animation", play: "Lecture (P)", pause: "Pause (P)" },
+
+  help: {
+    title: "Aide et raccourcis",
+    rows: [
+      ["Glisser", "Tourner autour du vélo"],
+      ["Molette ou pincement", "Zoomer"],
+      ["Clic droit ou deux doigts", "Déplacer la vue"],
+      ["Double-clic", "Tourner autour de ce point"],
+      ["1 à 8", "Vues, dans leur ordre"],
+      ["P ou Espace", "Pause et lecture"],
+      ["↑ ↓", "Braquet plus dur, plus facile (route)"],
+      ["← →", "Petit, grand plateau (route)"],
+      ["Ctrl + Z", "Annuler\xa0; avec Maj, rétablir"],
+      ["Clic sur une valeur", "La saisir exactement"],
+      ["?", "Cette aide"],
+    ],
   },
 
   gears: {
@@ -55,6 +89,8 @@ export const fr: Texts = {
       road: "Vélo de route personnalisé",
     },
     modified: (name) => `${name}, modifié`,
+    details: (size, year, kind) => `Taille ${size} · ${year} · ${kind}`,
+    restore: "Revenir à l’original",
     kinds: {
       velodrome: "vélodrome",
       aluminium: "aluminium",
@@ -82,8 +118,6 @@ export const fr: Texts = {
     wheel: "Roue dans les pattes",
     slotFront: "Bases, à l’avant des pattes",
     slotRear: "Bases, à l’arrière des pattes",
-    paused: "Pause",
-    followPin: "Suivre un axe de la chaîne",
     debug: "Charge de la chaîne et lignes de géométrie",
     frame: "Cadre",
     wheels: "Roues",
@@ -130,7 +164,11 @@ export const fr: Texts = {
     geometry: "Cotes de géométrie",
     sizes: "Cotes d’encombrement",
     download: "Dessin 2D (.dxf)",
+    hint: "À l’échelle 1:1 en mm, pour les logiciels de CAO",
+    make: "Télécharger le dessin",
     model: "Modèle 3D (.glb)",
+    modelHint: "Le vélo tel qu’il est affiché, avec ses matières",
+    makeModel: "Télécharger le modèle",
     working: "Préparation…",
     failed: "Le fichier n’a pas pu être fait",
     stack: "Stack",
@@ -176,12 +214,14 @@ export const fr: Texts = {
 
   hud: {
     chainShort: "Chaîne trop courte pour ces bases",
-    tensions: (upper, lower) =>
-      `Chaîne\u00a0: ${upper} N en haut, ${lower} N en bas`,
+    gear: "Braquet",
+    ratio: "Rapport",
+    development: "Développement",
+    tensions: "Chaîne, haut / bas",
     chainLoose: "Chaîne trop détendue, elle pourrait sauter",
-    skids: (single, both) =>
-      `Points de skid\u00a0: ${single}, ${both} avec les deux pieds`,
-    shifting: "changement de vitesse",
+    skids: "Points de skid",
+    skidPatches: (single, both) =>
+      single === both ? String(both) : `${single}, deux pieds ${both}`,
     rubbing: "La chaîne frotte sur le grand plateau",
     gearLoose: "Chaîne trop longue pour ce braquet",
     gearShort: "Chaîne trop courte pour ce braquet",

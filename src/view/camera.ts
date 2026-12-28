@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { v3 } from "../bike/shapes.ts";
+import type { Insets } from "../ui/panel.ts";
 
 export type ViewName =
   | "bike"
@@ -129,6 +130,8 @@ const VIEWS: ViewName[] = [
 /** Width and height which are seen with a zoom of 0, mm */
 const WHOLE = [1880, 1180] as const;
 
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
 /** Duration of the move between two views, in ms */
 const TRANSITION = 700;
 
@@ -152,8 +155,8 @@ export class BikeCamera {
   };
   private width: number = 1;
   private height: number = 1;
-  private left: number = 0;
-  private right: number = 0;
+  /** Hidden by the panels */
+  private insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
   private transition: { from: Placement; to: Placement; time: number } | null =
     null;
   private followed: THREE.Vector3 | null = null;
@@ -183,19 +186,38 @@ export class BikeCamera {
     this.reframe();
   }
 
-  /** Widths hidden by the panels on both sides */
-  setInsets(left: number, right: number): void {
-    const visible = this.width - left - right > 300;
-    this.left = visible ? left : 0;
-    this.right = visible ? right : 0;
+  /** What the panels hide on each side; false when nothing changed */
+  setInsets(next: Insets): boolean {
+    const { insets } = this;
+    const sides = ["left", "right", "top", "bottom"] as const;
+    if (sides.every((side) => insets[side] === next[side])) return false;
+    this.insets = { ...next };
     this.reframe();
+    return true;
+  }
+
+  /** The insets, but for the ones which would leave too little to see */
+  private get hidden(): Insets {
+    const { left, right, top, bottom } = this.insets;
+    const wide = this.width - left - right > 240;
+    const high = this.height - top - bottom > 120;
+    return {
+      left: wide ? left : 0,
+      right: wide ? right : 0,
+      top: high ? top : 0,
+      bottom: high ? bottom : 0,
+    };
   }
 
   private reframe(): void {
     const { width, height } = this;
-    const shift = (this.right - this.left) / 2;
-    this.camera.setViewOffset(width, height, shift, 0, width, height);
-    if (this.view) this.setView(this.view, false);
+    const { left, right, top, bottom } = this.hidden;
+    const x = (right - left) / 2;
+    const y = (bottom - top) / 2;
+    this.camera.setViewOffset(width, height, x, y, width, height);
+    if (!this.view) return;
+    if (this.transition) this.transition.to = this.placementOf(this.view);
+    else this.setView(this.view, false);
   }
 
   /** Follows the bike when its dimensions change */
@@ -214,10 +236,15 @@ export class BikeCamera {
     return { target, yaw, pitch, distance: this.getDistance(width, height) };
   }
 
+  /** The view which is shown, null when the user moved the camera */
+  get named(): ViewName | null {
+    return this.view;
+  }
+
   setView(view: ViewName, animated: boolean): void {
     this.view = view;
     const to = this.placementOf(view);
-    if (animated) this.moveTo(to);
+    if (animated && !reducedMotion.matches) this.moveTo(to);
     else {
       this.transition = null;
       this.place(to);
@@ -288,8 +315,13 @@ export class BikeCamera {
 
   private getDistance(width: number, height: number): number {
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const aspect = (this.width - this.left - this.right) / this.height;
-    return Math.max(height, width / aspect) / 2 / tan;
+    const { left, right, top, bottom } = this.hidden;
+    // Size of a pixel, mm
+    const scale = Math.max(
+      height / (this.height - top - bottom),
+      width / (this.width - left - right),
+    );
+    return (scale * this.height) / 2 / tan;
   }
 
   private place({ target, yaw, pitch, distance }: Placement): void {

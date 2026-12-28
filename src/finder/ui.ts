@@ -1,5 +1,6 @@
 import { decimal, onLanguage, t } from "../i18n/i18n.ts";
-import { create } from "../ui/controls.ts";
+import { byId, create } from "../ui/controls.ts";
+import { isDialogOpen } from "../ui/keys.ts";
 import { live } from "../ui/texts.ts";
 import { findChainringCombos } from "./finder.ts";
 import {
@@ -63,6 +64,9 @@ const RANGES: RangeConfig[] = [
   },
 ];
 
+const gearName = (chainring: number, sprocket: number, links: number) =>
+  `${chainring}×${sprocket}, ${links}`;
+
 export interface FoundDrivetrain {
   chainring: number;
   sprocket: number;
@@ -90,6 +94,8 @@ export class FinderUi {
   private readonly wheelRadius: () => number;
   private inputs: FinderInputs | null = null;
   private combos: ChainringsCombo[] = [];
+  /** The gear of the bike */
+  private mounted = "";
   /** Shows the results again, in another language */
   private render = () => {};
 
@@ -165,7 +171,11 @@ export class FinderUi {
       this.search();
     });
 
-    const close = create("button", { type: "button", textContent: "×" });
+    const close = create("button", {
+      type: "button",
+      className: "icon-button",
+      textContent: "×",
+    });
     onLanguage(() => close.setAttribute("aria-label", t.close));
     close.addEventListener("click", () => this.toggle(false));
     element.append(
@@ -210,12 +220,16 @@ export class FinderUi {
       if (this.results.hasChildNodes()) this.render();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") this.toggle(false);
+      if (e.key === "Escape" && !isDialogOpen()) this.toggle(false);
     });
   }
 
   toggle(open = this.element.hidden === true): void {
-    this.element.hidden = !open;
+    const { element } = this;
+    const focused = element.contains(document.activeElement);
+    element.hidden = !open;
+    // Once the settings are back, on a small screen
+    if (!open && focused) setTimeout(() => byId("open-finder").focus());
     if (open && !this.results.hasChildNodes()) this.search();
   }
 
@@ -261,6 +275,15 @@ export class FinderUi {
     this.count.value = String(wishes.count);
     this.halfLink.checked = wishes.halfLink;
     this.order.value = wishes.order;
+  }
+
+  /** Marks the gear which is on the bike */
+  setMounted(chainring: number, sprocket: number, links: number): void {
+    this.mounted = gearName(chainring, sprocket, links);
+    for (const row of this.results.querySelectorAll<HTMLElement>(".gear")) {
+      const mounted = row.dataset.gear === this.mounted;
+      row.setAttribute("aria-pressed", String(mounted));
+    }
   }
 
   /** Follows the track ends of the bike */
@@ -442,9 +465,9 @@ export class FinderUi {
         create("small", {}, t.finder.sameFoot(gear.skidPatchesSingleLegged)),
       );
     }
+    row.dataset.gear = gearName(chainring, cog, links);
+    row.setAttribute("aria-pressed", String(row.dataset.gear === this.mounted));
     row.addEventListener("click", () => {
-      this.results.querySelector(".applied")?.classList.remove("applied");
-      row.classList.add("applied");
       this.apply({
         chainring,
         sprocket: cog,

@@ -1,6 +1,7 @@
 import { onLanguage, t } from "../i18n/i18n.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { create } from "./controls.ts";
+import { isDialogOpen } from "./keys.ts";
 import { live } from "./texts.ts";
 
 export interface Gear {
@@ -14,7 +15,7 @@ export interface Gear {
  * Up and down: harder and easier; left and right: small and big chainring.
  */
 export class Shifter {
-  private readonly rings = create("span", { className: "sprockets" });
+  private readonly rings = create("span", { className: "sprockets rings" });
   private readonly cogs = create("span", { className: "sprockets" });
   private readonly select: (gear: Gear) => void;
   private gear: Gear = { ring: 0, cog: 0 };
@@ -76,6 +77,7 @@ export class Shifter {
         target instanceof HTMLInputElement ||
         target instanceof HTMLSelectElement;
       if (!change || busy || element.hidden || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || isDialogOpen()) return;
       e.preventDefault();
       this.shift(...change);
     });

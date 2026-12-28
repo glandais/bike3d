@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <title>bike3d</title>
     <meta
       name="description"
@@ -16,139 +19,350 @@
   </head>
 
   <body>
-    <div id="scene"></div>
+    <svg hidden>
+      <symbol id="icon-undo" viewBox="0 0 20 20">
+        <path d="M7 4 3 8l4 4M3 8h8a5 5 0 0 1 0 10H8" />
+      </symbol>
+      <symbol id="icon-redo" viewBox="0 0 20 20">
+        <path d="m13 4 4 4-4 4M17 8H9a5 5 0 0 0 0 10h3" />
+      </symbol>
+      <symbol id="icon-share" viewBox="0 0 20 20">
+        <path
+          d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5L10 5M11.5 8.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5L10 15"
+        />
+      </symbol>
+      <symbol id="icon-help" viewBox="0 0 20 20">
+        <path d="M7 7.5a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M10 16v.01" />
+      </symbol>
+      <symbol id="icon-fold" viewBox="0 0 20 20">
+        <path d="m5 12 5-5 5 5" />
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 20 20">
+        <path d="M7 4v12M13 4v12" />
+      </symbol>
+      <symbol id="icon-play" viewBox="0 0 20 20">
+        <path d="M6 4v12l10-6z" fill="currentColor" />
+      </symbol>
+    </svg>
+
+    <div id="scene" role="img"></div>
 
     <aside id="panel" data-label="settings" aria-label="Settings">
       <header>
         <h1>bike3d</h1>
-        <div
-          id="styles"
-          class="segmented"
-          role="group"
-          data-label="bike"
-          aria-label="Bike"
+        <button
+          type="button"
+          id="undo"
+          class="icon-button"
+          data-title="undo"
+          data-label="undo"
+          title="Undo"
+          aria-label="Undo"
         >
-          <button type="button" data-style="track" data-text="track">
-            Track
-          </button>
-          <button type="button" data-style="road" data-text="road">Road</button>
-        </div>
+          <svg class="icon" aria-hidden="true"><use href="#icon-undo" /></svg>
+        </button>
+        <button
+          type="button"
+          id="redo"
+          class="icon-button"
+          data-title="redo"
+          data-label="redo"
+          title="Redo"
+          aria-label="Redo"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#icon-redo" /></svg>
+        </button>
         <button
           type="button"
           id="share"
-          data-text="share"
+          class="icon-button"
           data-title="shareTitle"
+          data-label="shareTitle"
           title="Copy a link to this bike"
+          aria-label="Copy a link to this bike"
         >
-          Share
+          <svg class="icon" aria-hidden="true"><use href="#icon-share" /></svg>
+        </button>
+        <button
+          type="button"
+          id="help-button"
+          class="icon-button"
+          data-title="help.title"
+          data-label="help.title"
+          title="Help and shortcuts"
+          aria-label="Help and shortcuts"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#icon-help" /></svg>
         </button>
         <button
           type="button"
           id="fold"
+          class="icon-button"
+          data-title="toggleSettings"
           data-label="toggleSettings"
+          title="Toggle settings"
           aria-label="Toggle settings"
-        ></button>
+          aria-controls="panel-content"
+        >
+          <span data-text="settings">Settings</span
+          ><svg class="icon" aria-hidden="true"><use href="#icon-fold" /></svg>
+        </button>
       </header>
       <div id="panel-content">
-        <select
-          id="preset"
-          data-label="bikeModel"
-          aria-label="Bike model"
-        ></select>
-        <details open>
-          <summary data-text="drivetrain">Drivetrain</summary>
-          <div id="drivetrain"></div>
-          <p id="fit" data-only="track">
-            <span id="fit-text"></span>
-            <button type="button" id="fit-button" data-text="tighten">
-              Tighten
+        <div id="bike-choice">
+          <div
+            id="styles"
+            class="segmented"
+            role="group"
+            data-label="bike"
+            aria-label="Bike"
+          >
+            <button type="button" data-style="track" data-text="track">
+              Track
+            </button>
+            <button type="button" data-style="road" data-text="road">
+              Road
+            </button>
+          </div>
+          <div id="model">
+            <select
+              id="preset"
+              data-label="bikeModel"
+              aria-label="Bike model"
+            ></select>
+            <input
+              type="color"
+              id="paint"
+              data-label="controls.paint"
+              data-title="controls.paint"
+              aria-label="Paint"
+              title="Paint"
+            />
+          </div>
+          <p id="preset-details">
+            <span id="preset-text"></span>
+            <button
+              type="button"
+              id="restore"
+              class="link"
+              data-text="presets.restore"
+            >
+              Restore the original
             </button>
           </p>
+        </div>
+        <div
+          id="tabs"
+          role="tablist"
+          data-label="settings"
+          aria-label="Settings"
+        >
           <button
             type="button"
-            id="open-finder"
-            data-text="finder.title"
-            class="primary"
-            data-only="track"
+            role="tab"
+            id="tab-drivetrain"
+            aria-controls="pane-drivetrain"
+            data-text="drivetrain"
           >
-            Chainring finder
+            Drivetrain
           </button>
-        </details>
-        <details open>
-          <summary data-text="geometry">Geometry</summary>
-          <div id="geometry"></div>
-          <dl id="values"></dl>
-          <ul id="warnings" role="status"></ul>
-        </details>
-        <details>
-          <summary data-text="display">Display</summary>
-          <div id="display"></div>
-        </details>
-        <details>
-          <summary data-text="drawing.title">Export</summary>
-          <div id="export-options"></div>
-          <div id="export-dimensions"></div>
           <button
             type="button"
-            id="export-button"
-            data-text="drawing.download"
-            class="primary"
+            role="tab"
+            id="tab-geometry"
+            aria-controls="pane-geometry"
+            data-text="geometry"
           >
-            2D drawing (.dxf)
+            Geometry
           </button>
-          <button type="button" id="export-model" data-text="drawing.model">
-            3D model (.glb)
+          <button
+            type="button"
+            role="tab"
+            id="tab-display"
+            aria-controls="pane-display"
+            data-text="display"
+          >
+            Display
           </button>
-        </details>
-        <div id="language"></div>
-        <button type="button" id="reset" data-text="reset">Reset</button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-export"
+            aria-controls="pane-export"
+            data-text="drawing.title"
+          >
+            Export
+          </button>
+        </div>
+        <div id="panes">
+          <section
+            role="tabpanel"
+            id="pane-drivetrain"
+            aria-labelledby="tab-drivetrain"
+          >
+            <div id="drivetrain"></div>
+            <div id="fit" data-only="track">
+              <span id="fit-text" role="status"></span>
+              <button type="button" id="fit-button" data-text="tighten">
+                Tighten
+              </button>
+            </div>
+            <button
+              type="button"
+              id="open-finder"
+              data-text="finder.title"
+              class="wide"
+              data-only="track"
+            >
+              Chainring finder
+            </button>
+          </section>
+          <section
+            role="tabpanel"
+            id="pane-geometry"
+            aria-labelledby="tab-geometry"
+            hidden
+          >
+            <h2 data-text="groups.frame">Frame</h2>
+            <div id="geometry-frame"></div>
+            <h2 data-text="groups.rear">Rear end</h2>
+            <div id="geometry-rear"></div>
+            <h2 data-text="groups.fork">Fork</h2>
+            <div id="geometry-fork"></div>
+            <h2 data-text="groups.parts">Tires and cranks</h2>
+            <div id="geometry-parts"></div>
+            <h2 data-text="groups.values">Resulting values</h2>
+            <dl id="values"></dl>
+          </section>
+          <section
+            role="tabpanel"
+            id="pane-display"
+            aria-labelledby="tab-display"
+            hidden
+          >
+            <div id="display"></div>
+            <div id="language"></div>
+            <button type="button" id="reset" class="wide" data-text="reset">
+              Reset everything
+            </button>
+          </section>
+          <section
+            role="tabpanel"
+            id="pane-export"
+            aria-labelledby="tab-export"
+            hidden
+          >
+            <h2 data-text="drawing.download">2D drawing (.dxf)</h2>
+            <p class="hint" data-text="drawing.hint">
+              At 1:1 in mm, for CAD programs
+            </p>
+            <div id="export-options"></div>
+            <div id="export-dimensions"></div>
+            <button
+              type="button"
+              id="export-button"
+              data-text="drawing.make"
+              class="wide"
+            >
+              Download the drawing
+            </button>
+            <h2 data-text="drawing.model">3D model (.glb)</h2>
+            <p class="hint" data-text="drawing.modelHint">
+              The bike as it is shown, with its materials
+            </p>
+            <button
+              type="button"
+              id="export-model"
+              data-text="drawing.makeModel"
+              class="wide"
+            >
+              Download the model
+            </button>
+          </section>
+        </div>
+        <ul id="warnings" role="status"></ul>
       </div>
     </aside>
 
-    <div id="notice" role="status" hidden></div>
-
-    <div id="hud"></div>
-
-    <div
-      id="gears"
-      data-only="road"
-      role="group"
-      data-label="gears.title"
-      aria-label="Gears"
-    ></div>
-
-    <nav id="views" data-label="views.title" aria-label="Views">
-      <button type="button" data-view="bike" data-text="views.bike">3/4</button>
-      <button type="button" data-view="side" data-text="views.side">
-        Side
-      </button>
-      <button type="button" data-view="front" data-text="views.front">
-        Front
-      </button>
-      <button type="button" data-view="rear" data-text="views.rear">
-        Rear
-      </button>
-      <button type="button" data-view="drivetrain" data-text="views.drivetrain">
-        Drivetrain
-      </button>
-      <button type="button" data-view="sprocket" data-text="views.sprocket">
-        Sprocket
-      </button>
-      <button
-        type="button"
-        data-view="derailleur"
-        data-text="views.derailleur"
-        data-only="road"
-      >
-        Derailleur
-      </button>
-    </nav>
+    <div id="stage">
+      <nav id="views" data-label="views.title" aria-label="Views">
+        <button type="button" data-view="bike" data-text="views.bike">
+          3/4
+        </button>
+        <button type="button" data-view="side" data-text="views.side">
+          Side
+        </button>
+        <button type="button" data-view="front" data-text="views.front">
+          Front
+        </button>
+        <button type="button" data-view="rear" data-text="views.rear">
+          Rear
+        </button>
+        <button
+          type="button"
+          data-view="drivetrain"
+          data-text="views.drivetrain"
+        >
+          Drivetrain
+        </button>
+        <button type="button" data-view="sprocket" data-text="views.sprocket">
+          Sprocket
+        </button>
+        <button
+          type="button"
+          data-view="derailleur"
+          data-text="views.derailleur"
+          data-only="road"
+        >
+          Derailleur
+        </button>
+        <button
+          type="button"
+          id="follow"
+          data-text="views.chain"
+          data-title="views.chainTitle"
+          title="Follow a link of the chain"
+        >
+          Chain
+        </button>
+      </nav>
+      <div id="hud"></div>
+      <div id="loading" role="status" hidden data-text="loading">
+        Preparing the bike…
+      </div>
+      <div id="dock">
+        <div
+          id="gears"
+          data-only="road"
+          role="group"
+          data-label="gears.title"
+          aria-label="Gears"
+        ></div>
+        <div
+          id="playback"
+          role="group"
+          data-label="playback.title"
+          aria-label="Animation"
+        >
+          <button type="button" id="play" class="icon-button">
+            <svg class="icon" aria-hidden="true">
+              <use href="#icon-pause" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
 
     <aside
       id="finder"
       data-label="finder.title"
       aria-label="Chainring finder"
+      tabindex="-1"
       hidden
     ></aside>
+
+    <div id="notice" role="status" hidden></div>
+
+    <dialog id="help" aria-labelledby="help-title"></dialog>
   </body>
 </html>

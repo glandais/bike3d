@@ -55,7 +55,7 @@ work with a single chain. A click puts a gear on the bike.
 
 ### Export
 
-**Export**, in the settings, makes files of the bike as it is shown.
+The **Export** tab of the settings makes files of the bike as it is shown.
 
 The DXF drawing is in mm at 1:1: side, front, rear and top views in first-angle projection, without
 the hidden lines. The parts, the axes and the dimensions have their own layers.
@@ -67,26 +67,32 @@ the wheels, the cranks and the pedals turn around their own origin.
 ### Sharing
 
 The address of the page always describes what is shown: bike, drivetrain, gear,
-camera, display and finder. **Share** copies it. Only what differs from the
+camera, display and finder. The link button copies it. Only what differs from the
 closest known bike is written, so a link is short: `#A` is a Specialized Tarmac,
 and the default bike needs nothing.
 
 ### Languages
 
 English and French: the one of the browser at first, then the one chosen with
-**Language**, at the bottom of the settings. It is not in the shared links.
+**Language**, in the **Display** tab. It is not in the shared links.
 
 ## Controls
 
-| Action                    | Control                                           |
-| ------------------------- | ------------------------------------------------- |
-| Turn around the bike      | Drag                                              |
-| Turn around another point | Double click on the bike                          |
-| Zoom                      | Mouse wheel or pinch                              |
-| Harder, easier gear       | `↑`, `↓` (road bike)                              |
-| Small, big chainring      | `←`, `→` (road bike)                              |
-| Slow motion               | **Time** slider                                   |
-| Follow a link, chain load | **Display** section, also to hide frame or wheels |
+| Action                    | Control                         |
+| ------------------------- | ------------------------------- |
+| Turn around the bike      | Drag                            |
+| Turn around another point | Double click on the bike        |
+| Zoom                      | Mouse wheel or pinch            |
+| Harder, easier gear       | `↑`, `↓` (road bike)            |
+| Small, big chainring      | `←`, `→` (road bike)            |
+| Views, in their order     | `1` to `8`                      |
+| Follow a link             | **Chain** view                  |
+| Pause                     | `P` or `Space`                  |
+| Slow motion               | **Time** slider                 |
+| Exact value               | Click on the number of a slider |
+| Undo, redo                | `Ctrl+Z`, `Ctrl+Shift+Z`        |
+| Chain load, hidden parts  | **Display** tab                 |
+| These shortcuts           | `?`                             |
 
 ## Development
 
@@ -120,7 +126,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
   valid
 - `src/i18n/`: texts of the site, a file for each language; a missing text does not
   compile
-- `src/main.ts`, `src/state.ts`, `src/ui/`: state and controls
+- `src/main.ts`, `src/state.ts`, `src/ui/`: state, controls, undo and layout;
+  `panel.ts` keeps the panels apart, and tells the camera what they hide
 
 Pushes to `main` are tested, then deployed on GitHub Pages by
 [GitHub Actions](.github/workflows/pages.yml).

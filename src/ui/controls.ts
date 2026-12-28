@@ -1,4 +1,6 @@
 import type { BikeStyle } from "../geometry.ts";
+import { onLanguage } from "../i18n/i18n.ts";
+import { parseNumber } from "./number.ts";
 import { live } from "./texts.ts";
 
 export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -38,32 +40,73 @@ export interface SliderOptions extends Control<number> {
   format?: (value: number) => string;
 }
 
+let sliders = 0;
+
+/** A slider, and a field to write the exact value */
 export function slider(
   parent: HTMLElement,
   { label, min, max, step = 1, format = String, get, set, only }: SliderOptions,
 ): Refresh {
-  const output = create("output");
-  const input = create("input", { type: "range" });
+  const input = create("input", { type: "range", id: `slider-${++sliders}` });
+  const field = create("input", {
+    type: "text",
+    className: "value",
+    autocomplete: "off",
+  });
+  onLanguage(() => field.setAttribute("aria-label", label()));
   const value = (limit: Limit) =>
     typeof limit === "function" ? limit() : limit;
   Object.assign(input, { step });
+  // The keyboard of a phone has no minus sign with the digits
+  field.inputMode = value(min) < 0 ? "text" : "decimal";
   const row = create(
-    "label",
+    "div",
     { className: "slider" },
-    live(label),
-    output,
+    create("label", { htmlFor: input.id }, live(label)),
+    field,
     input,
   );
   if (only) row.dataset.only = only;
   parent.append(row);
+  const write = () => {
+    field.value = format(get());
+    input.setAttribute("aria-valuetext", field.value);
+  };
   const refresh = () => {
     Object.assign(input, { min: value(min), max: value(max) });
     input.valueAsNumber = get();
-    output.textContent = format(get());
+    write();
   };
   input.addEventListener("input", () => {
     set(input.valueAsNumber);
-    output.textContent = format(get());
+    write();
+  });
+  /** The slider keeps the value within its limits, on a step */
+  const enter = (entered: number) => {
+    input.valueAsNumber = entered;
+    set(input.valueAsNumber);
+    refresh();
+  };
+  field.addEventListener("focus", () => field.select());
+  field.addEventListener("change", () => {
+    const entered = parseNumber(field.value);
+    if (entered === null) write();
+    else enter(entered);
+  });
+  field.addEventListener("keydown", (e) => {
+    const direction = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+    if (direction) {
+      e.preventDefault();
+      const from = parseNumber(field.value) ?? get();
+      enter(from + direction * step * (e.shiftKey ? 10 : 1));
+      field.select();
+    }
+    if (e.key === "Escape") {
+      write();
+      field.blur();
+      // It would also close the finder
+      e.stopPropagation();
+    }
   });
   return refresh;
 }
@@ -78,16 +121,6 @@ export function checkbox(
   parent.append(row);
   input.addEventListener("change", () => set(input.checked));
   return () => (input.checked = get());
-}
-
-export function color(
-  parent: HTMLElement,
-  { label, get, set }: Control<string>,
-): Refresh {
-  const input = create("input", { type: "color" });
-  parent.append(create("label", { className: "check" }, input, live(label)));
-  input.addEventListener("input", () => set(input.value));
-  return () => (input.value = get());
 }
 
 export interface SelectOptions extends Control<string> {

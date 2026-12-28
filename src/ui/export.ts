@@ -102,7 +102,7 @@ export function setupExport(
     });
   onClick(
     button,
-    () => t.drawing.download,
+    () => t.drawing.make,
     () => chosen.size > 0,
     async () => {
       const { solids, axis, ...bike } = await sources.drawing();
@@ -118,7 +118,7 @@ export function setupExport(
   );
   onClick(
     byId<HTMLButtonElement>("export-model"),
-    () => t.drawing.model,
+    () => t.drawing.makeModel,
     () => true,
     async () => {
       const model = await sources.model();

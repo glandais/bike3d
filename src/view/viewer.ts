@@ -12,6 +12,7 @@ import type { Solid } from "../cad/outlines.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RideValues } from "../sim/road/ride.ts";
+import type { Insets } from "../ui/panel.ts";
 import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
 import { Studio } from "./studio.ts";
 
@@ -121,10 +122,21 @@ export class Viewer {
     this.camera.setView(view, true);
   }
 
-  /** Widths hidden by the panels on both sides */
-  setInsets(left: number, right: number): void {
-    this.camera.setInsets(left, right);
-    this.invalidate();
+  /** The view which is shown, null when the user moved the camera */
+  get named(): ViewName | null {
+    const { pendingView } = this;
+    if (!pendingView) return this.camera.named;
+    return typeof pendingView === "string" ? pendingView : null;
+  }
+
+  /** The bike which is shown is not yet the one which was asked for */
+  get busy(): boolean {
+    return this.skinMaker.busy;
+  }
+
+  /** What the panels hide on each side */
+  setInsets(insets: Insets): void {
+    if (this.camera.setInsets(insets)) this.invalidate();
   }
 
   /** Asks for a new image, needed when nothing moves */

@@ -12,7 +12,12 @@ export const en = {
   geometry: "Geometry",
   display: "Display",
   tighten: "Tighten",
-  reset: "Reset",
+  reset: "Reset everything",
+  resetDone: "Back to the default bike",
+  undo: "Undo",
+  redo: "Redo",
+  loading: "Preparing the bike…",
+  noWebgl: "The bike cannot be shown: this browser has no WebGL 2.",
   language: "Language",
   close: "Close",
   linkCopied: "Link copied",
@@ -28,6 +33,36 @@ export const en = {
     drivetrain: "Drivetrain",
     sprocket: "Sprocket",
     derailleur: "Derailleur",
+    chain: "Chain",
+    chainTitle: "Follow a link of the chain",
+  },
+
+  /** Of the settings of the geometry */
+  groups: {
+    frame: "Frame",
+    rear: "Rear end",
+    fork: "Fork",
+    parts: "Tires and cranks",
+    values: "Resulting values",
+  },
+
+  playback: { title: "Animation", play: "Play (P)", pause: "Pause (P)" },
+
+  help: {
+    title: "Help and shortcuts",
+    rows: [
+      ["Drag", "Turn around the bike"],
+      ["Wheel or pinch", "Zoom"],
+      ["Right button or two fingers", "Move the view"],
+      ["Double click", "Turn around this point"],
+      ["1 to 8", "Views, in their order"],
+      ["P or Space", "Pause and play"],
+      ["↑ ↓", "Harder, easier gear (road)"],
+      ["← →", "Small, big chainring (road)"],
+      ["Ctrl + Z", "Undo; with Shift, redo"],
+      ["Click on a value", "Write it exactly"],
+      ["?", "This help"],
+    ] as [keys: string, action: string][],
   },
 
   gears: {
@@ -49,6 +84,9 @@ export const en = {
   presets: {
     custom: { track: "Custom track bike", road: "Custom road bike" },
     modified: (name: string) => `${name}, modified`,
+    details: (size: string, year: number, kind: string) =>
+      `Size ${size} · ${year} · ${kind}`,
+    restore: "Restore the original",
     kinds: {
       velodrome: "velodrome",
       aluminium: "aluminium",
@@ -76,8 +114,6 @@ export const en = {
     wheel: "Wheel in the track ends",
     slotFront: "Chainstay, front of the track ends",
     slotRear: "Chainstay, rear of the track ends",
-    paused: "Paused",
-    followPin: "Follow a pin of the chain",
     debug: "Chain load and geometry lines",
     frame: "Frame",
     wheels: "Wheels",
@@ -125,7 +161,11 @@ export const en = {
     geometry: "Dimensions of the geometry",
     sizes: "Overall sizes",
     download: "2D drawing (.dxf)",
+    hint: "At 1:1 in mm, for CAD programs",
+    make: "Download the drawing",
     model: "3D model (.glb)",
+    modelHint: "The bike as it is shown, with its materials",
+    makeModel: "Download the model",
     working: "Preparing…",
     failed: "The file could not be made",
     stack: "Stack",
@@ -172,12 +212,14 @@ export const en = {
 
   hud: {
     chainShort: "Chain too short for this chainstay",
-    tensions: (upper: number, lower: number) =>
-      `Chain: ${upper} N above, ${lower} N below`,
+    gear: "Gear",
+    ratio: "Ratio",
+    development: "Development",
+    tensions: "Chain, top / bottom",
     chainLoose: "Chain too loose, it could come off",
-    skids: (single: number, both: number) =>
-      `Skid patches: ${single}, ${both} with both feet`,
-    shifting: "shifting",
+    skids: "Skid patches",
+    skidPatches: (single: number, both: number) =>
+      single === both ? String(both) : `${single}, both feet ${both}`,
     rubbing: "The chain rubs the big chainring",
     gearLoose: "Chain too long for this gear",
     gearShort: "Chain too short for this gear",
