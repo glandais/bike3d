@@ -128,6 +128,8 @@ export class BikeCamera {
   private transition: { from: Placement; to: Placement; time: number } | null =
     null;
   private followed: THREE.Vector3 | null = null;
+  /** Since the last update; the controls also move the camera by themselves */
+  private moved = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.controls = new OrbitControls(this.camera, canvas);
@@ -138,6 +140,7 @@ export class BikeCamera {
     this.controls.maxDistance = 7000;
     // Stay above the floor
     this.controls.maxPolarAngle = Math.PI / 2;
+    this.controls.addEventListener("change", () => (this.moved = true));
     this.controls.addEventListener("start", () => {
       this.view = null;
       this.transition = null;
@@ -251,7 +254,6 @@ export class BikeCamera {
    * horizontal. Returns true when the camera moved.
    */
   update(dt: number, rivet: THREE.Vector3 | null, linkAngle: number): boolean {
-    let moved = false;
     if (rivet) {
       this.follow(rivet);
     } else if (this.followed) {
@@ -271,10 +273,11 @@ export class BikeCamera {
         distance: from.distance * (to.distance / from.distance) ** k,
       });
       if (k >= 1) this.transition = null;
-      moved = true;
     }
-    moved = this.controls.update() || moved;
+    this.controls.update();
     if (rivet) this.camera.rotateZ(linkAngle);
+    const { moved } = this;
+    this.moved = false;
     return moved;
   }
 }
