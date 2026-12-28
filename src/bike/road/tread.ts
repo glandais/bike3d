@@ -13,7 +13,7 @@ const PITCH = 70.4;
 const ACROSS = 34;
 /** The fins nearly reach the middle: they are drawn as seen from the side */
 const STRETCH = 1.29;
-/** The blunt end leans forward, by that much for each mm above the edge */
+/** The blunt end leans away from the tip, by that much for each mm above the edge */
 const LEAN = 0.2;
 /** Pixels of a repeat */
 const [WIDTH, HEIGHT] = [1024, 512];
@@ -23,8 +23,8 @@ const GROOVE = { half: 0.52, depth: 0.55, taper: 3.5 };
 type Line = [along: number, above: number][];
 
 /*
- * Grooves of a fin, in mm: from its blunt end, which touches the ground first,
- * to its tip, and from the edge of the tread to its middle
+ * Grooves of a fin, in mm: from its blunt end to its tip, which touches the
+ * ground first, and from the edge of the tread to its middle
  */
 const OUTLINE: Line = [
   [5.6, 11.2],
@@ -119,8 +119,9 @@ function createRelief(): Relief {
 
   for (const side of [0, 1]) {
     // From the middle of the fin, so that no fin is cut by the repeat
-    const start = (side ? 0.75 : 0.25) * PITCH - 20;
-    const column = (along: number) => (start + along) * sx;
+    const start = (side ? 0.75 : 0.25) * PITCH + 20;
+    // Rolling forward, the first columns touch the ground first
+    const column = (along: number) => (start - along) * sx;
     const row = (above: number) =>
       side ? HEIGHT - above * STRETCH * sy : above * STRETCH * sy;
     const wrap = (x: number) => (x + WIDTH) % WIDTH;
@@ -149,7 +150,7 @@ function createRelief(): Relief {
     for (let above = 0.5; above < 11; above += 0.5 / sy) {
       const end = outline.find(({ y }) => y >= above)?.x ?? 0;
       const y = Math.min(HEIGHT - 1, Math.floor(row(above)));
-      for (let x = Math.ceil(column(-LEAN * above)); x < column(end); x++) {
+      for (let x = Math.ceil(column(end)); x < column(-LEAN * above); x++) {
         block[y * WIDTH + wrap(x)] = 1;
       }
     }
