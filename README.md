@@ -53,6 +53,13 @@ work with a single chain. A click puts a gear on the bike.
 
 ![Chainring finder](docs/finder.jpg)
 
+### CAD export
+
+**CAD export**, in the settings, makes a DXF drawing of the bike as it is shown,
+in mm at 1:1: side, front, rear and top views in first-angle projection, without
+the hidden lines. The parts, the axes and the dimensions have their own layers.
+The dimensions of the geometry and the overall sizes can be left out.
+
 ### Sharing
 
 The address of the page always describes what is shown: bike, drivetrain, gear,
@@ -101,6 +108,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/bike/`: procedural 3D parts, `track/` and `road/`, then the real bikes:
   each one has its own directory, `metal/` and `carbon/` have what they share;
   `sculpt.ts` makes the forged and moulded parts from distance fields
+- `src/cad/`: DXF drawings. `outlines.ts` finds the visible lines of the meshes,
+  `drawing.ts` places the views and their dimensions, `dxf.ts` writes the file
 - `src/view/`: studio, camera
 - `src/share/`: state of the site in a link; the links already shared have to stay
   valid

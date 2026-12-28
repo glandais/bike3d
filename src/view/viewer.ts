@@ -8,6 +8,7 @@ import {
 import { SkinMaker } from "../bike/road/skin-maker.ts";
 import { v3 } from "../bike/shapes.ts";
 import type { SkinRequest } from "../bike/skins.ts";
+import type { Solid } from "../cad/outlines.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RideValues } from "../sim/road/ride.ts";
@@ -129,6 +130,14 @@ export class Viewer {
   /** Asks for a new image, needed when nothing moves */
   invalidate(): void {
     this.dirty = true;
+  }
+
+  /** The parts which are shown, for a drawing, once they are up to date */
+  async solids(): Promise<Solid[]> {
+    while (this.pending || this.skinMaker.busy) {
+      await new Promise(requestAnimationFrame);
+    }
+    return this.bike.solids();
   }
 
   private build(spec: BikeSpec): void {

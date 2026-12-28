@@ -11,6 +11,8 @@ import type {
   RealRoadBike,
   RealTrackBike,
 } from "../state.ts";
+import type { Solid } from "../cad/outlines.ts";
+import { solidsOf } from "../cad/solids.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
 import type { Mechanism } from "../sim/road/mechanism.ts";
@@ -382,6 +384,28 @@ export class Bike extends THREE.Group {
       const view = new FrontDerailleurView(m, parts, g, held);
       return { objects: [view], extra: view };
     });
+  }
+
+  /** What is shown, where it is, by layer of a drawing */
+  solids(): Solid[] {
+    return [
+      ...[this.frame, this.rearPads].flatMap((o) => solidsOf("FRAME", o)),
+      ...[this.seatpost, this.saddle, this.cockpit, this.cables].flatMap((o) =>
+        solidsOf("COCKPIT", o),
+      ),
+      ...[this.frontWheel, this.rearWheel, this.rearAxle].flatMap((o) =>
+        solidsOf("WHEELS", o),
+      ),
+      ...[
+        this.crankset,
+        this.sprocket,
+        ...this.pedals,
+        this.rearDerailleur,
+        this.frontDerailleur,
+        this.chain.group,
+        this.flatTopChain.group,
+      ].flatMap((o) => solidsOf("DRIVETRAIN", o)),
+    ];
   }
 
   /** The visible point of the bike at a place of the image, in the scene */

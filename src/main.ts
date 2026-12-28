@@ -29,7 +29,7 @@ import {
   type ChainFit,
 } from "./presets.ts";
 import { decode, encode, type Shared } from "./share/share.ts";
-import { computeSkidPatches } from "./sim/chain.ts";
+import { computeSkidPatches, TRACK_CHAIN_LINE } from "./sim/chain.ts";
 import { FixedDrive } from "./sim/fixed.ts";
 import { RoadDrive } from "./sim/road/drive.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
@@ -45,6 +45,7 @@ import {
   type Refresh,
   type SliderOptions,
 } from "./ui/controls.ts";
+import { setupExport, type ExportedBike } from "./ui/export.ts";
 import { setupPanels } from "./ui/panel.ts";
 import { Shifter } from "./ui/shifter.ts";
 import { translatePage } from "./ui/texts.ts";
@@ -275,18 +276,52 @@ function updateAddress(): void {
 
 let noticeTimer = 0;
 
-async function share(): Promise<void> {
-  updateAddress();
+function notify(text: string): void {
   const notice = byId("notice");
-  try {
-    await navigator.clipboard.writeText(location.href);
-    notice.textContent = t.linkCopied;
-  } catch {
-    notice.textContent = t.copyAddress;
-  }
+  notice.textContent = text;
   notice.hidden = false;
   clearTimeout(noticeTimer);
   noticeTimer = window.setTimeout(() => (notice.hidden = true), NOTICE);
+}
+
+async function share(): Promise<void> {
+  updateAddress();
+  try {
+    await navigator.clipboard.writeText(location.href);
+    notify(t.linkCopied);
+  } catch {
+    notify(t.copyAddress);
+  }
+}
+
+/** The name of the bike, as in the list of presets */
+function bikeName(): string {
+  const { preset, model } = bike();
+  if (preset) return preset;
+  const origin = PRESETS.find((p) => p.model === model);
+  return origin
+    ? t.presets.modified(origin.name)
+    : t.presets.custom[state.style];
+}
+
+/** The bike as it is shown, for the CAD export */
+async function exportedBike(): Promise<ExportedBike> {
+  const solids = await viewer.solids();
+  const { style } = state;
+  const { chainrings } = parts;
+  const middle =
+    chainrings.reduce((sum, { z }) => sum + z, 0) / chainrings.length;
+  const { seatAxis } = geometry;
+  return {
+    name: bikeName(),
+    params: { ...bike().params },
+    bike: geometry,
+    slot: style === "track" ? { ...state.slot } : undefined,
+    chainLine: style === "track" ? TRACK_CHAIN_LINE : middle,
+    crank: drive().pose.crank,
+    solids,
+    axis: { x: 0, y: geometry.bbHeight, dx: seatAxis.x, dy: seatAxis.y },
+  };
 }
 
 function setupControls(): void {
@@ -563,6 +598,7 @@ function setupControls(): void {
     viewer.setView("bike");
     start(createState(state.style));
   });
+  setupExport(exportedBike, notify);
   byId("share").addEventListener("click", () => void share());
   for (const button of document.querySelectorAll<HTMLElement>("[data-style]")) {
     button.addEventListener("click", () => {

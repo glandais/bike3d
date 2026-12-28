@@ -24,6 +24,10 @@ export class SkinMaker<T extends { job: SkinRequest }> {
     };
   }
 
+  get busy(): boolean {
+    return this.current !== null;
+  }
+
   request(request: T): void {
     if (this.current) {
       this.next = request;

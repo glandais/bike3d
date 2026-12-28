@@ -282,6 +282,15 @@ td {
   color: #a3310b;
 }
 
+#export-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+#export-dimensions {
+  margin-bottom: 8px;
+}
+
 #language {
   padding-top: 8px;
   border-top: 1px solid var(--line);
