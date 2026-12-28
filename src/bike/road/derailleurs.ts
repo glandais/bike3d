@@ -6,6 +6,7 @@ import {
   FRONT_CAGE_X,
   type RearDerailleur,
 } from "../../sim/road/drive.ts";
+import { cutHousing } from "../../sim/road/housing.ts";
 import { HANGER, type Mechanism } from "../../sim/road/mechanism.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import type { Materials } from "../materials.ts";
@@ -45,6 +46,19 @@ import { ModelFront } from "./front-models.ts";
 import { REAR_LOOKS, type RearLook } from "./rear-models.ts";
 
 const { smoothstep } = THREE.MathUtils;
+
+/** Where the housing leaves the dropout, behind and above the axle */
+const PORT_AXIS = v3(-0.766, 0.643, 0.12).normalize();
+const PORT = v3(-11.2, 9.4, 78.3);
+/** Straight part of the housing, in its ferrules */
+const HELD = 8;
+
+/** Barrel adjuster of the Shimano derailleurs, see RearLook */
+const SHIMANO_CABLE = {
+  from: v3(-66.4, -8.2, 84),
+  back: v3(-76, -1, 84),
+  to: v3(9, -4, 7),
+};
 
 /** Half distance between the two links, along the stroke */
 const LINK_GAP = 8;
@@ -304,25 +318,45 @@ export class RearDerailleurView extends Part {
     { from, back, to }: NonNullable<RearLook["cable"]>,
   ): void {
     const { scale, tilt, bolt } = this.mechanism;
-    const onBody = (x: number, y: number, z: number) =>
+    const onBody = ({ x, y, z }: THREE.Vector3) =>
       v3(x * scale, y * scale, z)
         .applyAxisAngle(v3(0, 0, 1), tilt)
         .add(at(bolt));
-    const start = onBody(from.x, from.y, from.z);
-    const end = onBody(back.x, back.y, back.z);
+    const start = onBody(from);
+    const end = onBody(back);
     const out = end.clone().sub(start).normalize();
-    const on = (d: number) => end.clone().addScaledVector(out, d);
-    const curve = curveThrough([
-      v3(-6, 3, 77),
-      v3(-20, 9, 79.5),
-      v3(-46, 14, 85),
-      on(34).add(v3(6, 17, 0)),
-      on(24).add(v3(-4, 1, 0)),
-      on(9),
-      end,
-    ]);
-    this.solid(sweep(curve, { section: ellipse(2.3), radial: 12 }), m.rubber);
-    this.solid(rod(on(-3), on(5), 3.1), m.black);
+    const port = PORT.clone().addScaledVector(PORT_AXIS, HELD);
+    const held = end.clone().addScaledVector(out, HELD);
+    const { points } = cutHousing(
+      { point: port.toArray(), direction: PORT_AXIS.toArray() },
+      { point: held.toArray(), direction: out.clone().negate().toArray() },
+    );
+    // Straight in the ferrules
+    const curve = curveThrough([PORT, ...points.map((p) => v3(...p)), end]);
+    this.solid(
+      sweep(curve, { section: ellipse(2.3), segments: 96, radial: 12 }),
+      m.rubber,
+    );
+    const ferrule = (p: THREE.Vector3, axis: THREE.Vector3) =>
+      this.solid(
+        rod(
+          p.clone().addScaledVector(axis, -3),
+          p.clone().addScaledVector(axis, HELD - 2),
+          3.1,
+        ),
+        m.black,
+      );
+    ferrule(end, out);
+    ferrule(PORT, PORT_AXIS);
+    // Boss of the frame around it
+    this.solid(
+      rod(
+        PORT.clone().addScaledVector(PORT_AXIS, -5),
+        PORT.clone().addScaledVector(PORT_AXIS, 2),
+        4.2,
+      ),
+      m.paint,
+    );
     const wire = this.solid(new THREE.CylinderGeometry(1, 1, 1, 10), m.steel);
     wire.matrixAutoUpdate = false;
     this.cable = { wire, start, to: v3(to.x * scale, to.y * scale, to.z) };
@@ -412,49 +446,22 @@ export class RearDerailleurView extends Part {
       }
     }
     this.addHinges(this, m, this.fixed);
-    if (control !== "wireless") this.addLine(m, parts, body);
+    if (control === "wire") this.addWire(m, body);
+    if (control === "cable") this.addCable(m, SHIMANO_CABLE);
   }
 
-  /** Cable in its housing, or electric wire, from the end of the chainstay */
-  private addLine(m: Materials, { control }: RoadParts, body: Part): void {
+  /** Electric wire, from the end of the chainstay */
+  private addWire(m: Materials, body: Part): void {
     const { scale } = this.mechanism;
     body.updateMatrix();
-    const onBody = (x: number, y: number, z: number) =>
-      v3(x * scale, y * scale, z).applyMatrix4(body.matrix);
-    if (control === "wire") {
-      const curve = curveThrough([
-        v3(34, -11, 76),
-        v3(15, -15.5, 82),
-        v3(0, -17, 84.5),
-        v3(-16, -14, 85),
-        onBody(-40, -9, 84),
-      ]);
-      this.solid(sweep(curve, { section: ellipse(1.3), radial: 12 }), m.rubber);
-      return;
-    }
-    const end = onBody(-76, -1, 84);
-    const before = end.clone().add(v3(-16, 12, 2));
     const curve = curveThrough([
-      v3(38, -11, 76),
-      v3(20, -14.5, 84),
-      // Below the axle, above the bolt of the derailleur
-      v3(2, -14, 91),
-      v3(end.x / 2 - 6, 2, 97),
-      before,
-      end,
+      v3(34, -11, 76),
+      v3(15, -15.5, 82),
+      v3(0, -17, 84.5),
+      v3(-16, -14, 85),
+      v3(-40 * scale, -9 * scale, 84).applyMatrix4(body.matrix),
     ]);
-    this.solid(sweep(curve, { section: ellipse(2.3), radial: 12 }), m.rubber);
-    const out = end.clone().sub(before).normalize();
-    this.solid(
-      rod(
-        end.clone().addScaledVector(out, -5),
-        end.clone().addScaledVector(out, 4),
-        3.6,
-      ),
-      m.black,
-    );
-    const clamp = this.fixed.clone().add(v3(8, -2, 10));
-    this.solid(rod(end, clamp, 0.7), m.steel);
+    this.solid(sweep(curve, { section: ellipse(1.3), radial: 12 }), m.rubber);
   }
 
   /** Between the moving pivots and the cage, with its spring; z = 0: pulleys */
