@@ -17,6 +17,11 @@ export interface TubeOptions {
   fillet: number;
   segments?: number;
   radial?: number;
+  /**
+   * Same angle between the points of a section, instead of most of them in its
+   * corners: for tall flat sides, whose reflections would show the mesh
+   */
+  even?: boolean;
   /** Of the axis, for the distances */
   samples?: number;
   /** Ends which go on, up to a cut */
@@ -45,6 +50,7 @@ export class Tube {
   /** Largest half size of the section */
   readonly halfSize: number;
   private readonly exponent: number;
+  private readonly even: boolean;
   private readonly curve: THREE.Curve<THREE.Vector3>;
   private readonly width: Float64Array;
   private readonly up: Float64Array;
@@ -63,6 +69,7 @@ export class Tube {
     this.segments = options.segments ?? 32;
     this.radial = options.radial ?? 32;
     this.exponent = options.exponent ?? 2;
+    this.even = options.even ?? false;
     this.open = options.open ?? [false, false];
     this.width = table(options.width);
     this.up = table(options.up);
@@ -99,6 +106,15 @@ export class Tube {
     const k = Math.min(Math.max(t, 0), 1) * SAMPLES;
     const i = Math.min(Math.floor(k), SAMPLES - 1);
     return sizes[i] + (sizes[i + 1] - sizes[i]) * (k - i);
+  }
+
+  /** Where the points of the mesh are around a section, for the next method */
+  angle(j: number): number {
+    const angle = (2 * Math.PI * j) / this.radial;
+    if (!this.even) return angle;
+    const power = (v: number) =>
+      Math.sign(v) * Math.abs(v) ** (this.exponent / 2);
+    return Math.atan2(power(Math.sin(angle)), power(Math.cos(angle)));
   }
 
   /** Axis at t, and vector from it to the surface */
@@ -494,7 +510,7 @@ export function blend(
     // -1: not on the skin, or in a junction
     const vertices = rings.flatMap((t) =>
       Array.from({ length: radial }, (_, j) => {
-        const { axis, out } = tube.point(t, (2 * Math.PI * j) / radial);
+        const { axis, out } = tube.point(t, tube.angle(j));
         const p = axis.add(out);
         const d = skin.distance(p.x, p.y, p.z);
         if (!skin.isJunction(p, d) && d > -0.05) return add(p);

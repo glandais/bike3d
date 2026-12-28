@@ -111,8 +111,9 @@ function stayLines(g: BikeGeometry, travel: number) {
       up: splined([0, 6.5], [0.06, 9.8], [0.14, 13], [0.7, 20], [1, 22]),
       exponent: 3.2,
       fillet: 14,
-      segments: 30,
-      radial: 40,
+      segments: 60,
+      radial: 72,
+      even: true,
       samples: 120,
     },
   });
