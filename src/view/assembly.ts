@@ -33,6 +33,10 @@ const SURFACES = 1300;
 const SHADERS = 300;
 /** What takes less time is not announced, ms */
 const SHORT = 30;
+/** What takes less time follows a slider while it moves, ms */
+const LIGHT = 200;
+/** The rest waits until nothing has changed for this long, ms */
+const SETTLE = 150;
 
 /** Another bike and not another size of it: it cannot move like the old one */
 const isOther = (a: BikeSpec, b: BikeSpec | null): boolean =>
@@ -40,9 +44,17 @@ const isOther = (a: BikeSpec, b: BikeSpec | null): boolean =>
   a.model !== b.model ||
   (a.style === "road" && JSON.stringify(a.parts) !== JSON.stringify(b.parts));
 
+/** What has to be built: the paint alone changes nothing there */
+const shapeOf = (spec: BikeSpec): string =>
+  JSON.stringify({ ...spec, paint: "" });
+
+const usualTime = (parts: Part[]): number =>
+  parts.reduce((sum, { name }) => sum + DURATIONS[name], 0);
+
 /**
  * Builds the wanted bike part after part, so that the page still answers and
- * tells what it computes. Until the end, the previous bike is shown.
+ * tells what it computes. Until the end, the previous bike is shown. A long
+ * work starts once the sliders rest, and stops when it is out of date.
  */
 export class Assembly {
   private readonly bike: Bike;
@@ -55,6 +67,11 @@ export class Assembly {
   } | null = null;
   /** The sliders are faster than the page: only the newest bike waits */
   private wanted: BikeSpec | null = null;
+  private shape = "";
+  /** When the shape of the wanted bike changed, ms */
+  private changed = -Infinity;
+  /** Ends the wait for surfaces which are out of date */
+  private interrupt: () => void = () => {};
   private running = false;
 
   constructor(
@@ -77,7 +94,13 @@ export class Assembly {
   }
 
   request(spec: BikeSpec): void {
+    const shape = shapeOf(spec);
     this.wanted = spec;
+    if (shape !== this.shape) {
+      this.shape = shape;
+      this.changed = performance.now();
+      this.interrupt();
+    }
     if (!this.running) void this.run();
   }
 
@@ -89,22 +112,37 @@ export class Assembly {
   private async run(): Promise<void> {
     this.running = true;
     let task: Task | undefined;
-    const start = () => (task ??= this.progress?.start(this.title));
-    try {
-      while (this.wanted) {
-        const spec = this.wanted;
-        if (await this.assemble(spec, start)) {
-          if (this.wanted === spec) this.wanted = null;
-          // The next one is another size of this bike, with its own card
-          task?.end();
-          task = undefined;
-        }
-      }
-    } finally {
-      // After an error, the next change tries again
-      this.wanted = null;
-      this.running = false;
+    let title = "";
+    const end = () => {
       task?.end();
+      task = undefined;
+    };
+    const start = () => {
+      // Another bike may be wanted instead of another size
+      if (title !== this.title) end();
+      title = this.title;
+      return (task ??= this.progress?.start(title));
+    };
+    while (this.wanted) {
+      const spec = this.wanted;
+      try {
+        if (!(await this.assemble(spec, start))) continue;
+      } catch (error) {
+        // The next change tries again
+        console.error(error);
+      }
+      if (this.wanted === spec) this.wanted = null;
+      end();
+    }
+    this.running = false;
+  }
+
+  /** Once nothing has changed for a while */
+  private async settled(): Promise<void> {
+    for (;;) {
+      const left = this.changed + SETTLE - performance.now();
+      if (left <= 0) return;
+      await new Promise((resolve) => setTimeout(resolve, left));
     }
   }
 
@@ -114,8 +152,15 @@ export class Assembly {
     start: () => Task | undefined,
   ): Promise<boolean> {
     const spec = { ...wanted };
+    const { shape } = this;
     const other = isOther(spec, this.bike.shown);
     const missing = this.bike.parts(spec).filter((part) => part.missing());
+    const light = usualTime(missing) < LIGHT;
+    // The first bike does not wait
+    if (!light && this.bike.shown) {
+      await this.settled();
+      if (this.shape !== shape) return false;
+    }
     // The other parts are built while the worker computes its surfaces
     const isFrame = (part: Part) => part.name === "frame";
     const frame = missing.find(isFrame);
@@ -123,11 +168,9 @@ export class Assembly {
     const job = frame ? skinRequest(spec) : null;
     const skins = job && !preparedSkins(job) ? this.skinsOf(job) : null;
 
-    const time = (list: Part[]) =>
-      list.reduce((sum, { name }) => sum + DURATIONS[name], 0);
     // The worker started with the first part
-    const waiting = skins ? Math.max(SURFACES - time(parts), SHORT) : 0;
-    const total = time(missing) + waiting + (other ? SHADERS : 0);
+    const waiting = skins ? Math.max(SURFACES - usualTime(parts), SHORT) : 0;
+    const total = usualTime(missing) + waiting + (other ? SHADERS : 0);
     let done = 0;
     const announce = async (label: string, duration: number) => {
       done += duration;
@@ -135,8 +178,9 @@ export class Assembly {
       start()?.step(label, done / total, duration);
       await painted();
     };
+    // A light work goes to its end, or nothing would follow a moving slider
     const dropped = () =>
-      this.wanted !== wanted && isOther(this.wanted!, wanted);
+      this.shape !== shape && (!light || isOther(this.wanted!, wanted));
 
     for (const { name, prepare } of parts) {
       await announce(t.progress.parts[name], DURATIONS[name]);
@@ -145,7 +189,13 @@ export class Assembly {
     }
     if (skins) {
       await announce(t.progress.surfaces, waiting);
-      spec.skins = await skins;
+      const interrupted = new Promise<undefined>((resolve) => {
+        this.interrupt = () => resolve(undefined);
+      });
+      // It may have changed while the card was drawn
+      if (dropped()) return false;
+      spec.skins = await Promise.race([skins, interrupted]);
+      if (dropped()) return false;
     }
     if (frame) {
       await announce(t.progress.parts.frame, DURATIONS.frame);

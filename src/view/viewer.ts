@@ -42,8 +42,6 @@ export class Viewer {
   /** In the last image, which was blurred */
   private moving = false;
   private dirty = true;
-  /** The sliders may move several times per frame: built when drawn */
-  private pending: BikeSpec | null = null;
   private readonly assembly: Assembly;
   /** The materials of the new bike are not ready to be drawn */
   private compiling = false;
@@ -113,10 +111,9 @@ export class Viewer {
   }
 
   private async show(spec: BikeSpec, other: boolean): Promise<void> {
-    this.pending = spec;
+    this.build(spec);
     this.invalidate();
     if (!other) return;
-    this.buildPending();
     // The browser does it beside the page when it can
     this.compiling = true;
     try {
@@ -207,11 +204,6 @@ export class Viewer {
     this.pendingView = null;
   }
 
-  private buildPending(): void {
-    if (this.pending) this.build(this.pending);
-    this.pending = null;
-  }
-
   /** dt: ms since the last call; following: the camera tracks the first pin */
   render(
     dt: number,
@@ -221,7 +213,6 @@ export class Viewer {
     { moving, following }: { moving: boolean; following: boolean },
   ): void {
     const start = performance.now();
-    this.buildPending();
     // The previous bike does not move in the drivetrain of the next one
     const still = this.assembly.replacing;
     this.container.classList.toggle("replacing", still);
