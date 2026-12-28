@@ -8,9 +8,8 @@ import {
 import type { Held } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import type { Tube } from "../road/blend.ts";
-import { barrel, box, carve, melt, sculpt } from "../sculpt.ts";
-import { addSocketHead, at, v3 } from "../shapes.ts";
-import { addMesh, curve, line, mergeMeshes, sweep } from "../tubes.ts";
+import { at, v3 } from "../shapes.ts";
+import { addMesh, line, sweep } from "../tubes.ts";
 import type { HalfBar } from "./bars.ts";
 import {
   type BrakeRim,
@@ -20,6 +19,7 @@ import {
   padPlace,
 } from "./calipers.ts";
 import type { CrownFork } from "./forks.ts";
+import { LEVER_CABLE, createLever } from "./levers.ts";
 
 /* Side pull brakes of the steel bikes, with their levers and their housings */
 
@@ -241,11 +241,8 @@ export function addClip(
 export interface LeverShape {
   /** Distance of its clamp from the stem, along the bar */
   z: number;
-  /** End of the blade from the clamp: sideways */
-  reach: number;
   /** Angle of the lever below the horizontal, in degrees */
   drop: number;
-  blade: keyof Materials;
 }
 
 /** Where a lever is on a bar, and its directions */
@@ -272,14 +269,15 @@ export function leverCable(
   side: number,
 ): Held {
   const { p, ahead, dir } = leverFrame(half, bar, shape);
-  p.addScaledVector(ahead, 28).addScaledVector(dir, -20);
+  p.addScaledVector(ahead, LEVER_CABLE.ahead);
+  p.addScaledVector(dir, -LEVER_CABLE.inwards);
   return {
     point: bar.clone().add(v3(p.x, p.y, side * p.z)),
     direction: v3(-dir.x, -dir.y, -side * dir.z),
   };
 }
 
-/** Two levers for two fingers, with their clamps */
+/** Both levers, with their clamps */
 export function addLevers(
   group: THREE.Group,
   m: Materials,
@@ -288,99 +286,18 @@ export function addLevers(
   shape: LeverShape,
 ): void {
   const { p, ahead, dir } = leverFrame(half, bar, shape);
-  // x: ahead, z: outwards along the bar
-  const across = dir.clone().cross(ahead).normalize();
-  const place = new THREE.Matrix4()
-    .makeBasis(ahead.clone(), across, dir)
-    .setPosition(p);
-  const { reach } = shape;
-  const body = carve(
-    0.6,
-    melt(
-      4,
-      barrel([0, 0, -6.5], [0, 0, 6.5], 14.6, 1.4),
-      box([17, 0, -2], [11, 6, 5], 2),
-      box([28, 0, 0], [6.5, 6.5, 13], 2.4),
-      barrel([28, 0, -19], [28, 0, -8], 4.4, 0.8),
-    ),
-    barrel([0, 0, -30], [0, 0, 30], 11.3, 0.1),
-    // Gap for the blade
-    box([34, 0, 6], [6, 3.2, 14], 0.4),
-  );
-  const lever = new THREE.Group();
-  addMesh(lever, sculpt(body, [-17, -17, -22, 38, 17, 16], 1), m.crank);
-  const blade = curve(
-    [
-      v3(30, 0, 2),
-      v3(38, 0, 14),
-      v3(44, 0, 32),
-      v3(46, 0, 55),
-      v3(45, 0, 0.8 * reach),
-      v3(51, 0, reach),
-    ],
-    60,
-  );
-  addMesh(
-    lever,
-    sweep(
-      blade,
-      (t) => {
-        const wide = THREE.MathUtils.smoothstep(t, 0.05, 0.45);
-        const end = Math.min(1, (1 - t) / 0.04);
-        const round = Math.sqrt(Math.max(0.02, 1 - (1 - end) ** 2));
-        return [(2.6 + 0.4 * wide) * round, (3 + 3.4 * wide) * round];
-      },
-      { ref: v3(1), sides: 24, roundness: 0.8 },
-    ),
-    m[shape.blade],
-  );
-  addSocketHead(
-    lever,
-    v3(28, 6.4, 4),
-    v3(0, 1),
-    [3.6, 1],
-    [m.polished, m.black],
-  );
-  addSocketHead(
-    lever,
-    v3(10, 6.6, -2),
-    v3(0, 1),
-    [3, 2],
-    [m.polished, m.black],
-  );
-  mergeMeshes(lever);
   for (const side of [1, -1]) {
-    const copy = new THREE.Group();
-    for (const child of lever.children) {
-      const { geometry, material } = child as THREE.Mesh;
-      const moved = geometry.clone().applyMatrix4(place);
-      if (side < 0) mirror(moved);
-      addMesh(copy, moved, material as THREE.Material);
-    }
-    copy.position.copy(bar);
-    group.add(copy);
-  }
-  for (const { geometry } of lever.children as THREE.Mesh[]) geometry.dispose();
-}
-
-/** The same shape on the other side of the bike */
-function mirror(geometry: THREE.BufferGeometry): void {
-  geometry.scale(1, 1, -1);
-  const { index } = geometry;
-  const attributes = index
-    ? [index]
-    : Object.values(
-        geometry.attributes as Record<string, THREE.BufferAttribute>,
-      );
-  for (const attribute of attributes) {
-    const n = attribute.itemSize;
-    const { array } = attribute;
-    for (let i = 0; i < array.length; i += 3 * n) {
-      for (let k = 0; k < n; k++) {
-        const keep = array[i + n + k];
-        array[i + n + k] = array[i + 2 * n + k];
-        array[i + 2 * n + k] = keep;
-      }
-    }
+    const [outwards, forward] = [dir, ahead].map((v) =>
+      v.clone().setZ(side * v.z),
+    );
+    // On the left, x goes to the end of the bar too, but for a mirrored lever
+    outwards.multiplyScalar(side);
+    const lever = createLever(m, side);
+    lever.applyMatrix4(
+      new THREE.Matrix4()
+        .makeBasis(outwards, forward, outwards.clone().cross(forward))
+        .setPosition(bar.clone().add(v3(p.x, p.y, side * p.z))),
+    );
+    group.add(lever);
   }
 }

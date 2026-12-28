@@ -112,7 +112,7 @@ const BAR: HalfBar = [
   [-56, 5, 210],
   [-122, 0, 288],
 ];
-const LEVERS: LeverShape = { z: 150, reach: 88, drop: 42, blade: "crank" };
+const LEVERS: LeverShape = { z: 150, drop: 42 };
 const COCKPIT = { stem: STEM, bar: BAR, levers: LEVERS, post: POST.radius };
 
 /** Middle of the track ends */

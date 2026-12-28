@@ -63,14 +63,17 @@ export function addTrackHousings(
       .addScaledVector(at(g.steerAxis), -v)
       .setZ(z);
   const [right, left] = [1, -1].map((z) => leverCable(half, bar, levers, z));
+  /** Straight out of the adjuster of a lever */
+  const ahead = ({ point, direction }: Held) =>
+    point.clone().addScaledVector(direction, 28);
 
   loom.lay({
     from: left,
     to: { point: front.cable, direction: front.entry.clone().negate() },
     route: [
-      from(36, -18, -70),
-      from(46, -52, -12),
-      from(20, -104, 28),
+      ahead(left),
+      from(56, -58, -8),
+      from(24, -106, 26),
       front.cable.clone().addScaledVector(front.entry, 50),
     ],
     ferrules: [true, true],
@@ -94,9 +97,9 @@ export function addTrackHousings(
     from: right,
     to: start,
     route: [
-      from(38, -14, 66),
-      from(46, -38, 8),
-      from(4, -62, -36),
+      ahead(right),
+      from(48, -46, 6),
+      from(6, -66, -34),
       start.point
         .clone()
         .addScaledVector(start.direction, -46)

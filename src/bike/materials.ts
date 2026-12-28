@@ -140,6 +140,21 @@ export function createMaterials() {
       clearcoat: 0.5,
       clearcoatRoughness: 0.22,
     }),
+    // Brake levers of the flat bars: pearl paint, and its shinier blade
+    leverBody: new THREE.MeshPhysicalMaterial({
+      color: "#1d2121",
+      metalness: 0.6,
+      roughness: 0.46,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.35,
+    }),
+    leverBlade: new THREE.MeshPhysicalMaterial({
+      color: "#444c50",
+      metalness: 0.85,
+      roughness: 0.3,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.15,
+    }),
     bareCarbon: new THREE.MeshPhysicalMaterial({
       color: "#232427",
       metalness: 0.3,
