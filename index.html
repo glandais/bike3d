@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="starting">
   <head>
     <meta charset="UTF-8" />
     <meta
@@ -15,6 +15,8 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><g fill='none' stroke='%230b5563' stroke-width='2'><circle cx='8' cy='8' r='6'/><circle cx='8' cy='8' r='1.5'/></g></svg>"
     />
+    <!-- Not from the script: the page has its style before it runs -->
+    <link rel="stylesheet" href="/src/main.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
 
@@ -45,7 +47,17 @@
       </symbol>
     </svg>
 
-    <div id="scene" role="img"></div>
+    <div id="scene" role="img">
+      <!-- Until the bike is built -->
+      <svg id="sketch" viewBox="0 0 1660 1000" aria-hidden="true">
+        <circle cx="340" cy="650" r="334" />
+        <circle cx="1315" cy="650" r="334" />
+        <path
+          d="M340 650 735 705 600 205 340 650M615 262 1130 190 1168 312 735 705M1130 190 1168 312 1245 535Q1275 620 1315 650M600 205 570 95M465 82Q560 100 700 78M1130 190 1112 130 1200 122Q1290 130 1270 215T1180 250M735 705 800 860M755 862H845"
+        />
+        <circle cx="735" cy="705" r="92" />
+      </svg>
+    </div>
 
     <aside id="panel" data-label="settings" aria-label="Settings">
       <header>
@@ -327,8 +339,12 @@
         </button>
       </nav>
       <div id="hud"></div>
-      <div id="loading" role="status" hidden data-text="loading">
-        Preparing the bike…
+      <div id="progress" role="status">
+        <div class="task loading">
+          <p>bike3d</p>
+          <div class="bar"><i></i></div>
+          <p class="step"></p>
+        </div>
       </div>
       <div id="dock">
         <div

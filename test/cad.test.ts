@@ -52,11 +52,12 @@ const pairsOf = (dxf: string): [number, string][] => {
 
 test("a box gives its outline from each side", () => {
   const solids = solidsOf("A", box(50, 20, 0, [100, 40, 10]));
-  const { outlines, boxes, reach } = trace({
-    solids,
-    views: ["side", "front", "top"],
-    axis: { ...AXIS, x: 50 },
-  });
+  const announced: string[] = [];
+  const { outlines, boxes, reach } = trace(
+    { solids, views: ["side", "front", "top"], axis: { ...AXIS, x: 50 } },
+    (view) => announced.push(view),
+  );
+  assert.deepEqual(announced, ["side", "front", "top"]);
   for (const [view, expected] of [
     ["side", 280],
     ["front", 100],

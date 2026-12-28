@@ -1,46 +1,27 @@
 import type { SkinRequest, Skins } from "../skins.ts";
 
-/**
- * Asks a worker for the surfaces of a carbon bike. The sliders are faster than
- * it: only the newest geometry waits for its turn.
- */
-export class SkinMaker<T extends { job: SkinRequest }> {
+/** Asks a worker for the surfaces of a frame, one after the other */
+export class SkinMaker {
   private readonly worker = new Worker(
     new URL("./skin-worker.ts", import.meta.url),
     { type: "module" },
   );
-  private readonly onDone: (request: T, skins: Skins) => void;
-  private current: T | null = null;
-  private next: T | null = null;
-  private cancelled = false;
+  private readonly waiting: ((skins: Skins | undefined) => void)[] = [];
+  private broken = false;
 
-  constructor(onDone: (request: T, skins: Skins) => void) {
-    this.onDone = onDone;
-    this.worker.onmessage = ({ data }: MessageEvent<Skins>) => {
-      const { current, next, cancelled } = this;
-      this.current = this.next = null;
-      if (next) this.request(next);
-      if (current && !cancelled) this.onDone(current, data);
+  constructor() {
+    this.worker.onmessage = ({ data }: MessageEvent<Skins>) =>
+      this.waiting.shift()?.(data);
+    this.worker.onerror = () => {
+      this.broken = true;
+      for (const resolve of this.waiting.splice(0)) resolve(undefined);
     };
   }
 
-  get busy(): boolean {
-    return this.current !== null;
-  }
-
-  request(request: T): void {
-    if (this.current) {
-      this.next = request;
-      return;
-    }
-    this.current = request;
-    this.cancelled = false;
-    this.worker.postMessage(request.job);
-  }
-
-  /** What was asked is not wanted any more */
-  cancel(): void {
-    this.next = null;
-    this.cancelled = true;
+  /** Nothing when the worker fails: the page then computes them by itself */
+  make(job: SkinRequest): Promise<Skins | undefined> {
+    if (this.broken) return Promise.resolve(undefined);
+    this.worker.postMessage(job);
+    return new Promise((resolve) => this.waiting.push(resolve));
   }
 }

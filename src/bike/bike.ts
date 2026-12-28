@@ -44,7 +44,7 @@ import { createRoadWheel } from "./road/wheel.ts";
 import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";
 import { createDiscCrankset } from "./track/disc-crankset.ts";
 import { at } from "./shapes.ts";
-import { type SkinRequest, type Skins, sameSkins, skinsOf } from "./skins.ts";
+import { type SkinRequest, type Skins, skinsOf } from "./skins.ts";
 import { ROAD_MODELS } from "./road-models.ts";
 import { TRACK_MODELS } from "./track-models.ts";
 import {
@@ -133,27 +133,97 @@ export function skinRequest(spec: BikeSpec): SkinRequest | null {
   return { model: spec.model, geometry, travel };
 }
 
+/** The surfaces of the frame, computed here when they are not known yet */
+function frameSkins(spec: BikeSpec): Skins {
+  const request = skinRequest(spec)!;
+  return spec.skins ?? preparedSkins(request) ?? skinsOf(request);
+}
+
+interface Content<T> {
+  objects: THREE.Object3D[];
+  extra: T;
+}
+
 /** Holds a part, which is only built again when what it depends on changes */
 class Slot<T = null> extends THREE.Group {
   private key = "";
+  /** Built ahead, while the previous one is still shown */
+  private ready: (Content<T> & { key: string }) | null = null;
   extra!: T;
 
-  build(
-    key: unknown[],
-    create: () => { objects: THREE.Object3D[]; extra: T },
-  ): void {
-    const text = JSON.stringify(key);
-    if (text === this.key) return;
-    this.key = text;
-    free(this);
-    this.clear();
-    const { objects, extra } = create();
-    if (objects.length) this.add(...objects);
-    this.extra = extra;
+  /** Neither shown nor built ahead */
+  lacks(key: string): boolean {
+    return key !== this.key && key !== this.ready?.key;
+  }
+
+  prepare(key: string, create: () => Content<T>): void {
+    if (!this.lacks(key)) return;
+    this.drop();
+    this.ready = { key, ...create() };
+  }
+
+  build(key: string, create: () => Content<T>): void {
+    if (key !== this.key) {
+      const { objects, extra } =
+        this.ready?.key === key ? this.ready : create();
+      if (this.ready?.key === key) this.ready = null;
+      free(this);
+      this.clear();
+      this.key = key;
+      if (objects.length) this.add(...objects);
+      this.extra = extra;
+    }
+    this.drop();
+  }
+
+  /** What was built ahead for a bike which is not wanted any more */
+  private drop(): void {
+    this.ready?.objects.forEach(free);
+    this.ready = null;
   }
 }
 
 const only = (...objects: THREE.Object3D[]) => ({ objects, extra: null });
+
+export type PartName =
+  | "frame"
+  | "seatpost"
+  | "rearPads"
+  | "rearAxle"
+  | "cockpit"
+  | "cables"
+  | "saddle"
+  | "frontWheel"
+  | "rearWheel"
+  | "crankset"
+  | "sprocket"
+  | "pedals"
+  | "rearDerailleur"
+  | "frontDerailleur";
+
+/** A part of a bike, to build now or ahead */
+export interface Part {
+  name: PartName;
+  /** Neither shown nor built ahead */
+  missing: () => boolean;
+  prepare: () => void;
+  build: () => void;
+}
+
+function part<T>(
+  name: PartName,
+  slot: Slot<T>,
+  key: unknown[],
+  create: () => Content<T>,
+): Part {
+  const text = JSON.stringify(key);
+  return {
+    name,
+    missing: () => slot.lacks(text),
+    prepare: () => slot.prepare(text, create),
+    build: () => slot.build(text, create),
+  };
+}
 
 /**
  * The whole bike, in mm. The origin is on the ground below the bottom bracket,
@@ -210,38 +280,27 @@ export class Bike extends THREE.Group {
     this.skeleton.frustumCulled = false;
   }
 
-  /** Surfaces of a new frame, which take time: better computed elsewhere */
-  needsSkins(spec: BikeSpec): SkinRequest | null {
-    const next = skinRequest(spec);
-    const shown = this.spec && skinRequest(this.spec);
-    if (!next || next.model !== shown?.model) return null;
-    return sameSkins(next, shown) ? null : next;
+  /** The bike which is shown */
+  get shown(): BikeSpec | null {
+    return this.spec;
   }
 
   update(spec: BikeSpec): void {
     this.spec = spec;
-    const { params: p, geometry: g, style, chainring } = spec;
+    const { geometry: g, style } = spec;
     const m = this.materials;
     m.paint.color.set(spec.paint);
     const real =
       style === "track" ? trackModel(spec.model) : roadModel(spec.model);
     Object.assign(m.paint, PAINT, real?.finish);
 
+    for (const { build } of this.parts(spec)) build();
     this.crankset.position.copy(at(g.bb));
     this.frontWheel.position.copy(at(g.f));
-    if (style === "track") this.updateTrack(spec);
-    else this.updateRoad(spec);
+    if (style === "track") this.placeTrack(spec);
+    else this.placeRoad(spec);
     this.rearDerailleur.visible = style === "road";
     this.frontDerailleur.visible = style === "road";
-    const rings = style === "track" ? chainring : spec.parts;
-    const modern = style === "track" && trackModel(spec.model)?.modern;
-    this.crankset.build([style, modern, rings, p.crankLength], () => {
-      if (style === "road") {
-        return only(createRoadCrankset(m, spec.parts, p.crankLength));
-      }
-      const create = modern ? createDiscCrankset : createTrackCrankset;
-      return only(create(m, chainring, p.crankLength));
-    });
 
     this.skeleton.geometry.setFromPoints(
       [
@@ -257,134 +316,196 @@ export class Bike extends THREE.Group {
     this.position.set(-g.bb.x, g.wheelRadius, 0);
   }
 
-  private updateTrack(spec: BikeSpec): void {
-    const { params: p, sprocket } = spec;
+  /** What a bike is made of; nothing changes until a part is built */
+  parts(spec: BikeSpec): Part[] {
+    return spec.style === "track"
+      ? this.trackParts(spec)
+      : this.roadParts(spec);
+  }
+
+  private trackParts(spec: BikeSpec): Part[] {
+    const { params: p, chainring, sprocket } = spec;
     const m = this.materials;
     const model = trackModel(spec.model);
-    if (model) this.updateRealFrame(spec, model);
-    else this.updateSteelFrame(spec);
-    this.cables.build(["track"], () => only());
     const end = model?.trackEnd;
-    this.rearAxle.build(["track", end], () => only(createRearAxle(m, end)));
     const modern = model?.modern;
-    for (const position of ["front", "rear"] as const) {
-      const wheel = position === "front" ? this.frontWheel : this.rearWheel;
-      wheel.build(["track", modern, p.tireWidth], () =>
-        only(
-          modern
-            ? createCarbonTrackWheel(m, position, p.tireWidth)
-            : createTrackWheel(m, p.tireWidth),
-        ),
+    const wheel = (position: "front" | "rear") => () =>
+      only(
+        modern
+          ? createCarbonTrackWheel(m, position, p.tireWidth)
+          : createTrackWheel(m, p.tireWidth),
       );
-    }
-    this.sprocket.build(["track", sprocket], () =>
-      only(createTrackSprocket(m, sprocket)),
-    );
-    this.pedals.forEach((slot, i) =>
-      slot.build(["track", modern], () => {
-        if (modern) return only(createRoadPedal(m, i ? -1 : 1));
-        const pedal = createTrackPedal(m);
-        pedal.scale.z = i ? -1 : 1;
-        return only(pedal);
-      }),
-    );
+    const wheelKey = ["track", modern, p.tireWidth];
+    return [
+      ...(model
+        ? this.realFrameParts(spec, model)
+        : this.steelFrameParts(spec)),
+      part("cables", this.cables, ["track"], () => only()),
+      part("rearAxle", this.rearAxle, ["track", end], () =>
+        only(createRearAxle(m, end)),
+      ),
+      part("frontWheel", this.frontWheel, wheelKey, wheel("front")),
+      part("rearWheel", this.rearWheel, wheelKey, wheel("rear")),
+      part("sprocket", this.sprocket, ["track", sprocket], () =>
+        only(createTrackSprocket(m, sprocket)),
+      ),
+      ...this.pedals.map((slot, i) =>
+        part("pedals", slot, ["track", modern], () => {
+          if (modern) return only(createRoadPedal(m, i ? -1 : 1));
+          const pedal = createTrackPedal(m);
+          pedal.scale.z = i ? -1 : 1;
+          return only(pedal);
+        }),
+      ),
+      part(
+        "crankset",
+        this.crankset,
+        ["track", modern, chainring, p.crankLength],
+        () => {
+          const create = modern ? createDiscCrankset : createTrackCrankset;
+          return only(create(m, chainring, p.crankLength));
+        },
+      ),
+    ];
   }
 
   /** Everything is on the frame: seatpost, saddle, stem and bar */
-  private updateSteelFrame(spec: BikeSpec): void {
-    const { params, geometry, travel, shift } = trackFrame(spec);
-    this.frame.build(["track", params, travel], () =>
-      only(createTrackFrame(this.materials, params, geometry, travel)),
-    );
-    this.frame.position.x = shift;
-    this.rearPads.build(["track"], () => only());
-    for (const slot of [this.cockpit, this.saddle, this.seatpost]) {
-      slot.build(["track"], () => only());
-    }
+  private steelFrameParts(spec: BikeSpec): Part[] {
+    const { params, geometry, travel } = trackFrame(spec);
+    return [
+      part("frame", this.frame, ["track", params, travel], () =>
+        only(createTrackFrame(this.materials, params, geometry, travel)),
+      ),
+      part("rearPads", this.rearPads, ["track"], () => only()),
+      part("cockpit", this.cockpit, ["track"], () => only()),
+      part("saddle", this.saddle, ["track"], () => only()),
+      part("seatpost", this.seatpost, ["track"], () => only()),
+    ];
   }
 
-  private updateRealFrame(spec: BikeSpec, model: TrackModel): void {
+  private realFrameParts(spec: BikeSpec, model: TrackModel): Part[] {
     const { params: p, geometry: g, travel, shift } = trackFrame(spec);
     const m = this.materials;
-    this.frame.build([spec.model, g, travel], () => {
-      const request = skinRequest(spec)!;
-      const skins = spec.skins ?? preparedSkins(request) ?? skinsOf(request);
-      return only(model.frame(m, g, skins, travel));
-    });
-    this.rearPads.build([spec.model, g, travel, shift], () =>
-      only(...(model.rearPads ? [model.rearPads(m, g, travel, -shift)] : [])),
-    );
-    this.seatpost.build([spec.model, p], () => only(model.seatpost(m, p, g)));
-    this.cockpit.build([spec.model, g], () => only(model.cockpit(m, g)));
-    this.saddle.build([spec.model], () => only(model.saddle(m)));
+    return [
+      part("frame", this.frame, [spec.model, g, travel], () =>
+        only(model.frame(m, g, frameSkins(spec), travel)),
+      ),
+      part("rearPads", this.rearPads, [spec.model, g, travel, shift], () =>
+        only(...(model.rearPads ? [model.rearPads(m, g, travel, -shift)] : [])),
+      ),
+      part("seatpost", this.seatpost, [spec.model, p], () =>
+        only(model.seatpost(m, p, g)),
+      ),
+      part("cockpit", this.cockpit, [spec.model, g], () =>
+        only(model.cockpit(m, g)),
+      ),
+      part("saddle", this.saddle, [spec.model], () => only(model.saddle(m))),
+    ];
+  }
+
+  private placeTrack(spec: BikeSpec): void {
+    const { params: p, geometry: g, shift } = trackFrame(spec);
+    this.frame.position.x = shift;
+    const model = trackModel(spec.model);
+    if (!model) return;
     this.saddle.position.copy(at(model.saddlePosition(p, g)));
     this.saddle.position.x += shift;
     this.cockpit.position.set(shift, 0, 0);
-    for (const slot of [this.frame, this.seatpost, this.rearPads])
-      slot.position.x = shift;
+    this.seatpost.position.x = this.rearPads.position.x = shift;
   }
 
-  private updateRoad(spec: BikeSpec): void {
+  private roadParts(spec: BikeSpec): Part[] {
     const { params: p, geometry: g, parts, mechanism } = spec;
     const m = this.materials;
-    this.frame.position.x = this.seatpost.position.x = 0;
-    this.rearAxle.build(["road"], () => only());
-    this.rearPads.build(["road"], () => only());
     const model = roadModel(spec.model);
-    this.frame.build(["road", spec.model, g], () => {
-      const request = skinRequest(spec)!;
-      const skins = spec.skins ?? preparedSkins(request) ?? skinsOf(request);
-      if (model) return only(model.frame(m, g, skins));
-      return only(
-        createRoadFrame(m, g, skins.frame),
-        createRoadFork(m, g, skins.fork),
-        createStem(m, g),
-      );
-    });
-    if (model) {
-      this.seatpost.build([spec.model, p], () => only(model.seatpost(m, p, g)));
-      this.cockpit.build([spec.model, g], () =>
-        only(model.cockpit(m, g, this.gps)),
-      );
-      this.cockpit.position.set(0, 0, 0);
-      this.saddle.build([spec.model], () => only(model.saddle(m)));
-      this.saddle.position.copy(at(model.saddlePosition(p, g)));
-    } else {
-      this.seatpost.build(["road", p], () => only(createSeatpost(m, p, g)));
-      this.cockpit.build(["road"], () => only(createHandlebar(m, this.gps)));
-      this.cockpit.position.copy(at(handlebarCenter(g)));
-      this.saddle.build(["road"], () => only(createSaddle(m)));
-      this.saddle.position.copy(at(saddlePosition(p, g)));
-    }
     const { control } = parts;
     const cables = model ? model.cables : createRoadHoses;
-    this.cables.build([spec.model, g, control], () =>
-      only(...(cables ? [cables(m, g, control)] : [])),
-    );
     const discs = !model?.rimBrakes;
-    this.frontWheel.build(["road", p.tireWidth, discs], () =>
-      only(createRoadWheel(m, "front", p.tireWidth, discs)),
-    );
-    this.rearWheel.build(["road", p.tireWidth, discs], () =>
-      only(createRoadWheel(m, "rear", p.tireWidth, discs)),
-    );
-    this.sprocket.build(["road", parts], () => only(createCassette(m, parts)));
-    this.pedals.forEach((slot, i) =>
-      slot.build(["road"], () => only(createRoadPedal(m, i ? -1 : 1))),
-    );
+    const wheel = (position: "front" | "rear") => () =>
+      only(createRoadWheel(m, position, p.tireWidth, discs));
+    const wheelKey = ["road", p.tireWidth, discs];
     const port = model?.port?.(g);
-    this.rearDerailleur.build([parts, mechanism, port], () => {
-      const view = new RearDerailleurView(m, parts, mechanism, port);
-      return { objects: [view], extra: view };
-    });
-    const { seatAxis } = g;
-    this.frontDerailleur.position.copy(at(g.bb));
     const held = { braze: model?.braze, tube: model?.seatTube };
-    this.frontDerailleur.build([parts, seatAxis, held], () => {
-      if (parts.chainrings.length < 2) return { objects: [], extra: null };
-      const view = new FrontDerailleurView(m, parts, g, held);
-      return { objects: [view], extra: view };
-    });
+    return [
+      part("rearAxle", this.rearAxle, ["road"], () => only()),
+      part("rearPads", this.rearPads, ["road"], () => only()),
+      part("frame", this.frame, ["road", spec.model, g], () => {
+        const skins = frameSkins(spec);
+        if (model) return only(model.frame(m, g, skins));
+        return only(
+          createRoadFrame(m, g, skins.frame),
+          createRoadFork(m, g, skins.fork),
+          createStem(m, g),
+        );
+      }),
+      ...(model
+        ? [
+            part("seatpost", this.seatpost, [spec.model, p], () =>
+              only(model.seatpost(m, p, g)),
+            ),
+            part("cockpit", this.cockpit, [spec.model, g], () =>
+              only(model.cockpit(m, g, this.gps)),
+            ),
+            part("saddle", this.saddle, [spec.model], () =>
+              only(model.saddle(m)),
+            ),
+          ]
+        : [
+            part("seatpost", this.seatpost, ["road", p], () =>
+              only(createSeatpost(m, p, g)),
+            ),
+            part("cockpit", this.cockpit, ["road"], () =>
+              only(createHandlebar(m, this.gps)),
+            ),
+            part("saddle", this.saddle, ["road"], () => only(createSaddle(m))),
+          ]),
+      part("cables", this.cables, [spec.model, g, control], () =>
+        only(...(cables ? [cables(m, g, control)] : [])),
+      ),
+      part("frontWheel", this.frontWheel, wheelKey, wheel("front")),
+      part("rearWheel", this.rearWheel, wheelKey, wheel("rear")),
+      part("sprocket", this.sprocket, ["road", parts], () =>
+        only(createCassette(m, parts)),
+      ),
+      ...this.pedals.map((slot, i) =>
+        part("pedals", slot, ["road"], () =>
+          only(createRoadPedal(m, i ? -1 : 1)),
+        ),
+      ),
+      part(
+        "rearDerailleur",
+        this.rearDerailleur,
+        [parts, mechanism, port],
+        () => {
+          const view = new RearDerailleurView(m, parts, mechanism, port);
+          return { objects: [view], extra: view };
+        },
+      ),
+      part(
+        "frontDerailleur",
+        this.frontDerailleur,
+        [parts, g.seatAxis, held],
+        () => {
+          if (parts.chainrings.length < 2) return { objects: [], extra: null };
+          const view = new FrontDerailleurView(m, parts, g, held);
+          return { objects: [view], extra: view };
+        },
+      ),
+      part("crankset", this.crankset, ["road", parts, p.crankLength], () =>
+        only(createRoadCrankset(m, parts, p.crankLength)),
+      ),
+    ];
+  }
+
+  private placeRoad({ model: name, params: p, geometry: g }: BikeSpec): void {
+    const model = roadModel(name);
+    this.frame.position.x = this.seatpost.position.x = 0;
+    this.cockpit.position.set(0, 0, 0);
+    if (!model) this.cockpit.position.copy(at(handlebarCenter(g)));
+    this.saddle.position.copy(
+      at((model ? model.saddlePosition : saddlePosition)(p, g)),
+    );
+    this.frontDerailleur.position.copy(at(g.bb));
   }
 
   /** What is shown, where it is, by layer of a drawing */

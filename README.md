@@ -127,7 +127,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/cad/`: DXF drawings. `outlines.ts` finds the visible lines of the meshes,
   `drawing.ts` places the views and their dimensions, `dxf.ts` writes the
   file; `model.ts` makes the glTF model
-- `src/view/`: studio, camera
+- `src/view/`: studio, camera; `assembly.ts` builds a new bike part after part,
+  while `src/ui/progress.ts` tells what is computed
 - `src/share/`: state of the site in a link; the links already shared have to stay
   valid
 - `src/i18n/`: texts of the site, a file for each language; a missing text does not

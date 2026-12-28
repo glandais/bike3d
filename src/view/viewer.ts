@@ -5,14 +5,14 @@ import {
   type Derailleurs,
   type Display,
 } from "../bike/bike.ts";
-import { SkinMaker } from "../bike/road/skin-maker.ts";
 import { v3 } from "../bike/shapes.ts";
-import type { SkinRequest } from "../bike/skins.ts";
 import type { Solid } from "../cad/outlines.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RideValues } from "../sim/road/ride.ts";
 import type { Insets } from "../ui/panel.ts";
+import { type Progress, painted } from "../ui/progress.ts";
+import { Assembly } from "./assembly.ts";
 import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
 import { Studio } from "./studio.ts";
 
@@ -30,19 +30,22 @@ export class Viewer {
   private dirty = true;
   /** The sliders may move several times per frame: built when drawn */
   private pending: BikeSpec | null = null;
-  /** Until the new frame is ready, the previous bike is shown */
-  private readonly skinMaker = new SkinMaker<{
-    spec: BikeSpec;
-    job: SkinRequest;
-  }>(({ spec }, skins) => this.show({ ...spec, skins }));
+  private readonly assembly: Assembly;
+  /** The materials of the new bike are not ready to be drawn */
+  private compiling = false;
   /** Of a link: it depends on the bike, so it waits for it */
   private pendingView: SharedView | null = null;
   drawDuration = 0;
   /** Called when a double click on the bike moves the target of the camera */
   onTarget: () => void = () => {};
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, progress?: Progress) {
     this.container = container;
+    this.assembly = new Assembly(
+      this.bike,
+      (spec, other) => this.show(spec, other),
+      progress,
+    );
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -88,19 +91,26 @@ export class Viewer {
     this.onTarget();
   }
 
+  /** The bike is shown once its parts are built */
   update(spec: BikeSpec): void {
-    const job = this.bike.needsSkins(spec);
-    if (job) {
-      this.skinMaker.request({ spec, job });
-      return;
-    }
-    this.skinMaker.cancel();
-    this.show(spec);
+    this.assembly.request(spec);
   }
 
-  private show(spec: BikeSpec): void {
+  private async show(spec: BikeSpec, other: boolean): Promise<void> {
     this.pending = spec;
     this.invalidate();
+    if (!other) return;
+    this.buildPending();
+    // The browser does it beside the page when it can
+    this.compiling = true;
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera.camera);
+    } finally {
+      this.compiling = false;
+    }
+    // The first image also takes time
+    this.invalidate();
+    await painted();
   }
 
   /** On the GPS computer of the road bike */
@@ -129,11 +139,6 @@ export class Viewer {
     return typeof pendingView === "string" ? pendingView : null;
   }
 
-  /** The bike which is shown is not yet the one which was asked for */
-  get busy(): boolean {
-    return this.skinMaker.busy;
-  }
-
   /** What the panels hide on each side */
   setInsets(insets: Insets): void {
     if (this.camera.setInsets(insets)) this.invalidate();
@@ -156,8 +161,9 @@ export class Viewer {
     return this.bike.model(name());
   }
 
-  private async ready(): Promise<void> {
-    while (this.pending || this.skinMaker.busy) {
+  /** Once the bike which was asked for is shown */
+  async ready(): Promise<void> {
+    while (this.dirty || this.assembly.busy) {
       await new Promise(requestAnimationFrame);
     }
   }
@@ -182,6 +188,11 @@ export class Viewer {
     this.pendingView = null;
   }
 
+  private buildPending(): void {
+    if (this.pending) this.build(this.pending);
+    this.pending = null;
+  }
+
   /** dt: ms since the last call; following: the camera tracks the first pin */
   render(
     dt: number,
@@ -191,8 +202,11 @@ export class Viewer {
     { moving, following }: { moving: boolean; following: boolean },
   ): void {
     const start = performance.now();
-    if (this.pending) this.build(this.pending);
-    this.pending = null;
+    this.buildPending();
+    // The previous bike does not move in the drivetrain of the next one
+    const still = this.assembly.replacing;
+    this.container.classList.toggle("replacing", still);
+    if (!this.bike.shown || this.compiling || (still && following)) return;
 
     let followed: THREE.Vector3 | null = null;
     let linkAngle = 0;
@@ -203,11 +217,12 @@ export class Viewer {
       followed = pin.add(this.bike.position);
     }
     const viewMoved = this.camera.update(dt, followed, linkAngle);
-    if (!moving && !viewMoved && !this.dirty) return;
+    if ((still || !moving) && !viewMoved && !this.dirty) return;
     this.dirty = false;
     this.studio.showWheels(display.wheels);
-    this.studio.roll(this.bike.move(pose, derailleurs, display));
+    if (!still) this.studio.roll(this.bike.move(pose, derailleurs, display));
     this.renderer.render(this.scene, this.camera.camera);
+    this.container.classList.add("ready");
     this.drawDuration = performance.now() - start;
   }
 }

@@ -454,7 +454,11 @@ export interface TraceJob {
   axis: { x: number; y: number; dx: number; dy: number };
 }
 
-export function trace({ solids, views, axis }: TraceJob): Tracing {
+/** onView: called before the lines of each view, which take time */
+export function trace(
+  { solids, views, axis }: TraceJob,
+  onView: (view: ViewSide) => void = () => {},
+): Tracing {
   const welded = solids.map(weld);
   const boxes: Record<string, Box> = {};
   let reach = 0;
@@ -488,6 +492,7 @@ export function trace({ solids, views, axis }: TraceJob): Tracing {
   });
   const outlines: Tracing["outlines"] = {};
   for (const view of views) {
+    onView(view);
     outlines[view] = traceView(solids, welded, VIEW_AXES[view]);
   }
   return { outlines, boxes, reach };

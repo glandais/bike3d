@@ -8,6 +8,7 @@ import { toGlb } from "../cad/model.ts";
 import type { TraceJob, Tracing, ViewSide } from "../cad/outlines.ts";
 import { t } from "../i18n/i18n.ts";
 import { byId, checkbox } from "./controls.ts";
+import { type Progress, type Task, painted } from "./progress.ts";
 
 /** What the drawing needs to know about the bike which is shown */
 export type ExportedBike = Omit<DrawingJob, keyof DrawingOptions | "tracing"> &
@@ -15,13 +16,22 @@ export type ExportedBike = Omit<DrawingJob, keyof DrawingOptions | "tracing"> &
 
 const VIEWS: ViewSide[] = ["side", "front", "rear", "top"];
 
-function trace(job: TraceJob): Promise<Tracing> {
+/** Usual time of the steps, ms; only for the progress bar */
+const COLLECT = 300;
+const VIEW = 700;
+const WRITE = 300;
+
+function trace(
+  job: TraceJob,
+  onView: (view: ViewSide) => void,
+): Promise<Tracing> {
   const worker = new Worker(
     new URL("../cad/outline-worker.ts", import.meta.url),
     { type: "module" },
   );
   return new Promise<Tracing>((resolve, reject) => {
-    worker.onmessage = ({ data }: MessageEvent<Tracing>) => resolve(data);
+    worker.onmessage = ({ data }: MessageEvent<ViewSide | Tracing>) =>
+      typeof data === "string" ? onView(data) : resolve(data);
     worker.onerror = (event) => reject(new Error(event.message));
     worker.postMessage(job);
   }).finally(() => worker.terminate());
@@ -48,6 +58,8 @@ export const fileName = (name: string, extension: string): string =>
     .toLowerCase()}.${extension}`;
 
 interface ExportSources {
+  /** Once the bike which was asked for is built */
+  ready: () => Promise<void>;
   /** For the DXF drawing */
   drawing: () => Promise<ExportedBike>;
   /** For the glTF file; its name is the one of the bike */
@@ -58,6 +70,7 @@ interface ExportSources {
 export function setupExport(
   sources: ExportSources,
   notify: (text: string) => void,
+  progress: Progress,
 ): void {
   const chosen = new Set<ViewSide>(VIEWS);
   const dimensions = { geometry: true, sizes: true };
@@ -87,16 +100,22 @@ export function setupExport(
     button: HTMLButtonElement,
     label: () => string,
     enabled: () => boolean,
-    make: () => Promise<void>,
+    title: () => string,
+    make: (task: Task) => Promise<void>,
   ) =>
     button.addEventListener("click", async () => {
       button.disabled = true;
       button.textContent = t.drawing.working;
+      // Its own card comes first
+      await sources.ready();
+      const task = progress.start(title());
       try {
-        await make();
+        await make(task);
       } catch (error) {
         console.error(error);
         notify(t.drawing.failed);
+      } finally {
+        task.end();
       }
       button.textContent = label();
       button.disabled = !enabled();
@@ -105,11 +124,24 @@ export function setupExport(
     button,
     () => t.drawing.make,
     () => chosen.size > 0,
-    async () => {
-      const { solids, axis, ...bike } = await sources.drawing();
+    () => t.progress.drawing,
+    async (task) => {
       const views = VIEWS.filter((view) => chosen.has(view));
+      const total = COLLECT + VIEW * views.length + WRITE;
+      let done = 0;
+      const step = (label: string, time: number) => {
+        done += time;
+        task.step(label, done / total, time);
+        return painted();
+      };
+      await step(t.progress.collect, COLLECT);
+      const { solids, axis, ...bike } = await sources.drawing();
       const options = { views, ...dimensions };
-      const tracing = await trace({ solids, axis, views });
+      const tracing = await trace(
+        { solids, axis, views },
+        (view) => void step(t.progress.view(t.views[view]), VIEW),
+      );
+      await step(t.progress.write, WRITE);
       download(
         fileName(bike.name, "dxf"),
         createDrawing({ ...bike, ...options, tracing }),
@@ -121,8 +153,13 @@ export function setupExport(
     byId<HTMLButtonElement>("export-model"),
     () => t.drawing.makeModel,
     () => true,
-    async () => {
+    () => t.progress.model,
+    async (task) => {
+      task.step(t.progress.collect, 0.3, COLLECT);
+      await painted();
       const model = await sources.model();
+      task.step(t.progress.write, 1, 2 * COLLECT);
+      await painted();
       const file = await toGlb(model);
       download(fileName(model.name, "glb"), file, "model/gltf-binary");
     },

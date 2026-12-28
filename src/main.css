@@ -194,15 +194,75 @@ button.explain:hover {
   color: var(--muted);
 }
 
+/* The colors of the backdrop, until the bike is drawn on it */
 #scene {
   position: fixed;
   inset: 0;
+  background: radial-gradient(
+    130vh 105vh at calc(50% + (var(--left) - var(--right)) / 2) 50%,
+    #d9dada,
+    #d0d1d2 35%,
+    #a3a5a8
+  );
 }
 
 #scene canvas {
   display: block;
+  opacity: 0;
   touch-action: none;
   cursor: grab;
+  transition: opacity 0.4s;
+}
+
+#scene.ready canvas {
+  opacity: 1;
+}
+
+/* The previous bike, unless the next one is there at once */
+#scene.ready.replacing canvas {
+  opacity: 0.45;
+  transition: opacity 0.3s 0.25s;
+}
+
+/* A drawing of a bike, where the real one comes */
+#sketch {
+  position: absolute;
+  top: 60px;
+  right: var(--right);
+  bottom: calc(var(--bottom) + 150px);
+  left: var(--left);
+  width: calc(100% - var(--left) - var(--right));
+  height: calc(100% - var(--bottom) - 210px);
+  padding: 0 8%;
+  fill: none;
+  stroke: rgb(20 30 40 / 22%);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 0.4s;
+}
+
+.ready #sketch {
+  opacity: 0;
+}
+
+/* Before the script fills the panels: only the drawing and what it waits for */
+.starting :is(#panel, #views, #hud, #dock) {
+  visibility: hidden;
+}
+
+@media (min-width: 720px) and (min-height: 500px) {
+  .starting {
+    --left: 344px;
+  }
+
+  .starting #dock {
+    min-height: 52px;
+  }
+}
+
+:root:not(.starting) :is(#panel, #views, #hud, #dock) {
+  animation: appear 0.3s;
 }
 
 #scene canvas:active {
@@ -222,7 +282,7 @@ button.explain:hover {
 #views,
 #dock,
 #hud,
-#loading {
+.task {
   border-radius: 10px;
   background: var(--surface);
   backdrop-filter: blur(14px);
@@ -613,11 +673,77 @@ dd,
   white-space: pre-wrap;
 }
 
-#loading {
+/* What takes time. The page may be too busy to draw: only the opacity and the
+   transforms are animated, which the browser does beside it */
+#progress {
   grid-row: 2;
   grid-column: 1 / -1;
-  place-self: center;
-  padding: 8px 14px;
+  place-self: end center;
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.task {
+  width: 270px;
+  max-width: 100%;
+  padding: 10px 14px;
+}
+
+.task.late {
+  animation: appear 0.2s 0.25s backwards;
+}
+
+.task p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.task .step {
+  min-height: 1.4em;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.task .bar {
+  height: 4px;
+  margin: 7px 0 5px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.task .bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0s linear;
+  will-change: transform;
+}
+
+/* Before the script tells how far it is */
+.task.loading .bar i {
+  transform: scaleX(0.3);
+  animation: slide 1.4s ease-in-out infinite;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-30%) scaleX(0.3);
+  }
+
+  to {
+    transform: translateX(100%) scaleX(0.3);
+  }
 }
 
 #dock {
@@ -1167,4 +1293,10 @@ summary {
 #explanation dd {
   margin: 0;
   color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task.loading .bar i {
+    animation: none;
+  }
 }

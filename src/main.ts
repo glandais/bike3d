@@ -1,4 +1,3 @@
-import "./main.css";
 import { FinderUi } from "./finder/ui.ts";
 import {
   computeGeometry,
@@ -53,6 +52,7 @@ import { History } from "./ui/history.ts";
 import { Hud, type HudValues } from "./ui/hud.ts";
 import { setupKeys } from "./ui/keys.ts";
 import { setupPanels } from "./ui/panel.ts";
+import { Progress } from "./ui/progress.ts";
 import { Shifter } from "./ui/shifter.ts";
 import { live, translatePage } from "./ui/texts.ts";
 import type { ViewName } from "./view/camera.ts";
@@ -71,8 +71,6 @@ const ADDRESS_PERIOD = 1000;
 /** How long a notice is shown, ms: longer when it has a button */
 const NOTICE = 2500;
 const NOTICE_WITH_ACTION = 8000;
-/** A bike which takes longer than this to prepare is announced, ms */
-const LONG_WAIT = 250;
 
 interface GeometryOptions {
   step?: number;
@@ -92,14 +90,16 @@ const fixed = new FixedDrive();
 const road = new RoadDrive();
 const ride = new Ride();
 let parts: RoadParts;
+const progress = new Progress(byId("progress"));
 const viewer = createViewer();
 const refreshers: Refresh[] = [];
 let finder: FinderUi;
 
 function createViewer(): Viewer {
   try {
-    return new Viewer(byId("scene"));
+    return new Viewer(byId("scene"), progress);
   } catch (error) {
+    byId("progress").replaceChildren();
     byId("scene").replaceChildren(create("p", {}, t.noWebgl));
     throw error;
   }
@@ -734,8 +734,13 @@ function setupControls(): void {
     notify(t.resetDone, { label: t.undo, run: undo });
   });
   setupExport(
-    { drawing: exportedBike, model: () => viewer.model(bikeName) },
+    {
+      ready: () => viewer.ready(),
+      drawing: exportedBike,
+      model: () => viewer.model(bikeName),
+    },
     notify,
+    progress,
   );
   byId("share").addEventListener("click", () => void share());
   for (const button of document.querySelectorAll<HTMLElement>("[data-style]")) {
@@ -861,13 +866,6 @@ function showView(): void {
   }
 }
 
-let busySince = Infinity;
-
-function showLoading(now: number): void {
-  busySince = viewer.busy ? Math.min(busySince, now) : Infinity;
-  byId("loading").hidden = !(now - busySince > LONG_WAIT);
-}
-
 let gpsTime = -Infinity;
 
 function showGps(now: number): void {
@@ -909,7 +907,6 @@ function frame(now: number): void {
   );
   showHud(elapsed);
   showView();
-  showLoading(now);
   requestAnimationFrame(frame);
 }
 
@@ -917,7 +914,8 @@ translatePage();
 setupControls();
 restart();
 road.launch(state.rpm);
-prepareCarbon();
+// The other bikes, once the first one does not need the processor any more
+void viewer.ready().then(prepareCarbon);
 // What is written again with each value of the state
 onLanguage(() => {
   refresh();
@@ -926,6 +924,8 @@ onLanguage(() => {
   showFit();
 });
 setupPanels((insets) => viewer.setInsets(insets));
+// Nothing is empty any more in the panels
+document.documentElement.classList.remove("starting");
 if (opened) showShared(opened);
 setInterval(updateAddress, ADDRESS_PERIOD);
 // Another link was put in the address of the page
