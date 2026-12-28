@@ -9,8 +9,15 @@ export interface Rod {
   color: THREE.Color;
 }
 
-/** Turn between two images from which the parts are blurred */
-const SLOWEST = 0.008;
+/**
+ * Turn between two images from which the parts are blurred: a quarter of the
+ * way between two of 32 spokes. Below it, the eye follows each spoke.
+ */
+const BLURRED = 0.05;
+/** They are sharp again below this one: they do not flicker in between */
+const SHARP = 0.04;
+/** Share of the last image in the usual turn: a late one does not count alone */
+const LATEST = 0.2;
 /** The markings fade out between these turns */
 const READABLE = 0.02;
 const UNREADABLE = 0.25;
@@ -129,6 +136,8 @@ export class MotionBlur extends THREE.Mesh<
 > {
   readonly sharp: readonly THREE.Object3D[];
   private readonly marks: THREE.Mesh[];
+  /** Usual turn between two of the last images, either way */
+  private pace = 0;
 
   /** sharp: what is drawn when the wheel is still, instead of the rods */
   constructor(
@@ -155,7 +164,9 @@ export class MotionBlur extends THREE.Mesh<
   /** angle: turned by the wheel since the last image, 0 when it is still */
   show(angle: number): void {
     turn.value = angle;
-    this.visible = Math.abs(angle) > SLOWEST;
+    this.pace =
+      angle === 0 ? 0 : THREE.MathUtils.lerp(this.pace, Math.abs(angle), LATEST);
+    this.visible = this.pace > (this.visible ? SHARP : BLURRED);
     for (const part of this.sharp) part.visible = !this.visible;
     const opacity = legibility(angle);
     for (const mark of this.marks) {
