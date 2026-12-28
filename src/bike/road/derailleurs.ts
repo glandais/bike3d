@@ -6,7 +6,12 @@ import {
   FRONT_CAGE_X,
   type RearDerailleur,
 } from "../../sim/road/drive.ts";
-import { cutHousing } from "../../sim/road/housing.ts";
+import {
+  HOUSING,
+  WIRE,
+  cutHousing,
+  type Limits,
+} from "../../sim/road/housing.ts";
 import { HANGER, type Mechanism } from "../../sim/road/mechanism.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import type { Materials } from "../materials.ts";
@@ -59,6 +64,10 @@ const SHIMANO_CABLE = {
   back: v3(-76, -1, 84),
   to: v3(9, -4, 7),
 };
+
+/** Connector of the wire, in the top of the motor behind its pivot */
+const PLUG = v3(-58, -19, 80);
+const PLUG_AXIS = v3(-0.34, 0.94, 0).normalize();
 
 /** Half distance between the two links, along the stroke */
 const LINK_GAP = 8;
@@ -312,54 +321,77 @@ export class RearDerailleurView extends Part {
     this.add(this.knuckle, this.cage, ...this.links);
   }
 
-  /** Housing which turns behind the wheel, then the bare cable */
-  private addCable(
-    m: Materials,
-    { from, back, to }: NonNullable<RearLook["cable"]>,
-  ): void {
+  /** From the axes of the body, around the bolt, to the ones of the frame */
+  private onBody({ x, y, z }: THREE.Vector3): THREE.Vector3 {
     const { scale, tilt, bolt } = this.mechanism;
-    const onBody = ({ x, y, z }: THREE.Vector3) =>
-      v3(x * scale, y * scale, z)
-        .applyAxisAngle(v3(0, 0, 1), tilt)
-        .add(at(bolt));
-    const start = onBody(from);
-    const end = onBody(back);
-    const out = end.clone().sub(start).normalize();
+    return v3(x * scale, y * scale, z)
+      .applyAxisAngle(v3(0, 0, 1), tilt)
+      .add(at(bolt));
+  }
+
+  /**
+   * Housing or wire which turns behind the wheel, from the dropout to an end
+   * of the body; out: axis of that end, away from it
+   */
+  private addLoop(
+    m: Materials,
+    end: THREE.Vector3,
+    out: THREE.Vector3,
+    radius: number,
+    limits: Limits,
+  ): void {
     const port = PORT.clone().addScaledVector(PORT_AXIS, HELD);
     const held = end.clone().addScaledVector(out, HELD);
     const { points } = cutHousing(
       { point: port.toArray(), direction: PORT_AXIS.toArray() },
       { point: held.toArray(), direction: out.clone().negate().toArray() },
+      limits,
     );
     // Straight in the ferrules
     const curve = curveThrough([PORT, ...points.map((p) => v3(...p)), end]);
     this.solid(
-      sweep(curve, { section: ellipse(2.3), segments: 96, radial: 12 }),
+      sweep(curve, { section: ellipse(radius), segments: 96, radial: 12 }),
       m.rubber,
     );
-    const ferrule = (p: THREE.Vector3, axis: THREE.Vector3) =>
-      this.solid(
-        rod(
-          p.clone().addScaledVector(axis, -3),
-          p.clone().addScaledVector(axis, HELD - 2),
-          3.1,
-        ),
-        m.black,
-      );
-    ferrule(end, out);
-    ferrule(PORT, PORT_AXIS);
-    // Boss of the frame around it
-    this.solid(
+    const sleeve = (
+      p: THREE.Vector3,
+      axis: THREE.Vector3,
+      [a, b]: [number, number],
+      r: number,
+    ) =>
       rod(
-        PORT.clone().addScaledVector(PORT_AXIS, -5),
-        PORT.clone().addScaledVector(PORT_AXIS, 2),
-        4.2,
-      ),
-      m.paint,
-    );
+        p.clone().addScaledVector(axis, a),
+        p.clone().addScaledVector(axis, b),
+        r,
+      );
+    this.solid(sleeve(end, out, [-3, HELD - 2], radius + 0.8), m.black);
+    this.solid(sleeve(PORT, PORT_AXIS, [-3, HELD - 2], 3.1), m.black);
+    // Boss of the frame around it
+    this.solid(sleeve(PORT, PORT_AXIS, [-5, 2], 4.2), m.paint);
+  }
+
+  /** Housing, then the bare cable */
+  private addCable(
+    m: Materials,
+    { from, back, to }: NonNullable<RearLook["cable"]>,
+  ): void {
+    const { scale } = this.mechanism;
+    const start = this.onBody(from);
+    const end = this.onBody(back);
+    this.addLoop(m, end, end.clone().sub(start).normalize(), 2.3, HOUSING);
     const wire = this.solid(new THREE.CylinderGeometry(1, 1, 1, 10), m.steel);
     wire.matrixAutoUpdate = false;
     this.cable = { wire, start, to: v3(to.x * scale, to.y * scale, to.z) };
+  }
+
+  /** Electric wire, plugged in the top of the motor */
+  private addWire(m: Materials): void {
+    const end = this.onBody(PLUG);
+    const out = PLUG_AXIS.clone().applyAxisAngle(
+      v3(0, 0, 1),
+      this.mechanism.tilt,
+    );
+    this.addLoop(m, end, out, 1.3, WIRE);
   }
 
   /** Pins of the links, on what they hinge */
@@ -446,22 +478,8 @@ export class RearDerailleurView extends Part {
       }
     }
     this.addHinges(this, m, this.fixed);
-    if (control === "wire") this.addWire(m, body);
+    if (control === "wire") this.addWire(m);
     if (control === "cable") this.addCable(m, SHIMANO_CABLE);
-  }
-
-  /** Electric wire, from the end of the chainstay */
-  private addWire(m: Materials, body: Part): void {
-    const { scale } = this.mechanism;
-    body.updateMatrix();
-    const curve = curveThrough([
-      v3(34, -11, 76),
-      v3(15, -15.5, 82),
-      v3(0, -17, 84.5),
-      v3(-16, -14, 85),
-      v3(-40 * scale, -9 * scale, 84).applyMatrix4(body.matrix),
-    ]);
-    this.solid(sweep(curve, { section: ellipse(1.3), radial: 12 }), m.rubber);
   }
 
   /** Between the moving pivots and the cage, with its spring; z = 0: pulleys */

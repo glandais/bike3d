@@ -17,10 +17,18 @@ export interface Housing {
   entry: number;
 }
 
-/** Below that radius, the cable rubs and the housing kinks. Assumed, mm. */
-export const MIN_RADIUS = 35;
-/** It has to enter the barrel adjuster straight: smallest radius there, mm */
-export const ENTRY_RADIUS = 100;
+/** What a housing or a wire stands, mm */
+export interface Limits {
+  /** Smallest radius of its bends */
+  radius: number;
+  /** The same where it enters the derailleur, which has to be straighter */
+  entry: number;
+}
+
+/** Below, the cable rubs and the housing kinks. Assumed. */
+export const HOUSING: Limits = { radius: 35, entry: 100 };
+/** Electric wire: thin, and nothing slides in it. Assumed. */
+export const WIRE: Limits = { radius: 18, entry: 60 };
 /** Lengths it can be cut to, mm */
 const STEP = 5;
 const LONGEST = 300;
@@ -173,9 +181,13 @@ export function bendHousing(
  * Cut as a mechanic does: the shortest housing which has no tight bend and
  * enters the barrel adjuster straight.
  */
-export function cutHousing(from: HousingEnd, to: HousingEnd): Housing {
+export function cutHousing(
+  from: HousingEnd,
+  to: HousingEnd,
+  limits: Limits = HOUSING,
+): Housing {
   const good = (h: Housing | null) =>
-    h !== null && h.radius >= MIN_RADIUS && h.entry <= 1 / ENTRY_RADIUS;
+    h !== null && h.radius >= limits.radius && h.entry <= 1 / limits.entry;
   const chord = Math.hypot(...to.point.map((v, i) => v - from.point[i]));
   let short = Math.floor(chord / STEP);
   let long = LONGEST / STEP;

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ENTRY_RADIUS,
-  MIN_RADIUS,
+  HOUSING,
+  WIRE,
   bendHousing,
   cutHousing,
   type HousingEnd,
@@ -57,13 +57,13 @@ test("cut without a tight bend, straight in the barrel adjuster", () => {
         const housing = cutHousing(from, to);
         const place = JSON.stringify([x, y, angle, housing.length]);
         if (housing.length < 300) {
-          assert.ok(housing.radius >= MIN_RADIUS, place);
-          assert.ok(housing.entry <= 1 / ENTRY_RADIUS, place);
+          assert.ok(housing.radius >= HOUSING.radius, place);
+          assert.ok(housing.entry <= 1 / HOUSING.entry, place);
           const shorter = bendHousing(from, to, housing.length - 5);
           assert.ok(
             !shorter ||
-              shorter.radius < MIN_RADIUS ||
-              shorter.entry > 1 / ENTRY_RADIUS,
+              shorter.radius < HOUSING.radius ||
+              shorter.entry > 1 / HOUSING.entry,
             place,
           );
         }
@@ -71,4 +71,12 @@ test("cut without a tight bend, straight in the barrel adjuster", () => {
       }
     }
   }
+});
+
+test("the electric wire makes a shorter loop, within its own limits", () => {
+  const to = adjuster(-68, -38, 110);
+  const wire = cutHousing(from, to, WIRE);
+  assert.ok(wire.length < cutHousing(from, to).length);
+  assert.ok(wire.radius >= WIRE.radius, String(wire.radius));
+  assert.ok(wire.entry <= 1 / WIRE.entry, String(wire.entry));
 });
