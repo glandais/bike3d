@@ -119,14 +119,15 @@ export const en = {
     seatTubeHeight: "Seat tube much higher than the head tube",
   },
 
-  /** The DXF file, and the menu which makes it */
+  /** The DXF drawing, and the menu which makes the files */
   drawing: {
-    title: "CAD export",
+    title: "Export",
     geometry: "Dimensions of the geometry",
     sizes: "Overall sizes",
-    download: "Download the DXF",
-    working: "Drawing…",
-    failed: "The drawing could not be made",
+    download: "2D drawing (.dxf)",
+    model: "3D model (.glb)",
+    working: "Preparing…",
+    failed: "The file could not be made",
     stack: "Stack",
     reach: "Reach",
     chainStay: "Chainstay",

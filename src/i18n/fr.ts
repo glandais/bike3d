@@ -126,12 +126,13 @@ export const fr: Texts = {
   },
 
   drawing: {
-    title: "Export CAO",
+    title: "Export",
     geometry: "Cotes de géométrie",
     sizes: "Cotes d’encombrement",
-    download: "Télécharger le DXF",
-    working: "Dessin en cours…",
-    failed: "Le dessin n’a pas pu être fait",
+    download: "Dessin 2D (.dxf)",
+    model: "Modèle 3D (.glb)",
+    working: "Préparation…",
+    failed: "Le fichier n’a pas pu être fait",
     stack: "Stack",
     reach: "Reach",
     chainStay: "Bases",

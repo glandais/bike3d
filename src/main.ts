@@ -304,7 +304,7 @@ function bikeName(): string {
     : t.presets.custom[state.style];
 }
 
-/** The bike as it is shown, for the CAD export */
+/** The bike as it is shown, for the DXF drawing */
 async function exportedBike(): Promise<ExportedBike> {
   const solids = await viewer.solids();
   const { style } = state;
@@ -598,7 +598,10 @@ function setupControls(): void {
     viewer.setView("bike");
     start(createState(state.style));
   });
-  setupExport(exportedBike, notify);
+  setupExport(
+    { drawing: exportedBike, model: () => viewer.model(bikeName) },
+    notify,
+  );
   byId("share").addEventListener("click", () => void share());
   for (const button of document.querySelectorAll<HTMLElement>("[data-style]")) {
     button.addEventListener("click", () => {

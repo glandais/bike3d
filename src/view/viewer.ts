@@ -134,10 +134,20 @@ export class Viewer {
 
   /** The parts which are shown, for a drawing, once they are up to date */
   async solids(): Promise<Solid[]> {
+    await this.ready();
+    return this.bike.solids();
+  }
+
+  /** A copy of what is shown, for a glTF file, once it is up to date */
+  async model(name: () => string): Promise<THREE.Group> {
+    await this.ready();
+    return this.bike.model(name());
+  }
+
+  private async ready(): Promise<void> {
     while (this.pending || this.skinMaker.busy) {
       await new Promise(requestAnimationFrame);
     }
-    return this.bike.solids();
   }
 
   private build(spec: BikeSpec): void {

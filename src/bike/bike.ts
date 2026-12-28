@@ -12,6 +12,7 @@ import type {
   RealTrackBike,
 } from "../state.ts";
 import type { Solid } from "../cad/outlines.ts";
+import { modelOf } from "../cad/model.ts";
 import { solidsOf } from "../cad/solids.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
@@ -406,6 +407,34 @@ export class Bike extends THREE.Group {
         this.flatTopChain.group,
       ].flatMap((o) => solidsOf("DRIVETRAIN", o)),
     ];
+  }
+
+  /** A copy of what is shown, for a glTF file */
+  model(name: string): THREE.Group {
+    const parts: [string, THREE.Object3D][] = [
+      ["Frame", this.frame],
+      ["Rear brake pads", this.rearPads],
+      ["Seatpost", this.seatpost],
+      ["Saddle", this.saddle],
+      ["Cockpit", this.cockpit],
+      ["Cables", this.cables],
+      ["Front wheel", this.frontWheel],
+      ["Rear wheel", this.rearWheel],
+      ["Rear axle", this.rearAxle],
+      ["Crankset", this.crankset],
+      ["Sprockets", this.sprocket],
+      ["Right pedal", this.pedals[0]],
+      ["Left pedal", this.pedals[1]],
+      ["Rear derailleur", this.rearDerailleur],
+      ["Front derailleur", this.frontDerailleur],
+      ["Chain", this.chain.group],
+      ["Flat top chain", this.flatTopChain.group],
+    ];
+    return modelOf(
+      name,
+      parts.map(([name, object]) => ({ name, object })),
+      new Map(Object.entries(this.materials).map(([key, m]) => [m, key])),
+    );
   }
 
   /** The visible point of the bike at a place of the image, in the scene */
