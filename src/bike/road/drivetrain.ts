@@ -245,7 +245,7 @@ function addChainrings(
         ring.z + 0.95,
         { chamfer: 0.35, curveSegments: 6 },
       ),
-      silver || (style === "sram" && outer) ? m.brushed : m.black,
+      silver || (style === "sram" && outer) ? m.ring : m.black,
     );
     mesh.rotation.z = ring.offset;
     if (!outer && style !== "sram") {
@@ -949,7 +949,7 @@ export function createCassette(m: Materials, parts: RoadParts): Part {
         ...slots(count, radius + 0.4, 0, 3, start + Math.PI / count),
       );
     }
-    const material = !sram ? m.cog : cog === big ? m.brushed : m.nickel;
+    const material = !sram ? m.cog : cog === big ? m.ring : m.cogNickel;
     const mesh = part.solid(
       stamped(
         shiftingSprocket(stack, i, "cog", holes),

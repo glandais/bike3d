@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { turnedMetal, uneven } from "./finishes.ts";
 
 const standard = (
   color: THREE.ColorRepresentation,
@@ -110,20 +111,20 @@ export function createMaterials() {
     chainInner: standard("#858482", 0.33),
     brass: standard("#c79a4b", 0.3),
     /** Ground steel of the brake rotors */
-    rotor: standard("#d9dadb", 0.36),
+    rotor: turnedMetal("#b4b6b8", 0.3, 0.7),
     /** Glass filled plastic of the housings */
-    molded: standard("#1d1e20", 0.62, 0),
+    molded: uneven(standard("#1f2022", 0.58, 0), 0.35, 14),
     /** Friction material of the brakes */
     pad: standard("#5a5148", 0.9, 0.2),
     spoke: standard("#55585c", 0.35),
     black: standard("#17181a", 0.42, 0.7),
-    rubber: standard("#17171a", 0.85, 0),
+    rubber: uneven(standard("#1b1b1d", 0.88, 0), 0.25, 22),
     /** Smooth plastic of the housings and of the hoses */
     housing: standard("#131315", 0.45, 0),
     /** Bottom of small holes */
     pit: standard("#050506", 1, 0),
     /** Soft rubber of the brake hoods */
-    hood: standard("#1c1c1f", 0.7, 0),
+    hood: uneven(standard("#1d1d1f", 0.74, 0), 0.35, 16),
     skinwall: standard("#b98a55", 0.8, 0),
     screen: standard("#23282b", 0.12, 0),
     // Aluminium polished like a mirror, brighter than white in the dim studio
@@ -162,14 +163,18 @@ export function createMaterials() {
       clearcoatRoughness: 0.35,
     }),
     forgedCarbon: forgedCarbon(),
-    cog: standard("#c6c1b6", 0.34),
+    cog: turnedMetal("#c6c1b6", 0.3),
+    cogNickel: turnedMetal("#a49d90", 0.3),
+    cogSteel: turnedMetal("#a3a5a8", 0.28),
+    /** Machined faces of the big cog and of the chainring of SRAM */
+    ring: turnedMetal("#b9bcc0", 0.32),
     nickel: standard("#a49d90", 0.34),
     leather: standard("#5b2f17", 0.5, 0),
-    tape: standard("#1b1b1d", 0.8, 0),
+    tape: uneven(standard("#1a1a1c", 0.8, 0), 0.3, 18),
     whiteTape: standard("#dcdcd9", 0.75, 0),
     /** Shinier tape, as smooth leather */
     corkTape: standard("#17181a", 0.46, 0.1),
-    saddle: standard("#18181a", 0.6, 0),
+    saddle: uneven(standard("#18181a", 0.56, 0), 0.4, 30),
   };
 }
 

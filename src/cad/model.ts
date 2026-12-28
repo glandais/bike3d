@@ -22,6 +22,8 @@ function plain(material: THREE.Material, name: string): THREE.Material {
       THREE.ColorManagement.workingColorSpace,
     );
   }
+  // Its direction comes from our shader, which stays here
+  if (copy instanceof THREE.MeshPhysicalMaterial) copy.anisotropy = 0;
   return copy;
 }
 

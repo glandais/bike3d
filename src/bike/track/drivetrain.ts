@@ -41,14 +41,14 @@ export function createTrackSprocket(
   materials: Materials,
   teeth: number,
 ): THREE.Group {
-  const { steel, chrome, brushed } = materials;
+  const { steel, chrome, brushed, cogSteel } = materials;
   const group = new THREE.Group();
   const radius = pitchRadius(teeth);
   const outside = TRACK_CHAIN_LINE + HALF;
   const shape = teethShape(teeth);
   const bore = Math.min(17, radius - 9);
   shape.holes.push(circle(0, 0, bore));
-  addMesh(group, plate(shape, TRACK_CHAIN_LINE - HALF, outside, 0.6), steel);
+  addMesh(group, plate(shape, TRACK_CHAIN_LINE - HALF, outside, 0.6), cogSteel);
   // Shoulder and thread of the hub, then the lockring with its notches
   addMesh(
     group,
