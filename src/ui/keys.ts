@@ -1,4 +1,5 @@
 import { byId } from "./controls.ts";
+import { hasPopover } from "./explain.ts";
 
 /** The control which has the focus needs the keys for itself */
 function needsKeys(target: EventTarget | null): boolean {
@@ -9,7 +10,10 @@ function needsKeys(target: EventTarget | null): boolean {
 }
 
 export const isDialogOpen = (): boolean =>
-  document.querySelector("dialog[open], :popover-open") !== null;
+  // An unknown pseudo-class would make the whole selector throw
+  document.querySelector(
+    hasPopover() ? "dialog[open], :popover-open" : "dialog[open]",
+  ) !== null;
 
 interface Actions {
   playPause: () => void;

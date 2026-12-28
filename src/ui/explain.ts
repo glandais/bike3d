@@ -5,6 +5,9 @@ import { byId, create } from "./controls.ts";
 /** Around the explanation, px */
 const GAP = 8;
 
+/** Safari 16 and Firefox 124 do not have it: there, no field has its help */
+export const hasPopover = (): boolean => "popover" in HTMLElement.prototype;
+
 /** The button of the explanation which is shown */
 let opener: HTMLElement | null = null;
 
@@ -62,6 +65,10 @@ export function explainButton(
     button.setAttribute("aria-label", name);
   });
   button.setAttribute("aria-haspopup", "dialog");
+  if (!hasPopover()) {
+    button.hidden = true;
+    return button;
+  }
   // A press on such a button does not close the box before the click
   button.popoverTargetElement = box;
   button.addEventListener("click", (e) => {
@@ -82,6 +89,10 @@ export function explainButton(
 /** The explanation does not follow its button: it closes when this one moves */
 export function setupExplanations(): void {
   const box = byId("explanation");
+  if (!hasPopover()) {
+    box.hidden = true;
+    return;
+  }
   window.addEventListener("resize", () => box.hidePopover());
   document.addEventListener(
     "scroll",
