@@ -116,15 +116,45 @@ const BAR: Drawing = {
   },
 };
 
-export function addTire(part: Part, width: number, look: TireLook) {
+/**
+ * Half of the casing, [radius, half width], from under the tread to its bead.
+ * The sidewall is round, then goes straight to the edge of the rim when the
+ * tire is narrower, or lies on it when the tire is wider: never a gap.
+ */
+function casingProfile(width: number, { seat }: Rim): [number, number][] {
+  const r = width / 2 - 0.7;
+  const center = RIM_RADIUS + width / 2;
+  const top = seat.top + 0.1;
+  const down = top - center;
+  const away = Math.hypot(down, seat.edge);
+  // Where the line to the edge of the rim leaves the round part
+  const end =
+    away > r
+      ? Math.atan2(seat.edge, down) - Math.acos(r / away)
+      : Math.acos(down / r);
+  const steps = 6;
+  const round = Array.from({ length: steps + 1 }, (_, i): [number, number] => {
+    const a = 1 + ((end - 1) * i) / steps;
+    return [center + r * Math.cos(a), r * Math.sin(a)];
+  });
+  const inside = seat.inside - 0.1;
+  return [
+    ...round,
+    [top, seat.edge],
+    [top, inside],
+    [RIM_RADIUS + 0.1, inside],
+  ];
+}
+
+export function addTire(part: Part, width: number, rim: Rim, look: TireLook) {
   const r = width / 2;
   const center = RIM_RADIUS + r;
   // Tan sidewalls, and a slightly thicker black tread on the outside
-  const casing: [number, number][] = [];
-  for (let i = 0; i <= 14; i++) {
-    const a = 1 + ((2 * Math.PI - 2) * i) / 14;
-    casing.push([center + (r - 0.7) * Math.cos(a), (r - 0.7) * Math.sin(a)]);
-  }
+  const wall = casingProfile(width, rim);
+  const casing = [
+    ...wall,
+    ...wall.map(([radius, z]): [number, number] => [radius, -z]).reverse(),
+  ];
   part.solid(turned(casing, { segments: 240, crease: 1 }), look.casing);
 
   const half = 1.22;
@@ -145,8 +175,12 @@ export function addTire(part: Part, width: number, look: TireLook) {
   part.solid(band, look.tread);
 
   // Markings of the sidewalls
+  const [leaves, z0] = wall[wall.length - 4];
+  const [top, z1] = wall[wall.length - 3];
   const depth = (radius: number) =>
-    Math.sqrt(Math.max(0, (r - 0.7) ** 2 - (radius - center) ** 2));
+    radius < leaves && leaves > top
+      ? z1 + ((z0 - z1) * (radius - top)) / (leaves - top)
+      : Math.sqrt(Math.max(0, (r - 0.7) ** 2 - (radius - center) ** 2));
   if (width < 23) return;
   const middle = center - r * 0.14;
   const scale = Math.min(1, width / 30);
@@ -174,6 +208,8 @@ export function addTire(part: Part, width: number, look: TireLook) {
   }
 }
 
+/** Half width between the bead seats, before the rim is made narrower */
+const SEAT_HALF = 12.4;
 /** Half width of a rim of 44 mm, from its inner to its outer radius */
 const RIM_PROFILE: [number, number][] = [
   [273, 0],
@@ -195,6 +231,8 @@ export interface Rim {
   profile: [number, number][];
   /** Of the bead seats and of the well between them */
   inside: [number, number][];
+  /** Holds the tire: its top, and half widths on this edge and below it */
+  seat: { top: number; edge: number; inside: number };
 }
 
 /** Carbon rim; narrow: 1 for a rim of 25 mm inside, for the road */
@@ -210,13 +248,18 @@ export function carbonRim(depth: number, narrow = 1): Rim {
     // Hookless bead seats, and the well in the middle
     inside: scaled(
       [
-        [RIM_OUTER - 0.4, 12.4],
-        [RIM_RADIUS, 12.4],
+        [RIM_OUTER - 0.4, SEAT_HALF],
+        [RIM_RADIUS, SEAT_HALF],
         [RIM_RADIUS - 1, 7],
         [RIM_RADIUS - 4, 5],
       ],
       1,
     ),
+    seat: {
+      top: RIM_OUTER,
+      edge: (SEAT_HALF + 0.25) * narrow,
+      inside: SEAT_HALF * narrow,
+    },
   };
 }
 
@@ -587,7 +630,7 @@ export function createRoadWheel(
 ): Part {
   const hub = position === "front" ? FRONT_HUB : REAR_HUB;
   const part = new Part();
-  addTire(part, tireWidth, {
+  addTire(part, tireWidth, ROAD_RIM, {
     casing: m.rubber,
     tread: treadMaterial(m),
     marks: ROAD_MARKS,

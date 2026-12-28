@@ -158,7 +158,7 @@ export function createCarbonTrackWheel(
   const rear = position === "rear";
   const hub = rear ? REAR_HUB : FRONT_HUB;
   const part = new Part();
-  addTire(part, tireWidth, {
+  addTire(part, tireWidth, RIM, {
     casing: m.rubber,
     tread: m.tape,
     marks: [
