@@ -3,162 +3,31 @@ import type { Point } from "../../geometry.ts";
 import { FRONT_CAGE } from "../../sim/road/drive.ts";
 import { turn as rotated } from "../../sim/road/mechanism.ts";
 import type { RearModel } from "../../sim/road/parts.ts";
-import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
-import {
-  type Solid,
-  barrel,
-  box,
-  carve,
-  melt,
-  pill,
-  polygonField,
-  sculpt,
-  slab,
-} from "../sculpt.ts";
+import { barrel, box, carve, melt, pill, sculpt, slab } from "../sculpt.ts";
 import { Part, addSocketHead, disc, keep, rod, v3 } from "../shapes.ts";
-import type { Outline } from "./derailleur-shapes.ts";
-import { addBolt, common, inlay, outerFace, under } from "./forging.ts";
+import { addBolt, common, inlay, outerFace } from "./forging.ts";
+import {
+  type FrontLook,
+  INWARDS,
+  RADIUS,
+  SPREAD,
+  type Span,
+  addPin,
+  along,
+  bounds,
+  facet,
+  flared,
+  lowered,
+  outline,
+  rooms,
+  sheet,
+  text,
+} from "./front-parts.ts";
+import { DURA_FRONT } from "./front-shimano.ts";
 import { CAMPAGNOLO, SRAM } from "./front-shapes.ts";
 
 const { smoothstep } = THREE.MathUtils;
-
-/** Radius of the chain on the big ring of the photos, with the gap above it */
-const RADIUS = 107;
-/** Pivots of the links, on each side of the middle of the parallelogram */
-const SPREAD = 6;
-/** The parallelogram is inside of the cage */
-const INWARDS = -9;
-
-type Span = [number, number];
-
-interface FrontLook {
-  /** The derailleur leans back with the seat tube */
-  lean: number;
-  /** Direction of the derailleur from the bottom bracket, before it leans */
-  toward: number;
-  /** Height of the pivots of the links: on the body, and on the cage */
-  high: number;
-  low: number;
-  /** Where the body is held, before it leans */
-  mount: Point;
-  /** z: from the middle of the parallelogram */
-  body(m: Materials): Part;
-  /** Links from their high pivot: the outer one, and the inner one */
-  links: [Solid, Solid];
-  /** 0: outer link, 1: inner one */
-  link(m: Materials, i: number): Part;
-  /** z: from the middle of the chain; side: half distance between the plates */
-  cage(m: Materials, side: number): Part;
-}
-
-const outline = (points: Outline, r = 1.5) => polygonField(points, r);
-
-function bounds(points: Outline, z0: number, z1: number) {
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  return [
-    Math.min(...xs) - 3,
-    Math.min(...ys) - 3,
-    z0 - 3,
-    Math.max(...xs) + 3,
-    Math.max(...ys) + 3,
-    z1 + 3,
-  ] as [number, number, number, number, number, number];
-}
-
-/** Below a facet which starts at a line and goes down on one side of it */
-function facet(p: Point, angle: number, slope: number, z: number): Solid {
-  const [a, b] = [-slope * Math.cos(angle), -slope * Math.sin(angle)];
-  return under(a, b, z - a * p.x - b * p.y);
-}
-
-/** Pressed plate, whose outer face has the given height */
-function sheet(
-  points: Outline,
-  face: (x: number, y: number) => number,
-  thickness: number,
-): Solid {
-  const edge = polygonField(points, 1.2);
-  const half = thickness / 2;
-  const r = 0.6;
-  return (x, y, z) => {
-    const d = r - edge(x, y);
-    const h = (Math.abs(z - face(x, y) + half) - half) * 0.85 + r;
-    return (
-      Math.min(Math.max(d, h), 0) +
-      Math.hypot(Math.max(d, 0), Math.max(h, 0)) -
-      r
-    );
-  };
-}
-
-/** Largest swing of the links, with some margin */
-const SWING = 0.3;
-
-/** Room of the links, from the solid of each one, seen from one of its ends */
-function rooms(look: FrontLook, end: "high" | "low"): Solid[] {
-  const pivot = end === "high" ? 0 : look.low - look.high;
-  const z0 = end === "high" ? 0 : INWARDS;
-  return look.links.map((link, i) => {
-    const middle = z0 + (i ? -SPREAD : SPREAD);
-    return (x, y, z) => {
-      const [dy, dz] = [y - look[end], z - middle];
-      // The nearest position of the link: right below or above its pivot
-      const turn = pivot ? Math.atan2(dz, dy) : Math.atan2(-dz, -dy);
-      const a = Math.abs(turn) > Math.PI / 2 ? 0 : turn;
-      const swing = Math.max(-SWING, Math.min(SWING, a));
-      let d = Infinity;
-      for (const s of [0, swing]) {
-        const [c, n] = [Math.cos(s), Math.sin(s)];
-        d = Math.min(d, link(x, dy * c + dz * n + pivot, dz * c - dy * n));
-      }
-      return d - 0.7;
-    };
-  });
-}
-
-/** Bar along x, at a height, on one of the pivots */
-const along = ([a, b]: Span, y: number, z: number, r: number, edge = 0.8) =>
-  barrel([a, y, z], [b, y, z], r, edge);
-
-/** Pin through the parts, with a head at each end */
-function addPin(
-  part: Part,
-  [a, b]: Span,
-  y: number,
-  z: number,
-  metal: THREE.Material,
-  pit: THREE.Material,
-) {
-  part.solid(rod(v3(a, y, z), v3(b, y, z), 1.7), metal);
-  addSocketHead(part, v3(b, y, z), v3(1, 0, 0), [2.8, 1.8], [metal, pit]);
-  part.solid(rod(v3(a - 1.4, y, z), v3(a, y, z), 2.8), metal);
-}
-
-const text = (
-  [x0, y0]: [number, number],
-  angle: number,
-  height: number,
-  color: string,
-  face: (x: number, y: number) => number,
-) =>
-  decal(
-    "BIKE3D",
-    (x, y) => {
-      const p = rotated({ x, y }, angle);
-      return v3(x0 + p.x, y0 + p.y, face(x0 + p.x, y0 + p.y) + 0.2);
-    },
-    { height, color, font: "italic 700 $px sans-serif" },
-  );
-
-/** Inner plate: flared below the teeth, and behind for the crossed chain */
-const flared = (side: number, depth: number) => (x: number, y: number) =>
-  -side -
-  Math.max(
-    depth * smoothstep(RADIUS - 5 - Math.hypot(x, y), 0, 9),
-    3.6 * smoothstep(-x, 12, 50),
-  );
 
 const sramCage =
   (bright: boolean): FrontLook["cage"] =>
@@ -256,9 +125,6 @@ const sramCage =
     }
     return cage;
   };
-
-const lowered = (points: Outline, by: number): Outline =>
-  points.map(([x, y]) => [x, y - by]);
 
 const sram = (bright: boolean): FrontLook => ({
   links: [
@@ -384,7 +250,7 @@ const campagnoloCage =
     const points = carbon ? CAMPAGNOLO.outer12 : CAMPAGNOLO.outer13;
     cage.solid(
       sculpt(sheet(points, face, 2), bounds(points, side, side + 4), 0.75),
-      carbon ? m.carbon : m.crank,
+      carbon ? m.forgedCarbon : m.crank,
     );
     cage.add(text([-37, 107.8], 0.36, 5, carbon ? "#d5d7d9" : "#6d7176", face));
     // Pressed fork, closed above the chain
@@ -459,7 +325,10 @@ const campagnolo = (carbon: boolean): FrontLook => ({
       // Pins of the cage in front
       box([5.6, 135.2, -1], [3.4, 4, 15], 1),
     );
-    body.solid(sculpt(open, bounds(shape, -13, 11), 0.9), m.crank);
+    body.solid(
+      sculpt(open, bounds(shape, -13, 11), 0.9),
+      carbon ? m.forgedCarbon : m.crank,
+    );
     const pack = common(
       2,
       slab(outline(battery, 2), -12, 9.5, 2),
@@ -501,6 +370,7 @@ const campagnolo = (carbon: boolean): FrontLook => ({
 });
 
 const LOOKS: Partial<Record<RearModel, FrontLook>> = {
+  classic: DURA_FRONT,
   sram: sram(false),
   red: sram(true),
   "record-12": campagnolo(true),
@@ -529,14 +399,15 @@ function bend(part: Part, radius: number, toward: number): void {
   });
 }
 
-/** Wireless front derailleur, relative to the bottom bracket */
-export class WirelessFront extends Part {
+/** Front derailleur with its own shapes, relative to the bottom bracket */
+export class ModelFront extends Part {
   /** Where the body is held */
   readonly mount: Point;
   private readonly cage = new Part();
   private readonly links: Part[];
   private readonly length: number;
   private readonly middle: number;
+  private readonly clamp?: THREE.Vector3;
 
   /** radius: of the cage around the big ring; middle: z of the body */
   constructor(
@@ -560,10 +431,13 @@ export class WirelessFront extends Part {
     this.add(body);
     this.links = [SPREAD, -SPREAD].map((z, i) => {
       const link = same(`link ${i}`, () => look.link(m, i));
-      link.position.copy(shift).add(v3(0, high, z));
+      link.position
+        .copy(shift)
+        .add(v3(0, high - (i ? (look.drop ?? 0) : 0), z));
       this.add(link);
       return link;
     });
+    if (look.clamp) this.clamp = v3(...look.clamp);
     this.length = high - look.low;
     this.cage.add(
       same(`cage ${radius} ${width}`, () => {
@@ -584,5 +458,16 @@ export class WirelessFront extends Part {
     this.cage.position.z = z;
     const swing = Math.asin((z + INWARDS - this.middle) / this.length);
     for (const link of this.links) link.rotation.x = -swing;
+  }
+
+  /** End of the cable, which moves with the outer link */
+  cableEnd(): THREE.Vector3 | undefined {
+    const [link] = this.links;
+    link.updateMatrix();
+    this.updateMatrix();
+    return this.clamp
+      ?.clone()
+      .applyMatrix4(link.matrix)
+      .applyMatrix4(this.matrix);
   }
 }

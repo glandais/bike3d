@@ -6,6 +6,70 @@ const standard = (
   metalness = 1,
 ) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
+/** Carbon molded from chips of fibers, which shine in different directions */
+function forgedCarbon(): THREE.MeshPhysicalMaterial {
+  const material = new THREE.MeshPhysicalMaterial({
+    color: "#2b2d30",
+    metalness: 0.45,
+    roughness: 0.4,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.3,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vChip;\nvarying vec3 vChipSide;",
+      )
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvChip = position;\nvChipSide = abs(normal);",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec3 vChip;
+varying vec3 vChipSide;
+float chipHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float chipNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = smoothstep(0.0, 1.0, p - i);
+  vec2 e = vec2(0.0, 1.0);
+  return mix(
+    mix(mix(chipHash(i), chipHash(i + e.yxx), f.x),
+        mix(chipHash(i + e.xyx), chipHash(i + e.yyx), f.x), f.y),
+    mix(mix(chipHash(i + e.xxy), chipHash(i + e.yxy), f.x),
+        mix(chipHash(i + e.xyy), chipHash(i + e.yyy), f.x), f.y),
+    f.z);
+}
+/** Long fibers in one direction, x: along it */
+float chipLayer(vec3 p, float a) {
+  p.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xy;
+  return 0.65 * chipNoise(p * vec3(0.12, 0.55, 0.3))
+    + 0.35 * chipNoise(p * vec3(0.3, 2.6, 0.9) + 17.0);
+}`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+// The chips lie flat on each face
+vec3 chip = vChip + 100.0;
+if (vChipSide.y > max(vChipSide.x, vChipSide.z)) chip = chip.xzy;
+else if (vChipSide.x > vChipSide.z) chip = chip.zyx;
+float chipSide = smoothstep(0.4, 0.6, chipNoise(chip * 0.13));
+float chipShine = mix(chipLayer(chip, 0.5), chipLayer(chip, -0.9), chipSide);
+chipShine = smoothstep(0.3, 0.75, chipShine);
+diffuseColor.rgb *= mix(0.55, 2.6, chipShine * chipShine);`,
+      );
+  };
+  return material;
+}
+
 /** Shared by all the parts, never disposed */
 export function createMaterials() {
   return {
@@ -36,6 +100,8 @@ export function createMaterials() {
     }),
     chrome: standard("#e6e8ea", 0.08),
     polished: standard("#d4d6d8", 0.2),
+    /** Dark plating of the cages of the front derailleurs */
+    darkChrome: standard("#aaa49e", 0.13),
     brushed: standard("#b9bcc0", 0.38),
     alloy: standard("#a3a6aa", 0.32),
     steel: standard("#a3a5a8", 0.3),
@@ -78,6 +144,7 @@ export function createMaterials() {
       clearcoat: 0.4,
       clearcoatRoughness: 0.35,
     }),
+    forgedCarbon: forgedCarbon(),
     cog: standard("#c6c1b6", 0.34),
     nickel: standard("#a49d90", 0.34),
     leather: standard("#5b2f17", 0.5, 0),

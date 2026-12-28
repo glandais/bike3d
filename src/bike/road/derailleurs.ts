@@ -6,7 +6,7 @@ import {
   FRONT_CAGE_X,
   type RearDerailleur,
 } from "../../sim/road/drive.ts";
-import { HANGER, turn, type Mechanism } from "../../sim/road/mechanism.ts";
+import { HANGER, type Mechanism } from "../../sim/road/mechanism.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import type { Materials } from "../materials.ts";
 import {
@@ -41,31 +41,19 @@ import {
 import { SHAPES, knuckleSize, type Outline } from "./derailleur-shapes.ts";
 import { Linkage, addBolt, common, forged, scaled, under } from "./forging.ts";
 import { createCage } from "./rear-cage.ts";
-import { WirelessFront } from "./front-wireless.ts";
-import { REAR_LOOKS } from "./rear-models.ts";
+import { ModelFront } from "./front-models.ts";
+import { REAR_LOOKS, type RearLook } from "./rear-models.ts";
 
 const { smoothstep } = THREE.MathUtils;
-
-/** The other ones have their own shapes, in rear-models.ts */
-type Plain = "shimano" | "classic";
 
 /** Half distance between the two links, along the stroke */
 const LINK_GAP = 8;
 
-/** Links, from the outside: position and half width along the hinges */
-const LINKS: Record<
-  "shimano" | "classic",
-  { shift: number; width: number; metal: keyof Materials }[]
-> = {
-  shimano: [
-    { shift: 1, width: 11, metal: "anodized" },
-    { shift: -5, width: 7, metal: "black" },
-  ],
-  classic: [
-    { shift: 0, width: 9, metal: "polished" },
-    { shift: 0, width: 9, metal: "polished" },
-  ],
-};
+/** Links of Shimano, from the outside: position and half width along the hinges */
+const LINKS: { shift: number; width: number; metal: keyof Materials }[] = [
+  { shift: 1, width: 11, metal: "anodized" },
+  { shift: -5, width: 7, metal: "black" },
+];
 
 /** Wide forged link which hides the others, x: along it, z: outwards */
 function addOuterLink(link: Part, m: Materials, length: number): void {
@@ -246,66 +234,62 @@ export class RearDerailleurView extends Part {
       if (look.cable) this.addCable(m, look.cable);
       return;
     }
-    const style = parts.style as Plain;
+    // The other ones have their own shapes, in rear-models.ts
     this.addBody(m, parts);
-    this.links = LINKS[style].map(({ width, metal, shift }, i) => {
+    this.links = LINKS.map(({ width, metal, shift }, i) => {
       const link = new Part();
-      if (parts.style === "shimano" && i === 0) {
+      if (i === 0) {
         addOuterLink(link, m, mechanism.length);
         return link;
       }
       const end = { x: mechanism.length, y: shift };
       const outline = capsule({ x: 0, y: shift }, end, width, width * 0.94);
-      if (parts.style === "shimano") {
-        // Two thin bars, one on each side of an opening
-        const opening = capsule(
-          { x: 11, y: shift },
-          { x: mechanism.length - 11, y: shift },
-          3.4,
-          3.4,
-        );
-        outline.holes.push(new THREE.Path(opening.getPoints(12).reverse()));
-      }
+      // Two thin bars, one on each side of an opening
+      const opening = capsule(
+        { x: 11, y: shift },
+        { x: mechanism.length - 11, y: shift },
+        3.4,
+        3.4,
+      );
+      outline.holes.push(new THREE.Path(opening.getPoints(12).reverse()));
       link.solid(plate(outline, -2, 2, 1), m[metal]);
       for (const x of [0, mechanism.length]) {
         const barrel = (half: number) =>
           rod(v3(x, shift - half), v3(x, shift + half), 5.2);
         link.solid(barrel(width * 0.95), m[metal]);
       }
-      if (parts.style === "shimano") {
-        // Spring of the parallelogram, seen between the links
-        const turns = 9;
-        const span = mechanism.length - 12;
-        const coil = curveThrough(
-          Array.from({ length: turns * 10 + 1 }, (_, k) => {
-            const a = (k * Math.PI) / 5;
-            const x = 6 + (span * k) / (turns * 10);
-            return v3(x, 3.4 * Math.cos(a) - 12, 7 + 3.4 * Math.sin(a));
-          }),
+      // Spring of the parallelogram, seen between the links
+      const turns = 9;
+      const span = mechanism.length - 12;
+      const coil = curveThrough(
+        Array.from({ length: turns * 10 + 1 }, (_, k) => {
+          const a = (k * Math.PI) / 5;
+          const x = 6 + (span * k) / (turns * 10);
+          return v3(x, 3.4 * Math.cos(a) - 12, 7 + 3.4 * Math.sin(a));
+        }),
+      );
+      link.solid(
+        sweep(coil, { section: ellipse(0.75), segments: 220, radial: 8 }),
+        m.steel,
+      );
+      for (const x of [2, mechanism.length - 2]) {
+        link.solid(rod(v3(x, -12, 1), v3(x, -12, 12), 1.6), m.steel);
+      }
+      // Lever setting the spring, screwed behind the link
+      const lever = capsule({ x: 1, y: shift }, { x: 16, y: 1 }, 4.4, 3);
+      link.solid(plate(lever, -6.6, -4.8, 0.5), m.polished);
+      for (const [x, y, r] of [
+        [1, shift, 2.8],
+        [16, 1, 2],
+      ]) {
+        link.solid(rod(v3(x, y, -6), v3(x, y, -1), r * 0.8), m.steel);
+        addSocketHead(
+          link,
+          v3(x, y, -6.6),
+          v3(0, 0, -1),
+          [r, 1.3],
+          [m.steel, m.black],
         );
-        link.solid(
-          sweep(coil, { section: ellipse(0.75), segments: 220, radial: 8 }),
-          m.steel,
-        );
-        for (const x of [2, mechanism.length - 2]) {
-          link.solid(rod(v3(x, -12, 1), v3(x, -12, 12), 1.6), m.steel);
-        }
-        // Lever setting the spring, screwed behind the link
-        const lever = capsule({ x: 1, y: shift }, { x: 16, y: 1 }, 4.4, 3);
-        link.solid(plate(lever, -6.6, -4.8, 0.5), m.polished);
-        for (const [x, y, r] of [
-          [1, shift, 2.8],
-          [16, 1, 2],
-        ]) {
-          link.solid(rod(v3(x, y, -6), v3(x, y, -1), r * 0.8), m.steel);
-          addSocketHead(
-            link,
-            v3(x, y, -6.6),
-            v3(0, 0, -1),
-            [r, 1.3],
-            [m.steel, m.black],
-          );
-        }
       }
       return link;
     });
@@ -317,7 +301,7 @@ export class RearDerailleurView extends Part {
   /** Housing which turns behind the wheel, then the bare cable */
   private addCable(
     m: Materials,
-    { from, to }: { from: THREE.Vector3; to: THREE.Vector3 },
+    { from, back, to }: NonNullable<RearLook["cable"]>,
   ): void {
     const { scale, tilt, bolt } = this.mechanism;
     const onBody = (x: number, y: number, z: number) =>
@@ -325,8 +309,7 @@ export class RearDerailleurView extends Part {
         .applyAxisAngle(v3(0, 0, 1), tilt)
         .add(at(bolt));
     const start = onBody(from.x, from.y, from.z);
-    // Along the axis of the barrel adjuster
-    const end = onBody(-79, -24, from.z);
+    const end = onBody(back.x, back.y, back.z);
     const out = end.clone().sub(start).normalize();
     const on = (d: number) => end.clone().addScaledVector(out, d);
     const curve = curveThrough([
@@ -342,17 +325,12 @@ export class RearDerailleurView extends Part {
     this.solid(rod(on(-3), on(5), 3.1), m.black);
     const wire = this.solid(new THREE.CylinderGeometry(1, 1, 1, 10), m.steel);
     wire.matrixAutoUpdate = false;
-    this.cable = { wire, start, to: to.clone().setX(to.x * scale) };
+    this.cable = { wire, start, to: v3(to.x * scale, to.y * scale, to.z) };
   }
 
   /** Pins of the links, on what they hinge */
-  private addHinges(
-    part: Part,
-    m: Materials,
-    middle: THREE.Vector3,
-    style: Plain,
-  ) {
-    LINKS[style].forEach(({ shift, width }, i) => {
+  private addHinges(part: Part, m: Materials, middle: THREE.Vector3) {
+    LINKS.forEach(({ shift, width }, i) => {
       const center = middle
         .clone()
         .addScaledVector(this.stroke, i ? LINK_GAP : -LINK_GAP)
@@ -365,9 +343,9 @@ export class RearDerailleurView extends Part {
 
   /** What is screwed on the frame and carries the fixed pivots */
   private addBody(m: Materials, parts: RoadParts): void {
-    const { style, control } = parts;
+    const { control } = parts;
     const { scale, tilt } = this.mechanism;
-    this.solid(hangerGeometry(), style === "classic" ? m.polished : m.brushed);
+    this.solid(hangerGeometry(), m.brushed);
     // Its parts turn around the bolt
     const body = new Part();
     body.position.set(HANGER.x, HANGER.y, 0);
@@ -375,94 +353,70 @@ export class RearDerailleurView extends Part {
     this.add(body);
     const origin = { x: 0, y: 0 };
 
-    if (style === "shimano") {
-      const { bodyCable, panel } = SHAPES.shimano;
-      const axle = { x: -31, y: -15 };
+    const { bodyCable, panel } = SHAPES.shimano;
+    const axle = { x: -31, y: -15 };
+    body.solid(plate(capsule(origin, axle, 9.5, 13), 77.5, 87, 2), m.anodized);
+    body
+      .solid(disc(13.5, 86, 97, { chamfer: 2 }), m.anodized)
+      .position.copy(at(axle));
+    addBolt(body, m, origin, 88, 7.5);
+    addBolt(body, m, axle, 98, 8.5);
+    if (control === "cable") {
       body.solid(
-        plate(capsule(origin, axle, 9.5, 13), 77.5, 87, 2),
+        forged(scaled(bodyCable, scale), 74, 93, { bevel: 4 }),
         m.anodized,
       );
-      body
-        .solid(disc(13.5, 86, 97, { chamfer: 2 }), m.anodized)
-        .position.copy(at(axle));
-      addBolt(body, m, origin, 88, 7.5);
-      addBolt(body, m, axle, 98, 8.5);
-      if (control === "cable") {
-        body.solid(
-          forged(scaled(bodyCable, scale), 74, 93, { bevel: 4 }),
-          m.anodized,
-        );
-      } else {
-        body.add(
-          keep(`motor ${scale}`, () => {
-            const motor = new Part();
-            motor.solid(motorGeometry().scale(scale, scale, 1), m.crank);
-            // Inner side: screws of the cover, and the housing of the gears
-            for (const [x, y] of [
-              [-64, -26],
-              [-46, -47],
-              [-30, -14],
-            ]) {
-              const p = v3(x * scale, y * scale, 71.1);
-              addSocketHead(
-                motor,
-                p,
-                v3(0, 0, -1),
-                [2.3, 1.1],
-                [m.steel, m.black],
-              );
-            }
-            motor.solid(
-              disc(8.5, 69.4, 72, { chamfer: 0.8 }).translate(
-                -47 * scale,
-                -28 * scale,
-                0,
-              ),
-              m.crank,
+    } else {
+      body.add(
+        keep(`motor ${scale}`, () => {
+          const motor = new Part();
+          motor.solid(motorGeometry().scale(scale, scale, 1), m.crank);
+          // Inner side: screws of the cover, and the housing of the gears
+          for (const [x, y] of [
+            [-64, -26],
+            [-46, -47],
+            [-30, -14],
+          ]) {
+            const p = v3(x * scale, y * scale, 71.1);
+            addSocketHead(
+              motor,
+              p,
+              v3(0, 0, -1),
+              [2.3, 1.1],
+              [m.steel, m.black],
             );
-            return motor;
-          }),
-        );
-        body.solid(
-          forged(scaled(panel, scale), 88, 91.2, { bevel: 0.8, radius: 2 }),
-          m.molded,
-        );
-        // Screws of the stops, one above the other
-        for (const [x, y] of [
-          [-41, -51.5],
-          [-31, -53.5],
-        ]) {
-          const p = { x: x * scale, y: y * scale };
-          body.solid(rod(at(p, 84), at(p, 95), 1.7), m.steel);
-          addBolt(body, m, p, 97, 2.7, m.black);
-        }
-      }
-    } else if (style === "classic") {
-      body.solid(disc(12.5, 77.5, 97, { chamfer: 3 }), m.polished);
-      addBolt(body, m, origin, 97.5, 8);
-      const outline: Outline = [
-        [-13, 2],
-        [-15, -12],
-        [-13, -30],
-        [6, -31],
-        [11, -16],
-        [12, 2],
-      ];
-      body.solid(
-        forged(scaled(outline, scale), 75, 93, { bevel: 4 }),
-        m.polished,
+          }
+          motor.solid(
+            disc(8.5, 69.4, 72, { chamfer: 0.8 }).translate(
+              -47 * scale,
+              -28 * scale,
+              0,
+            ),
+            m.crank,
+          );
+          return motor;
+        }),
       );
+      body.solid(
+        forged(scaled(panel, scale), 88, 91.2, { bevel: 0.8, radius: 2 }),
+        m.molded,
+      );
+      // Screws of the stops, one above the other
+      for (const [x, y] of [
+        [-41, -51.5],
+        [-31, -53.5],
+      ]) {
+        const p = { x: x * scale, y: y * scale };
+        body.solid(rod(at(p, 84), at(p, 95), 1.7), m.steel);
+        addBolt(body, m, p, 97, 2.7, m.black);
+      }
     }
-    this.addHinges(this, m, this.fixed, style as Plain);
+    this.addHinges(this, m, this.fixed);
     if (control !== "wireless") this.addLine(m, parts, body);
   }
 
   /** Cable in its housing, or electric wire, from the end of the chainstay */
-  private addLine(
-    m: Materials,
-    { control, style }: RoadParts,
-    body: Part,
-  ): void {
+  private addLine(m: Materials, { control }: RoadParts, body: Part): void {
     const { scale } = this.mechanism;
     body.updateMatrix();
     const onBody = (x: number, y: number, z: number) =>
@@ -478,8 +432,7 @@ export class RearDerailleurView extends Part {
       this.solid(sweep(curve, { section: ellipse(1.3), radial: 12 }), m.rubber);
       return;
     }
-    const end =
-      style === "classic" ? onBody(-15, -26, 88) : onBody(-76, -1, 84);
+    const end = onBody(-76, -1, 84);
     const before = end.clone().add(v3(-16, 12, 2));
     const curve = curveThrough([
       v3(38, -11, 76),
@@ -498,7 +451,7 @@ export class RearDerailleurView extends Part {
         end.clone().addScaledVector(out, 4),
         3.6,
       ),
-      style === "classic" ? m.polished : m.black,
+      m.black,
     );
     const clamp = this.fixed.clone().add(v3(8, -2, 10));
     this.solid(rod(end, clamp, 0.7), m.steel);
@@ -506,69 +459,47 @@ export class RearDerailleurView extends Part {
 
   /** Between the moving pivots and the cage, with its spring; z = 0: pulleys */
   private addKnuckle(m: Materials, parts: RoadParts): void {
-    const { style, chain } = parts;
+    const { chain } = parts;
     const { knuckle: offset, scale, tilt } = this.mechanism;
     const pivots = v3(-offset[0], -offset[1], -offset[2]);
-    this.addHinges(this.knuckle, m, pivots, style as Plain);
-    const flat = turn(pivots, -tilt);
+    this.addHinges(this.knuckle, m, pivots);
     const body = new Part();
     body.rotation.z = tilt;
     this.knuckle.add(body);
     const z0 = chain.width / 2 + 4.5;
     const top = Math.max(z0 + 20, pivots.z + LINK_GAP + 5);
-    if (style === "shimano") {
-      body.add(
-        keep(`knuckle ${[scale, z0, top]}`, () => {
-          const knuckle = new Part();
-          const size = knuckleSize(style, scale);
-          knuckle.solid(knuckleGeometry(z0, top).scale(size, size, 1), m.crank);
-          return knuckle;
-        }),
-      );
-      return;
-    }
-    const outline = capsule({ x: 0, y: 0 }, flat, 13, 11);
-    body.solid(plate(outline, z0, top - 4, 3), m.polished);
-    body.solid(disc(12, z0, top, { chamfer: 3 }), m.polished);
-    addBolt(body, m, { x: 0, y: 0 }, top + 0.5, 7);
+    body.add(
+      keep(`knuckle ${[scale, z0, top]}`, () => {
+        const knuckle = new Part();
+        const size = knuckleSize("shimano", scale);
+        knuckle.solid(knuckleGeometry(z0, top).scale(size, size, 1), m.crank);
+        return knuckle;
+      }),
+    );
   }
 
   /** Plates and pulleys, along x from the axle of the cage */
   private addCage(m: Materials, parts: RoadParts): [THREE.Mesh, THREE.Mesh] {
-    const { cageLength, pulleyTeeth, chain, style } = parts;
+    const { cageLength, pulleyTeeth, chain } = parts;
     const { offset } = this.mechanism;
     const start = { x: offset, y: 0 };
     const end = { x: offset + cageLength, y: 0 };
     const gap = chain.width / 2 + 1.2;
-    const metal = style === "classic" ? m.polished : m.molded;
-
-    if (style === "classic") {
-      const outer = capsule({ x: -3, y: 0 }, end, 13, 11);
-      const slot = capsule(
-        { x: start.x + 14, y: 0 },
-        { x: end.x - 16, y: 0 },
-        5,
-        4.5,
-      );
-      outer.holes.push(new THREE.Path(slot.getPoints(12).reverse()));
-      this.cage.solid(plate(outer, gap, gap + 2.6, 0.8), metal);
-    } else {
-      const { cage, holes, reach } = SHAPES.shimano;
-      // The traced cage takes the length of this one
-      const fit = (outline: Outline): Outline =>
-        outline.map(([x, y]) => [
-          x < 0 ? x : x < reach ? (x * end.x) / reach : x - reach + end.x,
-          y,
-        ]);
-      this.cage.solid(
-        forged(fit(cage), gap, gap + 4, {
-          bevel: 1.4,
-          radius: 7,
-          holes: (holes as Outline[]).map(fit),
-        }),
-        metal,
-      );
-    }
+    const { cage, holes, reach } = SHAPES.shimano;
+    // The traced cage takes the length of this one
+    const fit = (outline: Outline): Outline =>
+      outline.map(([x, y]) => [
+        x < 0 ? x : x < reach ? (x * end.x) / reach : x - reach + end.x,
+        y,
+      ]);
+    this.cage.solid(
+      forged(fit(cage), gap, gap + 4, {
+        bevel: 1.4,
+        radius: 7,
+        holes: (holes as Outline[]).map(fit),
+      }),
+      m.molded,
+    );
     const inner = capsule(start, end, 10, 10);
     const window = capsule(
       { x: start.x + cageLength * 0.32, y: 0 },
@@ -577,10 +508,7 @@ export class RearDerailleurView extends Part {
       5,
     );
     inner.holes.push(new THREE.Path(window.getPoints(12).reverse()));
-    this.cage.solid(
-      plate(inner, -gap - 1.8, -gap, 0.4),
-      style === "classic" ? m.polished : m.black,
-    );
+    this.cage.solid(plate(inner, -gap - 1.8, -gap, 0.4), m.black);
     return [start, end].map((p, i) => {
       const pulley = this.cage.solid(pulleyGeometry(pulleyTeeth[i]), m.black);
       pulley.position.set(p.x, p.y, 0);
@@ -590,9 +518,7 @@ export class RearDerailleurView extends Part {
       this.cage
         .solid(disc(2.4, -gap - 2.6, gap + 0.5), m.steel)
         .position.copy(pulley.position);
-      if (i || style === "classic") {
-        addBolt(this.cage, m, p, gap + (style === "classic" ? 3 : 4.2), 4.2);
-      }
+      if (i) addBolt(this.cage, m, p, gap + 4.2, 4.2);
       return pulley;
     }) as [THREE.Mesh, THREE.Mesh];
   }
@@ -694,7 +620,10 @@ export class FrontDerailleurView extends Part {
   private readonly low: Point = { x: 0, y: 0 };
   private readonly high: Point = { x: 0, y: 0 };
   private readonly linkZ: number;
-  private readonly wireless?: WirelessFront;
+  private readonly model?: ModelFront;
+  /** Bare cable, from the bottom bracket */
+  private readonly wire?: THREE.Mesh;
+  private readonly start = v3(0, 0, 12);
 
   constructor(m: Materials, parts: RoadParts, g: BikeGeometry) {
     super();
@@ -703,22 +632,31 @@ export class FrontDerailleurView extends Part {
     const radius = pitchRadius(ring.teeth) + 6;
     const center = chainrings.reduce((s, c) => s + c.z, 0) / chainrings.length;
     this.linkZ = center - 9;
-    if (control === "wireless") {
+    if (control === "wireless" || parts.derailleur === "classic") {
       const { width } = parts.chain;
-      this.wireless = new WirelessFront(
+      this.model = new ModelFront(
         m,
         parts.derailleur,
         radius,
         width,
         this.linkZ,
       );
-      this.add(this.wireless);
+      this.add(this.model);
       this.addClamp(
         m,
         g,
         radius + 40,
-        at(this.wireless.mount, this.linkZ - 11),
+        at(this.model.mount, this.linkZ - 11),
+        parts.derailleur === "classic" ? m.polished : m.black,
       );
+      if (this.model.cableEnd()) {
+        this.start.set(g.seatAxis.x * 45, g.seatAxis.y * 45, 12);
+        this.wire = this.solid(
+          new THREE.CylinderGeometry(1, 1, 1, 10),
+          m.steel,
+        );
+        this.wire.matrixAutoUpdate = false;
+      }
       return;
     }
     const middle = Math.acos(-FRONT_CAGE_X / radius);
@@ -793,12 +731,12 @@ export class FrontDerailleurView extends Part {
     } else {
       this.cage.solid(
         forged(outline(OUTER), side, side + 1.8, { bevel: 0.6, radius: 3 }),
-        style === "classic" ? m.polished : metal,
+        metal,
       );
     }
     this.cage.solid(
       forged(outline(INNER), -side - 1.6, -side, { bevel: 0.5, radius: 3 }),
-      style === "classic" ? m.polished : metal,
+      metal,
     );
     if (style === "shimano") {
       this.cage.add(
@@ -837,13 +775,13 @@ export class FrontDerailleurView extends Part {
         side + 1,
         { bevel: 1.5, radius: 3 },
       ),
-      style === "classic" ? m.polished : m.anodized,
+      m.anodized,
     );
 
     // Body, screwed on the clamp of the seat tube
     this.low = { x: top.x, y: top.y + 1 };
     this.high = { x: top.x - 2, y: top.y + 21 };
-    const tint = style === "classic" ? m.polished : m.anodized;
+    const tint = m.anodized;
     const box = (
       x0: number,
       x1: number,
@@ -957,18 +895,72 @@ export class FrontDerailleurView extends Part {
     g: BikeGeometry,
     height: number,
     body: THREE.Vector3,
+    metal = m.black,
   ): void {
     const { x, y } = g.seatAxis;
-    const anchor = { x: x * height, y: y * height };
-    const clamp = this.solid(disc(20.5, -6, 6, { chamfer: 1.5 }), m.black);
-    clamp.position.copy(at(anchor));
-    clamp.quaternion.setFromUnitVectors(v3(0, 0, 1), v3(x, y));
-    this.solid(rod(at(anchor, 15), body, 6.5), m.black);
+    // z: along the tube, x: towards the drive side
+    const frame = new THREE.Matrix4()
+      .makeBasis(v3(0, 0, 1), v3(-y, x, 0), v3(x, y, 0))
+      .setPosition(x * height, y * height, 0);
+    const held = body.clone().applyMatrix4(frame.clone().invert());
+    const part = keep(
+      `clamp ${held.toArray().map((c) => c.toFixed(2))}`,
+      () => {
+        const clamp = new Part();
+        const out = v3(held.x, held.y, 0).normalize();
+        // Ears of the screw, on the other side
+        const back = out.clone().multiplyScalar(-1);
+        const side = v3(-back.y, back.x, 0);
+        const ear = (d: number, k: number) =>
+          back.clone().multiplyScalar(d).addScaledVector(side, k);
+        const on = (p: THREE.Vector3): [number, number, number] => [
+          p.x,
+          p.y,
+          0,
+        ];
+        const solid = carve(
+          0.6,
+          melt(
+            2.5,
+            barrel([0, 0, -6], [0, 0, 6], 20.2, 1.4),
+            barrel(on(ear(23.5, -5)), on(ear(23.5, 5)), 5, 0.8),
+            pill(on(out.clone().multiplyScalar(19)), held.toArray(), 5),
+            // Plate behind the body
+            block(held.toArray(), [2.4, 5.5, 8.5], 1.2),
+          ),
+          barrel([0, 0, -20], [0, 0, 20], 16.6, 0.2),
+          // Slot between the ears
+          (px, py, pz) =>
+            Math.max(
+              Math.abs(px * side.x + py * side.y) - 0.7,
+              15 - (px * back.x + py * back.y),
+              Math.abs(pz) - 12,
+            ),
+        );
+        const reach = Math.max(30, Math.hypot(held.x, held.y) + 8);
+        const low = Math.min(-9, held.z - 11);
+        const high = Math.max(9, held.z + 11);
+        clamp.solid(
+          sculpt(solid, [-reach, -reach, low, reach, reach, high], 0.8),
+          metal,
+        );
+        addSocketHead(clamp, ear(23.5, 5), side, [3.6, 2.6], [m.steel, m.pit]);
+        return clamp;
+      },
+    );
+    // Set, not applied: the part may come from a previous derailleur
+    frame.decompose(part.position, part.quaternion, part.scale);
+    this.add(part);
   }
 
   /** z: lateral position of the cage */
   move(z: number): void {
-    if (this.wireless) return this.wireless.move(z);
+    if (this.model) {
+      this.model.move(z);
+      const end = this.model.cableEnd();
+      if (end) this.wire?.matrix.copy(rodMatrix(this.start, end, 0.7));
+      return;
+    }
     this.cage.position.z = z;
     this.links.forEach((link, i) => {
       const x = i ? 7 : -8;

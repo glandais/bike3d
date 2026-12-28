@@ -18,7 +18,6 @@ import {
   carve,
   melt,
   placed,
-  polygonField,
   sculpt,
   slab,
 } from "../sculpt.ts";
@@ -27,9 +26,14 @@ import { type Outline, SHAPES } from "./derailleur-shapes.ts";
 import {
   above,
   addBolt,
+  addLinkPins,
+  channel,
+  clevis,
   common,
+  curved,
   mould,
   outerFace,
+  outlined,
   pierced,
   scaled,
   under,
@@ -37,9 +41,6 @@ import {
 import type { RearLook } from "./rear-models.ts";
 
 /* Rear derailleurs of Campagnolo, traced on photos of the real ones */
-
-const outline = (points: number[][], scale: number, r = 1.5) =>
-  polygonField(scaled(points as Outline, scale), r);
 
 /** Link holding the battery: a bracket, then the battery below it */
 function addHolder(
@@ -62,20 +63,16 @@ function addHolder(
       z,
     ] as [number, number, number, number, number, number];
   };
-  const bracket = melt(
-    2.5,
-    slab(outline(holder, f), -2.6, 3.6, 1.4),
-    barrel([0, pivot[0] + 0.1, 0], [0, pivot[1] - 0.1, 0], 5, 0.8),
-    barrel([l, pivot[0] + 0.1, 0], [l, pivot[1] - 0.1, 0], 5, 0.8),
-  );
-  link.solid(sculpt(bracket, bounds(holder, 8), 0.8), m.bareCarbon);
+  const bracket = clevis(slab(outlined(holder, f), -2.6, 3.6, 1.4), l, pivot);
+  link.solid(sculpt(bracket, bounds(holder, 8), 0.8), m.forgedCarbon);
+  addLinkPins(link, m, l, pivot);
   const xs = battery.map(([x]) => x * f);
   const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
   const pack = carve(
     0.6,
     common(
       1.2,
-      slab(outline(battery, f, 2), -6.5, 6.5, 1.6),
+      slab(outlined(battery, f, 2), -6.5, 6.5, 1.6),
       under(-0.05, -0.45, 1.5 - 0.4 * 8 * f),
     ),
     // Latch, and grips along the lower edge
@@ -116,18 +113,19 @@ export const RECORD_12: RearLook = {
     {
       gap: -9,
       pivot: [-7, 9],
+      far: [-7, 21.5 * f],
+      sweep: 6.4,
       rooms: [
-        { y: [-7, 9], z: [-5.4, 6] },
-        { x: [-6 * f, 15 * f], y: [-10 * f, 21 * f], z: [-3, 6] },
-        { x: [6 * f, 50 * f], y: [-9 * f, 39 * f], z: [-3, 6] },
-        { x: [48 * f, 95 * f], y: [-8 * f, 33 * f], z: [-3, 6] },
+        { x: [-6 * f, 15 * f], y: [-10 * f, 21 * f], z: [0, 8.8] },
+        { x: [6 * f, 50 * f], y: [-9 * f, 39 * f], z: [0, 8.8] },
+        { x: [48 * f, 78 * f], y: [-8 * f, 33 * f], z: [0, 8.8] },
       ],
     },
     {
       gap: 4,
       pivot: [-5, 8],
+      sweep: 6.4,
       rooms: [
-        { y: [-5, 8], z: [-5.4, 5.4] },
         { x: [-6 * f, 66 * f], y: [-9 * f, 12 * f], z: [-3.5, 4.5] },
         { x: [30 * f, 93 * f], y: [-30 * f, -6 * f], z: [-7.2, 7.2] },
       ],
@@ -158,23 +156,35 @@ export const RECORD_12: RearLook = {
     const hub = barrel([...axle, 84.4], [...axle, 101], 13.5, 1.6);
     const shell = common(
       5,
-      slab(outline(SHAPES.record12.body, s, 2.5), 71, 101, 6),
+      slab(curved(SHAPES.record12.body, s), 71, 101, 6),
       under(0.42 / s, 0, 136),
       under(0, 0.5 / s, 107),
       under(0, -0.4 / s, 90),
     );
     const solid = carve(
       1,
-      k.fork(melt(4, shell, hub), 0),
+      k.hold(
+        melt(
+          4,
+          shell,
+          hub,
+          // Down to the links
+          k.yoke(0, [-1.4, 14], 12, 6),
+        ),
+        0,
+        [
+          { angle: 0.5, reach: 13 },
+          { angle: -0.1, reach: 13 },
+        ],
+      ),
       // Clearance of the small link
       box([axle[0] / 2, axle[1] / 2, 79], [axle[0] / -2 + 16, 14, 5.2], 1),
     );
     body.solid(
-      mould(solid, [-109 * s, -62 * s, 62, axle[0] + 17, 17, 104], 1),
-      m.bareCarbon,
+      mould(solid, [-118 * s, -80 * s, 62, axle[0] + 17, 17, 104], 0.8),
+      m.forgedCarbon,
     );
     addBolt(body, m, { x: axle[0], y: axle[1] }, 101.8, 9.5, m.black);
-    k.addPins(body, m, 0, m.steel, [0]);
     return body;
   },
 
@@ -187,22 +197,16 @@ export const RECORD_12: RearLook = {
       return link;
     }
     // Cover which hides the mechanism
-    const cover = common(
-      3,
-      slab(outline(shape.link, f, 2), -1.8, 5.4, 1.6),
-      under(0, 0.22, 4.6),
-      under(0, -0.3, 6.6),
-    );
-    const solid = melt(
-      3,
-      cover,
-      barrel([0, -6.9, 0], [0, 8.9, 0], 5, 0.8),
-      barrel([l, -6.9, 0], [l, 8.9, 0], 5, 0.8),
+    const solid = channel(
+      outlined(shape.link, f, 2),
+      common(1, under(0, 0.3, 7.6), under(0, -0.07, 8.6)),
+      { length: l, pivot: [-7, 9], far: [-7, 21.5 * f], z: [0, 5.2, 9] },
     );
     link.solid(
-      sculpt(solid, [-9, -14 * f, -7, l + 28 * f, 42 * f, 9], 0.9),
-      m.bareCarbon,
+      sculpt(solid, [-9, -14 * f, -7, l + 28 * f, 42 * f, 11], 0.8),
+      m.forgedCarbon,
     );
+    addLinkPins(link, m, l, [-7, 9], { far: [-7, 21.5 * f] });
     link.add(marking(solid, [50 * f, 19 * f], 0.05, 6, "#c4c7ca"));
     return link;
   },
@@ -213,27 +217,32 @@ export const RECORD_12: RearLook = {
     const { knuckle, slot } = SHAPES.record12;
     const shell = common(
       3,
-      slab(outline(knuckle, s, 2.5), z0, z0 + 25, 3),
+      slab(outlined(knuckle, s, 2.5), z0, z0 + 25, 3),
       under(-0.35 / s, 0, z0 + 21),
       under(0, 0.5 / s, z0 + 26),
     );
     const boss = barrel([0, 0, z0], [0, 0, z0 + 7], 11, 1.5);
     const solid = carve(
       1,
-      above(z0, k.fork(melt(3, shell, boss), 1)),
-      slab(outline(slot, s, 1), z0 + 13, z0 + 40, 0.5),
+      above(
+        z0,
+        k.hold(melt(3, shell, boss), 1, [
+          { angle: 0.4, reach: 13 },
+          { angle: 0.1, reach: 13 },
+        ]),
+      ),
+      slab(outlined(slot, s, 1), z0 + 13, z0 + 40, 0.5),
     );
     part.solid(
-      mould(solid, [-66 * s, -28 * s, z0 - 4, 14, 38 * s, z0 + 36], 1),
-      m.bareCarbon,
+      mould(solid, [-66 * s, -28 * s, z0 - 4, 14, 38 * s, z0 + 36], 0.8),
+      m.forgedCarbon,
     );
-    k.addPins(part, m, 1, m.black, [0]);
     return part;
   },
 
-  shape: SHAPES.record12,
+  shape: { ...SHAPES.record12, curved: true },
   cage: (m) => ({
-    outer: m.bareCarbon,
+    outer: m.forgedCarbon,
     inner: m.crank,
     spider: m.black,
     spokes: 7,
@@ -248,17 +257,18 @@ export const RECORD_13: RearLook = {
     {
       gap: -9,
       pivot: [-6, 6],
+      far: [-6, 19.5 * f],
+      sweep: 6.4,
       rooms: [
-        { y: [-6, 6], z: [-5.4, 7] },
-        { x: [-4 * f, 45 * f], y: [-9 * f, 14 * f], z: [-3, 8] },
-        { x: [44 * f, 90 * f], y: [-7 * f, 31 * f], z: [-3, 6.5] },
+        { x: [-4 * f, 45 * f], y: [-9 * f, 14 * f], z: [0, 8] },
+        { x: [44 * f, 72 * f], y: [-7 * f, 31 * f], z: [0, 8] },
       ],
     },
     {
       gap: 4,
       pivot: [-5, 9],
+      sweep: 6.4,
       rooms: [
-        { y: [-5, 9], z: [-5.4, 5.4] },
         { x: [-7 * f, 65 * f], y: [-13 * f, 15 * f], z: [-3.5, 4.5] },
         { x: [22 * f, 79 * f], y: [-33 * f, -7 * f], z: [-7.2, 7.2] },
       ],
@@ -282,7 +292,7 @@ export const RECORD_13: RearLook = {
     );
     const motor = common(
       2,
-      slab(outline(wing, s, 2), 71, 90, 2),
+      slab(outlined(wing, s, 2), 71, 90, 2),
       (x) => x + 40 * s,
     );
     const ribs = [0, 1, 2, 3, 4].map((i) =>
@@ -295,20 +305,30 @@ export const RECORD_13: RearLook = {
     );
     const solid = carve(
       0.6,
-      k.fork(
-        melt(3, shell, motor, barrel([0, 0, 77.7], [0, 0, 92], 12.5, 1.2)),
+      k.hold(
+        melt(
+          3,
+          shell,
+          motor,
+          barrel([0, 0, 77.7], [0, 0, 92], 12.5, 1.2),
+          // Down to the links
+          k.yoke(0, [-1.6, 20], 11, 5),
+        ),
         0,
+        [
+          { angle: 0.3, reach: 12 },
+          { angle: -0.1, reach: 12 },
+        ],
       ),
       ...ribs,
     );
     body.solid(
-      mould(solid, [-80 * s, -58 * s, 62, 17, 27 * s, 102], 1),
-      m.bareCarbon,
+      mould(solid, [-92 * s, -72 * s, 58, 17, 27 * s, 102], 0.8),
+      m.forgedCarbon,
     );
     addBolt(body, m, { x: 0, y: 0 }, 92.8, 8.4, m.black);
     const screw = v3(-34 * s, 21 * s, 87);
     body.solid(rod(screw, screw.clone().add(v3(0, 5.5 * s, 0)), 4.6), m.black);
-    k.addPins(body, m, 0, m.steel, [0]);
     return body;
   },
 
@@ -320,21 +340,16 @@ export const RECORD_13: RearLook = {
       addHolder(link, m, shape, f, l, [-5, 9]);
       return link;
     }
-    const face = common(
-      2,
-      slab(outline(shape.link, f, 1.5), -1.8, 5, 1.4),
-      under(0, 0.12, 4.8),
-    );
-    const solid = melt(
-      2.5,
-      face,
-      barrel([0, -5.9, 0], [0, 5.9, 0], 5, 0.8),
-      barrel([l, -5.9, 0], [l, 5.9, 0], 5, 0.8),
+    const solid = channel(
+      outlined(shape.link, f, 1.5),
+      common(1, under(0, 0.12, 7.6), under(0, -0.08, 8)),
+      { length: l, pivot: [-6, 6], far: [-6, 19.5 * f], z: [0, 5, 8] },
     );
     link.solid(
-      sculpt(solid, [-9, -13 * f, -7, l + 28 * f, 34 * f, 8], 0.8),
+      sculpt(solid, [-9, -13 * f, -7, l + 28 * f, 34 * f, 10], 0.75),
       m.anodized,
     );
+    addLinkPins(link, m, l, [-6, 6], { far: [-6, 19.5 * f] });
     link.add(marking(solid, [29 * f, -0.5 * f], 0.17, 4.6));
     return link;
   },
@@ -344,27 +359,32 @@ export const RECORD_13: RearLook = {
     const part = new Part();
     const shell = common(
       3,
-      slab(outline(SHAPES.record13.knuckle, s, 2.5), z0, z0 + 26, 3),
+      slab(outlined(SHAPES.record13.knuckle, s, 2.5), z0, z0 + 26, 3),
       under(-0.4 / s, 0, z0 + 21),
       under(0, 0.35 / s, z0 + 26.5),
     );
     const boss = barrel([0, 0, z0], [0, 0, z0 + 8], 12, 1.5);
     part.solid(
       mould(
-        above(z0, k.fork(melt(3, shell, boss), 1)),
+        above(
+          z0,
+          k.hold(melt(3, shell, boss), 1, [
+            { angle: 0.4, reach: 13 },
+            { angle: 0.1, reach: 13 },
+          ]),
+        ),
         [-54 * s, -26 * s, z0 - 4, 15, 46 * s, z0 + 36],
-        1,
+        0.8,
       ),
-      m.bareCarbon,
+      m.forgedCarbon,
     );
-    k.addPins(part, m, 1, m.black, [0]);
     return part;
   },
 
   shape: SHAPES.record13,
   cage: (m) => ({
-    outer: m.bareCarbon,
-    inner: m.bareCarbon,
+    outer: m.forgedCarbon,
+    inner: m.forgedCarbon,
     spider: m.black,
     spokes: 6,
     twist: 0.5,
@@ -383,22 +403,19 @@ export const EKAR: RearLook = {
     return [
       {
         gap: -7,
-        pivot: [-1, 8],
+        pivot: [-4, 9],
+        far: [-4, 32 * f],
+        sweep: 6.4,
         rooms: [
-          { y: [-1, 8], z: [-5.4, 6] },
-          { x: [4 * f, 64 * f], y: [-3 * f, 37 * f], z: [-2.6, 5] },
-          { x: [15 * f, 30 * f], y: [-12 * f, 2 * f], z: [-3, 11] },
-          // Fillets at the end of the plate
-          { x: [40 * f, 64 * f], y: [-4, 15], z: [-5.4, 6] },
+          { x: [-3 * f, 64 * f], y: [-3 * f, 37 * f], z: [0, 7.4] },
+          { x: [15 * f, 30 * f], y: [-12 * f, 2 * f], z: [-1, 12] },
         ],
       },
       {
         gap: 7,
-        pivot: [-9, -1],
-        rooms: [
-          { y: [-9, -1], z: [-5.4, 5.4] },
-          { x: [-6 * f, 54 * f], y: [-12 * f, 1 * f], z: [-3, 3] },
-        ],
+        pivot: [-9, 4],
+        sweep: 6.4,
+        rooms: [{ x: [-6 * f, 54 * f], y: [-12 * f, 4], z: [-3.6, 3.6] }],
       },
     ];
   },
@@ -410,7 +427,7 @@ export const EKAR: RearLook = {
     const z = 85.5;
     const shell = common(
       2.5,
-      slab(outline(arm, s, 3), 77.7, 95, 3),
+      slab(curved(arm, s), 77.7, 95, 3),
       under(0.25 / s, 0, 101),
       under(0, 0.3 / s, 102),
     );
@@ -419,21 +436,27 @@ export const EKAR: RearLook = {
       1.2,
       melt(
         3,
-        k.fork(
+        k.hold(
           melt(
             2.5,
             shell,
-            slab(outline(stop, s), z - 4.5, z + 4.5, 2),
+            slab(outlined(stop, s), z - 4.5, z + 4.5, 2),
             barrel([0, 0, 77.7], [0, 0, 92], 11.8, 1.6),
+            // Down to the links
+            k.yoke(0, [-4.6, 9]),
           ),
           0,
+          [
+            { angle: 0.3, reach: 11 },
+            { angle: 0, reach: 11 },
+          ],
         ),
       ),
-      slab(outline(recess, s, 1.5), 90.5, 110, 0.6),
+      slab(outlined(recess, s, 1.5), 90.5, 110, 0.6),
       // Seat of the bolt
       barrel([0, 0, 92.2], [0, 0, 110], 9, 0.4),
     );
-    body.solid(mould(solid, [-64 * s, -66 * s, 66, 15, 15, 99], 1), m.crank);
+    body.solid(mould(solid, [-64 * s, -76 * s, 62, 15, 15, 99], 0.8), m.crank);
     addBolt(body, m, { x: 0, y: 0 }, 93.4, 7.8, m.black);
     // Barrel adjuster on its spring
     const [a, b] = [from, to].map(([x, y]) => v3(x * s, y * s, z));
@@ -459,7 +482,6 @@ export const EKAR: RearLook = {
     );
     const seat = on(14.5);
     body.solid(knob.translate(seat.x, seat.y, seat.z), m.black);
-    k.addPins(body, m, 0, m.steel);
     return body;
   },
 
@@ -467,40 +489,48 @@ export const EKAR: RearLook = {
     const link = new Part();
     const shape = SHAPES.ekar;
     const f = l / shape.linkReach;
-    const ends = (a: number, b: number) => [
-      barrel([0, a + 0.1, 0], [0, b - 0.1, 0], 5, 0.8),
-      barrel([l, a + 0.1, 0], [l, b - 0.1, 0], 5, 0.8),
-    ];
     if (i) {
-      const solid = melt(
-        2,
-        slab(outline(shape.lower, f, 1), -2.2, 2.2, 1),
-        ...ends(-9, -1),
+      const solid = clevis(
+        slab(outlined(shape.lower, f, 1), -2.8, 2.8, 1),
+        l,
+        [-9, 4],
+        { half: 2.8 },
       );
-      link.solid(sculpt(solid, [-8, -15, -7, l + 8, 3, 7], 0.8), m.crank);
+      link.solid(sculpt(solid, [-8, -15, -7, l + 8, 7, 7], 0.75), m.crank);
+      addLinkPins(link, m, l, [-9, 4]);
       return link;
     }
     const [plate, upper] = [shape.link, shape.linkUpper].map((o) =>
-      outline(o, f, 1),
+      outlined(o, f, 1),
     );
     const solid = melt(
-      2,
-      slab((x, y) => Math.max(plate(x, y), upper(x, y)), -1.8, 3.4, 1.2),
-      ...ends(-1, 8),
+      1.5,
+      channel(
+        (x, y) => Math.max(plate(x, y), upper(x, y)),
+        under(0, -0.03, 7.2),
+        {
+          length: l,
+          pivot: [-4, 9],
+          far: [-4, 32 * f],
+          wall: 2,
+          z: [0.5, 4.6, 7.2],
+        },
+      ),
       // Seat of the clamp
-      barrel([23 * f, -4 * f, -1.8], [23 * f, -4 * f, 4], 6, 0.8),
+      barrel([23 * f, -4 * f, 0], [23 * f, -4 * f, 6.4], 6, 0.8),
     );
     link.solid(
-      sculpt(solid, [-9, -14 * f, -7, l + 14 * f, 38 * f, 8], 0.8),
+      sculpt(solid, [-9, -14 * f, -7, l + 14 * f, 38 * f, 9], 0.75),
       m.anodized,
     );
+    addLinkPins(link, m, l, [-4, 9], { far: [-4, 32 * f] });
     link.solid(
-      disc(5, 4, 5.4, { chamfer: 0.3 }).translate(23 * f, -4 * f, 0),
+      disc(5, 6, 7.8, { chamfer: 0.3 }).translate(23 * f, -4 * f, 0),
       m.steel,
     );
     addSocketHead(
       link,
-      v3(23 * f, -4 * f, 6),
+      v3(23 * f, -4 * f, 8),
       v3(0, 0, 1),
       [4, 4],
       [m.steel, m.pit],
@@ -514,13 +544,19 @@ export const EKAR: RearLook = {
     const part = new Part();
     const shell = common(
       3,
-      slab(outline(SHAPES.ekar.knuckle, s, 3), z0, z0 + 25, 4),
+      slab(curved(SHAPES.ekar.knuckle, s), z0, z0 + 25, 4),
       under(0, 0.35 / s, z0 + 27),
     );
     const drum = barrel([0, 0, z0], [0, 0, z0 + 25], 17.7 * s, 1.6);
     part.solid(
       mould(
-        above(z0, k.fork(melt(3, shell, drum), 1)),
+        above(
+          z0,
+          k.hold(melt(3, shell, drum), 1, [
+            { angle: 0.3, reach: 12 },
+            { angle: 0, reach: 12 },
+          ]),
+        ),
         [-42 * s, -24 * s, z0 - 3, 23 * s, 44 * s, z0 + 34],
         1,
       ),
@@ -536,7 +572,6 @@ export const EKAR: RearLook = {
         font: "800 $px sans-serif",
       }),
     );
-    k.addPins(part, m, 1, m.steel);
     return part;
   },
 
@@ -552,6 +587,7 @@ export const EKAR: RearLook = {
 
   cable: {
     from: v3(STOP.from[0] + 4, STOP.from[1] - 2, 85.5),
-    to: v3(23, -4, 4.8),
+    back: v3(-79, -24, 85.5),
+    to: v3(23, -4, 6.8),
   },
 };

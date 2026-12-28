@@ -5,6 +5,7 @@ import type { Part } from "../shapes.ts";
 import type { LinkSize, Linkage } from "./forging.ts";
 import type { CageLook, CageShape } from "./rear-cage.ts";
 import { EKAR, RECORD_12, RECORD_13 } from "./rear-campagnolo.ts";
+import { DURA } from "./rear-shimano.ts";
 import { RED, SRAM, XPLR } from "./rear-sram.ts";
 
 /** Shapes of a rear derailleur; its links come from their traced outlines */
@@ -20,10 +21,17 @@ export interface RearLook {
   shape: CageShape;
   cage(m: Materials): CageLook;
   /** From the body to the outer link */
-  cable?: { from: THREE.Vector3; to: THREE.Vector3 };
+  cable?: {
+    /** Where the bare cable starts, on the axis of the barrel adjuster */
+    from: THREE.Vector3;
+    /** End of the housing in it */
+    back: THREE.Vector3;
+    to: THREE.Vector3;
+  };
 }
 
 export const REAR_LOOKS: Partial<Record<RearModel, RearLook>> = {
+  classic: DURA,
   sram: SRAM,
   red: RED,
   xplr: XPLR,

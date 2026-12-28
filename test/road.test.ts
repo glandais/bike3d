@@ -98,6 +98,7 @@ test("the rear derailleur stays below the chainstay", () => {
   const length = Math.hypot(bb.x, bb.y);
   const outlines: Partial<Record<RearModel, Outline>> = {
     shimano: SHAPES.shimano.knuckle as Outline,
+    classic: SHAPES.dura.knuckle as Outline,
     sram: SHAPES.sram.knuckle as Outline,
     red: SHAPES.sram.knuckle as Outline,
     xplr: SHAPES.xplr.knuckle as Outline,

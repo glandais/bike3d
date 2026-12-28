@@ -191,6 +191,7 @@ export const GROUPSETS: readonly Groupset[] = [
     chain: { width: 5.88, flatTop: false },
     chainLine: double(43.5),
     cageLength: SHORT_CAGE,
+    cogGap: 9,
     arms: 5,
     style: "classic",
     derailleur: "classic",

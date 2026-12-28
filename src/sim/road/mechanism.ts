@@ -36,6 +36,8 @@ interface Layout {
   slant: number;
   /** End of the travel of the B screw, rad: before the chainstay */
   maxTilt: number;
+  /** The fixed pivots are further out than usual */
+  out?: number;
 }
 
 const SRAM: Layout = {
@@ -58,11 +60,15 @@ const LAYOUTS: Record<RearModel, Layout> = {
     maxTilt: 0.1,
   },
   classic: {
-    fixed: { x: -2, y: -18 },
-    moving: { x: 30, y: -40 },
-    cage: { x: 38, y: -44 },
-    offset: 12,
-    slant: 0.8,
+    fixed: { x: -12.6, y: -38.3 },
+    moving: { x: 33.6, y: -35.0 },
+    cage: { x: 49.5, y: -43.0 },
+    offset: 4,
+    // Less than on the photos, which would lead the pulley too far away
+    side: 12,
+    usual: -1.3,
+    slant: 0.75,
+    out: 4,
     maxTilt: 0.6,
   },
   sram: SRAM,
@@ -181,19 +187,20 @@ function build(parts: RoadParts, scale: number, tilt: number): Mechanism {
   const inwards: Vector = [down.x, down.y, -Math.cos(slant)];
   const k = dot(inwards, along);
   const stroke = unit(inwards.map((c, i) => c - k * along[i]) as Vector);
+  const pivotZ = PIVOT_Z + (layout.out ?? 0);
   const bolt = layout.direct ? { x: 0, y: 0 } : HANGER;
   return {
     bolt,
     tilt,
     scale,
-    fixed: [bolt.x + fixed.x, bolt.y + fixed.y, PIVOT_Z],
+    fixed: [bolt.x + fixed.x, bolt.y + fixed.y, pivotZ],
     length: Math.sqrt(dot(link, link)),
     along,
     stroke,
     knuckle: [
       cage.x - moving.x,
       cage.y - moving.y,
-      (cassette[0].z + big.z) / 2 - (PIVOT_Z - INWARDS * scale),
+      (cassette[0].z + big.z) / 2 - (pivotZ - INWARDS * scale),
     ],
     offset: layout.offset * scale,
     side: (layout.side ?? 0) * scale,

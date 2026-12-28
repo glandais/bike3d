@@ -3,7 +3,14 @@ import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Point } from "../../geometry.ts";
 import { type Mechanism, strokeAt } from "../../sim/road/mechanism.ts";
 import type { Materials } from "../materials.ts";
-import { type Field, type Part, addSocketHead, disc, v3 } from "../shapes.ts";
+import {
+  type Field,
+  type Part,
+  addSocketHead,
+  disc,
+  rod,
+  v3,
+} from "../shapes.ts";
 import {
   type Solid,
   barrel,
@@ -12,8 +19,10 @@ import {
   corner,
   melt,
   pill,
+  placed,
   polygonField,
   sculpt,
+  slab,
 } from "../sculpt.ts";
 import type { Outline } from "./derailleur-shapes.ts";
 
@@ -82,6 +91,27 @@ export function forged(
 
 export const scaled = (outline: Outline, k: number): Outline =>
   outline.map(([x, y]) => [x * k, y * k]);
+
+/** Inside of a traced outline */
+export const outlined = (points: number[][], scale: number, r = 1.5): Field =>
+  polygonField(scaled(points as Outline, scale), r);
+
+/** The same, through the points without corners */
+export const curved = (points: number[][], scale: number): Field =>
+  polygonField(smooth(scaled(points as Outline, scale)), 0.5);
+
+/** Closed curve through the points of an outline */
+export function smooth(outline: Outline): Outline {
+  const curve = new THREE.CatmullRomCurve3(
+    outline.map(([x, y]) => v3(x, y)),
+    true,
+    "centripetal",
+  );
+  return curve
+    .getPoints(3 * outline.length)
+    .slice(0, -1)
+    .map(({ x, y }) => [x, y]);
+}
 
 /** Head of a screw with its hexagonal socket */
 export function addBolt(
@@ -172,7 +202,149 @@ export interface LinkSize {
   gap: number;
   /** Pivots, along the hinge */
   pivot: [number, number];
+  /** The same on the knuckle, when it is wider */
+  far?: [number, number];
+  /** Radius of the room in which the end of the link turns around its pivot */
+  sweep?: number;
   rooms: Room[];
+}
+
+/** Holds the end of a link, between its eyes */
+export interface Tenon {
+  /** From the direction of the link, inwards, rad */
+  angle: number;
+  reach: number;
+  /** Half thickness */
+  half?: number;
+}
+
+/** Thickness of an eye of a link, along the hinge */
+export const EYE = 3;
+
+export interface Channel {
+  length: number;
+  /** Outer faces of the eyes, along the hinge */
+  pivot: [number, number];
+  far?: [number, number];
+  /** Thickness of the walls below the face */
+  wall?: number;
+  /** Bottom of these walls, and both sides of the face: away from the pins */
+  z?: [number, number, number];
+  /** Radius of the eyes */
+  eye?: number;
+}
+
+/**
+ * Forged link: a face, with walls around it whose ends hold the pins. x: from
+ * its fixed pivot, z: towards the face
+ */
+export function channel(
+  field: Field,
+  face: Solid,
+  {
+    length,
+    pivot,
+    far = pivot,
+    wall = 2.4,
+    z: [bottom, inner, outer] = [0, 5.4, 8.2],
+    eye = 5,
+  }: Channel,
+): Solid {
+  const shell = common(
+    1.6,
+    slab(field, bottom, outer, 1.4),
+    // The face may be curved
+    face,
+  );
+  const hollow = slab((x, y) => field(x, y) - wall, bottom - 20, inner, 0.5);
+  const ends = [
+    { x: 0, away: -20, pins: pivot },
+    { x: length, away: length + 20, pins: far },
+  ];
+  const eyes = ends.flatMap(({ x, pins: [low, high] }) =>
+    [low, high - EYE].flatMap((y): Solid[] => [
+      barrel([x, y, 0], [x, y + EYE, 0], eye, 0.5),
+      box(
+        [x, y + EYE / 2, inner / 2 + 0.4],
+        [eye - 1.6, EYE / 2, inner / 2 + 0.4],
+        0.5,
+      ),
+    ]),
+  );
+  const gaps = ends.map(({ away, pins: [low, high] }) =>
+    box(
+      [away, (low + high) / 2, inner - 20],
+      [26.5, (high - low) / 2 - EYE, 20],
+      0.4,
+    ),
+  );
+  return carve(0.5, melt(1.2, carve(0.6, shell, hollow), ...eyes), ...gaps);
+}
+
+/** Forks at both ends of a flat link, which hold the pins */
+export function clevis(
+  solid: Solid,
+  length: number,
+  [low, high]: [number, number],
+  { eye = 5, arm = 12, half = 3.4 } = {},
+): Solid {
+  const jaws = [low, high - EYE].flatMap((y) =>
+    [0, length].flatMap((x): Solid[] => [
+      barrel([x, y, 0], [x, y + EYE, 0], eye, 0.5),
+      box(
+        [x ? length - arm / 2 : arm / 2, y + EYE / 2, 0],
+        [arm / 2, EYE / 2, half],
+        0.8,
+      ),
+    ]),
+  );
+  const open = (high - low) / 2 - EYE;
+  const gaps = [-20, length + 20].map((x) =>
+    box([x, (low + high) / 2, 0], [26.5, open, 20], 0.4),
+  );
+  return carve(0.5, melt(1.5, solid, ...jaws), ...gaps);
+}
+
+/** Pins through the eyes of a link, with a socket at both ends */
+export function addLinkPins(
+  link: Part,
+  m: Materials,
+  length: number,
+  pivot: [number, number],
+  { metal = m.steel, radius = 2.9, far = pivot } = {},
+): void {
+  for (const x of [0, length]) {
+    const [low, high] = x ? far : pivot;
+    link.solid(rod(v3(x, low, 0), v3(x, high, 0), 2), metal);
+    for (const [y, up] of [
+      [low, -1],
+      [high, 1],
+    ]) {
+      addSocketHead(
+        link,
+        v3(x, y, 0),
+        v3(0, up, 0),
+        [radius, 0.6],
+        [metal, m.pit],
+      );
+    }
+  }
+}
+
+/** Where the surface of a solid is, going from a point in a direction */
+export function touch(
+  solid: Solid,
+  from: THREE.Vector3,
+  toward: THREE.Vector3,
+): THREE.Vector3 {
+  const p = from.clone();
+  const step = toward.clone().normalize();
+  for (let i = 0; i < 400; i++) {
+    const d = solid(p.x, p.y, p.z);
+    if (d < 0.02) break;
+    p.addScaledVector(step, Math.max(0.05, d * 0.7));
+  }
+  return p;
 }
 
 /** Links of a rear derailleur seen from its body, before the B screw */
@@ -220,6 +392,28 @@ export class Linkage {
       .addScaledVector(this.hinge, y);
   }
 
+  /** Block behind the pivots of both links, for a part which is too short */
+  yoke(
+    end: 0 | 1,
+    [low, high]: [number, number],
+    back = 10.5,
+    half = 5,
+  ): Solid {
+    const toward = this.along.clone().multiplyScalar(end ? 1 : -1);
+    const matrix = new THREE.Matrix4()
+      .makeBasis(toward, this.hinge, toward.clone().cross(this.hinge))
+      .setPosition(
+        this.pivot(0, end, (low + high) / 2)
+          .add(this.pivot(1, end, (low + high) / 2))
+          .multiplyScalar(0.5),
+      );
+    const apart = Math.abs(this.sizes[1].gap - this.sizes[0].gap) / 2;
+    return placed(
+      matrix,
+      box([back, 0, 0], [half, (high - low) / 2, apart + half], 3),
+    );
+  }
+
   /** Room for the links, all along their travel */
   private room(end: 0 | 1): Solid[] {
     const { along, stroke, hinge, length } = this;
@@ -257,6 +451,54 @@ export class Linkage {
         };
       });
     });
+  }
+
+  /**
+   * Gives way to the links, whose ends are forks, then holds each of them by a
+   * tenon between its eyes. The tenon leaves the pivot towards the solid.
+   */
+  hold(solid: Solid, end: 0 | 1, tenons: Tenon[], k = 1): Solid {
+    const sweeps = this.sizes.flatMap(({ pivot, far, sweep }, link) => {
+      const [low, high] = (end && far) || pivot;
+      return sweep
+        ? [
+            barrel(
+              this.pivot(link, end, low - 0.8).toArray(),
+              this.pivot(link, end, high + 0.8).toArray(),
+              sweep,
+              0.8,
+            ),
+          ]
+        : [];
+    });
+    const cleared = carve(k, solid, ...this.room(end), ...sweeps);
+    const held = tenons.map(({ angle, reach, half = 3 }, link) => {
+      const { pivot, far } = this.sizes[link];
+      const [low, high] = (end && far) || pivot;
+      const inside = (high - low) / 2 - EYE - 0.35;
+      const origin = this.pivot(link, end, (low + high) / 2);
+      const toward = this.along
+        .clone()
+        .multiplyScalar(end ? Math.cos(angle) : -Math.cos(angle))
+        .addScaledVector(this.stroke, Math.sin(angle));
+      const matrix = new THREE.Matrix4()
+        .makeBasis(toward, this.hinge, toward.clone().cross(this.hinge))
+        .setPosition(origin);
+      const both = placed(
+        matrix,
+        melt(
+          1.5,
+          barrel([0, -inside, 0], [0, inside, 0], 4.6, 0.5),
+          box([reach / 2, 0, 0], [reach / 2, inside, half], 0.8),
+        ),
+      );
+      const size = Math.hypot(reach, inside, 5);
+      return (x: number, y: number, z: number) => {
+        const far = Math.hypot(x - origin.x, y - origin.y, z - origin.z) - size;
+        return far > 6 ? far : both(x, y, z);
+      };
+    });
+    return melt(0.8, cleared, ...held);
   }
 
   /** Adds the forks which hold the links, then makes room for them */
