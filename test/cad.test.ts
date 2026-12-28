@@ -11,6 +11,7 @@ import {
   type Polyline,
 } from "../src/cad/outlines.ts";
 import { solidsOf } from "../src/cad/solids.ts";
+import { usualCockpit } from "../src/cockpit.ts";
 import { computeGeometry, TRACK_PARAMS } from "../src/geometry.ts";
 import { setLanguage } from "../src/i18n/i18n.ts";
 
@@ -132,6 +133,7 @@ const drawing = (options: Partial<DrawingOptions>, outlines: Outlines = {}) =>
     name: "Test",
     params: { ...TRACK_PARAMS },
     bike: computeGeometry(TRACK_PARAMS),
+    cockpit: usualCockpit("track", "custom"),
     slot: { min: 392, max: 412 },
     chainLine: 42,
     crank: 0,

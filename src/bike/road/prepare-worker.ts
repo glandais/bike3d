@@ -1,3 +1,4 @@
+import { usualCockpit } from "../../cockpit.ts";
 import { computeGeometry } from "../../geometry.ts";
 import { GROUPSETS, roadParts } from "../../groupsets.ts";
 import { PRESETS } from "../../presets.ts";
@@ -29,6 +30,7 @@ function specOf(parts: RoadParts): BikeSpec {
     model: "custom",
     params,
     geometry,
+    cockpit: state.bikes.road.cockpit,
     chainring: state.chainring,
     slot: state.slot,
     sprocket: state.sprocket,
@@ -69,6 +71,7 @@ for (const preset of PRESETS) {
     slot,
     params: { ...preset.params },
     geometry: computeGeometry(preset.params),
+    cockpit: usualCockpit(style, model),
   };
   bike.update({ ...spec, skins: sendSkins(spec) });
 }

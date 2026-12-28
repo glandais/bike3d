@@ -1,18 +1,12 @@
 import * as THREE from "three";
+import { type Cockpit, COCKPITS } from "../../cockpit.ts";
 import { along, type BikeGeometry } from "../../geometry.ts";
-import {
-  Loom,
-  SHIFT,
-  barSolid,
-  column,
-  rounded,
-  tapeEnd,
-  tubeSolid,
-} from "../housings.ts";
+import { Loom, SHIFT, column, rounded, tubeSolid } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import { addRimBrakes } from "../metal/brakes.ts";
 import { chainStayOf, metalTubes } from "../metal/skins.ts";
-import { stemBar, stemFoot } from "../metal/stem.ts";
+import { fitStem, stemBar, stemFoot } from "../metal/stem.ts";
+import { barOutlets } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import type { Tube } from "../road/blend.ts";
 import type { Port } from "../road/derailleurs.ts";
@@ -80,6 +74,7 @@ export function createCables(
   m: Materials,
   g: BikeGeometry,
   control: Control,
+  cockpit: Cockpit,
 ): THREE.Group {
   const group = new THREE.Group();
   const { head, top, down, seat, seatStays } = metalTubes(PACER, g, 0);
@@ -103,7 +98,11 @@ export function createCables(
       ),
       m.steel,
     );
-  const bar = stemBar(g, STEM);
+  const stem = fitStem(STEM, cockpit);
+  const [bar, foot] = [stemBar(g, stem), stemFoot(g, stem)];
+  const { usual } = COCKPITS.pacer;
+  const { solid, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
+  const flat = cockpit.kind === "flat";
   const from = (u: number, v: number, z: number) =>
     bar
       .clone()
@@ -114,10 +113,10 @@ export function createCables(
   const loom = new Loom(group, m, [
     ...[head, top, down, seat].map(tubeSolid),
     ...seatStays.map(tubeSolid),
-    barSolid(bar, BAR),
+    solid,
     // Stem, spacers and seatpost
-    rounded([bar, stemFoot(g, STEM)], 18),
-    rounded([steerer, stemFoot(g, STEM)], 19),
+    rounded([bar, foot], 18),
+    rounded([steerer, foot], 19),
     rounded([at(g.j), at(along(g.j, g.seatAxis, 60))], 15),
     column(at(along(g.j, g.seatAxis, -9)), at(along(g.j, g.seatAxis, 9)), 21.6),
   ]);
@@ -127,16 +126,18 @@ export function createCables(
   );
 
   // Front brake: behind the other ones, from the left lever
+  const left = outlet(-1, 1.9);
   loom.lay({
-    from: tapeEnd(bar, BAR, -1, 1.9),
+    from: left,
     to: { point: front.cable, direction: front.entry.clone().negate() },
     route: [
+      ...lead(left),
       from(16, -22, -40),
       from(22, -42, 10),
       from(-8, -90, 38),
       front.cable.clone().addScaledVector(front.entry, 45),
     ],
-    ferrules: [false, true],
+    ferrules: [flat, true],
   });
 
   // Rear brake: bare above the top tube, between two stops
@@ -158,19 +159,21 @@ export function createCables(
       m.rubber,
     );
   }
+  const right = outlet(1, 1.9);
   loom.lay({
-    from: tapeEnd(bar, BAR, 1, 1.9),
+    from: right,
     to: {
       point: beside(top, ends[1] + 7, above),
       direction: heading(top, ends[1]).negate(),
     },
     route: [
+      ...lead(right),
       from(24, -14, 20),
       from(16, -34, -34),
       from(-46, -56, -42),
       beside(top, ends[1] + 52, above, 14).setZ(-26),
     ],
-    ferrules: [false, true],
+    ferrules: [flat, true],
   });
   loom.lay({
     from: {
@@ -196,13 +199,15 @@ export function createCables(
     const dir = heading(down, stop);
     const outer = side > 0 ? 0 : 9;
     addAdjuster(group, m, down, stop, angle);
+    const start = outlet(side, 1.1, true);
     loom.lay({
-      from: tapeEnd(bar, BAR, side, 1.1),
+      from: start,
       to: {
         point: place.clone().addScaledVector(dir, 13),
         direction: dir.clone().negate(),
       },
       route: [
+        ...lead(start),
         from(26 + outer, -10, side * 22),
         from(38 + outer, -52, -side * 32),
         from(8 + outer, -108, -side * 20),

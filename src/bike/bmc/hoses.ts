@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { type Cockpit, COCKPITS } from "../../cockpit.ts";
 import { type BikeGeometry, distance, headTubeTop } from "../../geometry.ts";
 import { carbonFork, carbonFrame } from "../carbon/skins.ts";
 import { barCenter } from "../carbon/stem.ts";
@@ -9,13 +10,12 @@ import {
   SHIFT,
   addClasp,
   addGrommet,
-  barSolid,
   rounded,
-  tapeEnd,
   tubeSolid,
 } from "../housings.ts";
 import type { Materials } from "../materials.ts";
-import { stemBar, stemFoot } from "../metal/stem.ts";
+import { fitStem, stemBar, stemFoot } from "../metal/stem.ts";
+import { barOutlets } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, line, mergeMeshes, sweep } from "../tubes.ts";
@@ -36,21 +36,32 @@ export function createHoses(
   m: Materials,
   g: BikeGeometry,
   control: Control,
+  cockpit: Cockpit,
 ): THREE.Group {
   const group = new THREE.Group();
   const { head, down, top } = carbonFrame(TEAMMACHINE, g);
   const { all: fork, middle } = carbonFork(TEAMMACHINE, g);
-  const bar = stemBar(g, STEM);
-  const foot = stemFoot(g, STEM);
+  const stem = fitStem(STEM, cockpit);
+  const bar = stemBar(g, stem);
+  const foot = stemFoot(g, stem);
+  const { usual } = COCKPITS.teammachine;
+  const { solid, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
   const loom = new Loom(group, m, [
     ...[head, down, top, ...fork].map(tubeSolid),
-    barSolid(bar, BAR),
+    solid,
     rounded([bar, foot], 17),
     rounded([at(headTubeTop(g)), foot], 19),
   ]);
-  /** From the middle of the top of the head tube */
-  const from = (u: number, v: number, z: number) =>
-    barCenter(g, [u, v]).setZ(z);
+  /** From its own bar to this one */
+  const moved = bar.clone().sub(stemBar(g, fitStem(STEM, usual)));
+  /**
+   * From the middle of the top of the head tube, for its own bar: the closer to
+   * the bar, the more it moves with it
+   */
+  const from = (u: number, v: number, z: number) => {
+    const near = Math.min(1, u / 70) * Math.min(1, Math.max(0, 1 + v / 60));
+    return barCenter(g, [u, v]).addScaledVector(moved, near).setZ(z);
+  };
   const crown = distance(headTubeTop(g), g.c);
 
   // Shoulder of the left blade
@@ -58,10 +69,12 @@ export function createHoses(
   const axis = v3(-0.1, -0.86, 0.5).normalize();
   const place = shoulder.clone().addScaledVector(axis, -7);
   const front: Held = { point: place, direction: axis };
+  const left = outlet(-1, 1.7);
   loom.lay({
-    from: tapeEnd(bar, BAR, -1, 1.7),
+    from: left,
     to: front,
     route: [
+      ...lead(left),
       from(72, -10, -44),
       from(46, -0.4 * crown, -42),
       from(30, -0.8 * crown, -42),
@@ -104,10 +117,12 @@ export function createHoses(
   const laid = holes.map(([side, z, radius], i) => {
     const to = hole(z);
     addGrommet(group, m, to, radius);
+    const start = outlet(side, 1.75 + 0.35 * i, radius === SHIFT);
     return loom.lay({
-      from: tapeEnd(bar, BAR, side, 1.75 + 0.35 * i),
+      from: start,
       to,
       route: [
+        ...lead(start),
         ...(side > 0 ? [from(74 - 6 * i, -10 - 5 * i, 24)] : []),
         from(62 - 6 * i, -18 - 5 * i, -26),
         from(8 - 6 * i, -52 - 2 * i, -36),

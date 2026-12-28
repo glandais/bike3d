@@ -16,6 +16,8 @@ export interface BarShape {
   /** Where it gets thinner, from the stem */
   taper: [from: number, to: number];
   bare: keyof Materials;
+  /** Radius in the stem, when it is not the usual one */
+  clamp?: number;
 }
 
 export interface TapeShape {
@@ -46,7 +48,7 @@ export function addBar(
   group: THREE.Group,
   m: Materials,
   bar: THREE.Vector3,
-  { half, radius, taper, bare }: BarShape,
+  { half, radius, taper, bare, clamp = CLAMP_RADIUS }: BarShape,
 ): void {
   for (const side of [1, -1]) {
     const path = barPath(bar, half, side);
@@ -57,7 +59,7 @@ export function addBar(
         path,
         (t) => {
           const thin = THREE.MathUtils.smoothstep(t * length, ...taper);
-          const r = THREE.MathUtils.lerp(CLAMP_RADIUS, radius, thin);
+          const r = THREE.MathUtils.lerp(clamp, radius, thin);
           return [r, r];
         },
         ACROSS,

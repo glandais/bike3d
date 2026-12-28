@@ -31,6 +31,8 @@ interface Control<T> {
   set: (value: T) => void;
   /** Kind of bike with this control, both by default */
   only?: BikeStyle;
+  /** Whether it can be chosen now, always by default */
+  shown?: () => boolean;
   /** What the field is, when its label does not say it all */
   help?: () => Explanation;
 }
@@ -40,7 +42,7 @@ type Limit = number | (() => number);
 export interface SliderOptions extends Control<number> {
   min: Limit;
   max: Limit;
-  step?: number;
+  step?: Limit;
   format?: (value: number) => string;
 }
 
@@ -73,6 +75,7 @@ export function slider(
     get,
     set,
     only,
+    shown,
     help,
   }: SliderOptions,
 ): Refresh {
@@ -85,7 +88,6 @@ export function slider(
   onLanguage(() => field.setAttribute("aria-label", label()));
   const value = (limit: Limit) =>
     typeof limit === "function" ? limit() : limit;
-  Object.assign(input, { step });
   // The keyboard of a phone has no minus sign with the digits
   field.inputMode = value(min) < 0 ? "text" : "decimal";
   const row = create(
@@ -102,7 +104,12 @@ export function slider(
     input.setAttribute("aria-valuetext", field.value);
   };
   const refresh = () => {
-    Object.assign(input, { min: value(min), max: value(max) });
+    if (shown) row.hidden = !shown();
+    Object.assign(input, {
+      min: value(min),
+      max: value(max),
+      step: value(step),
+    });
     input.valueAsNumber = get();
     write();
   };
@@ -127,7 +134,7 @@ export function slider(
     if (direction) {
       e.preventDefault();
       const from = parseNumber(field.value) ?? get();
-      enter(from + direction * step * (e.shiftKey ? 10 : 1));
+      enter(from + direction * value(step) * (e.shiftKey ? 10 : 1));
       field.select();
     }
     if (e.key === "Escape") {
@@ -164,7 +171,7 @@ export interface SelectOptions extends Control<string> {
 
 export function select(
   parent: HTMLElement,
-  { label, options, get, set, only, help }: SelectOptions,
+  { label, options, get, set, only, shown, help }: SelectOptions,
 ): Refresh {
   const input = create("select", { id: nextId() });
   const row = create(
@@ -177,6 +184,7 @@ export function select(
   parent.append(row);
   input.addEventListener("change", () => set(input.value));
   return () => {
+    if (shown) row.hidden = !shown();
     input.replaceChildren(
       ...options().map(([value, text]) => new Option(text, value)),
     );

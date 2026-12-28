@@ -72,6 +72,7 @@ export const fr: Texts = {
     frame: "Cadre",
     rear: "Arrière",
     fork: "Fourche",
+    cockpit: "Cockpit",
     parts: "Pneus et manivelles",
     values: "Valeurs obtenues",
   },
@@ -172,6 +173,30 @@ export const fr: Texts = {
     lowerHeadset: "Cuvette de direction inférieure",
     tireWidth: "Largeur du pneu monté",
     crankLength: "Longueur des manivelles",
+  },
+
+  cockpit: {
+    kind: "Type",
+    kinds: {
+      drop: "Potence et cintre route",
+      flat: "Potence et cintre droit",
+      integrated: "Monobloc en carbone",
+    },
+    spacers: "Entretoises sous la potence",
+    stemLength: "Longueur de potence",
+    stemAngle: "Angle de potence",
+    barWidth: "Largeur du cintre",
+    barReach: "Reach du cintre",
+    barFlare: "Flare du cintre",
+    notes: {
+      quill:
+        "Potence à plongeur, qui entre dans le pivot\xa0: ni entretoises, ni cockpit monobloc.",
+      own: "Cette potence ne va que sur ce cadre\xa0: elle existe en 6 et 12°, de 80 à 140 mm, pour un cintre route.",
+      outside:
+        "Les câbles de frein restent à l’extérieur du cadre\xa0: pas de cockpit monobloc.",
+      integrated:
+        "La potence et le cintre ne font qu’une pièce\xa0: l’angle ne se change pas, et les éventuelles durites sont cachées à l’intérieur.",
+    },
   },
 
   values: {
@@ -490,6 +515,48 @@ export const fr: Texts = {
         less: "plus facile de tourner vite les jambes et de rester couché, plus de garde au sol en virage, mais il faut appuyer plus fort pour le même couple",
         usual:
           "165 à 175 mm, selon la longueur des jambes\xa0; souvent 165 mm sur piste",
+      },
+    },
+    cockpit: {
+      kind: {
+        text: "Un cintre route offre plusieurs positions aux mains, un cintre droit une seule, redressée, avec les freins toujours sous les doigts. En une seule pièce de carbone, la potence et le cintre sont plus légers et plus aérodynamiques, mais rien ne se règle sans changer toute la pièce. Chaque vélo ne propose que ce que son cadre accepte.",
+      },
+      spacers: {
+        text: "Hauteur des bagues entre le jeu de direction et la potence.",
+        more: "guidon plus haut et un peu plus proche\xa0: plus confortable, mais plus de traînée, et le pivot fléchit davantage",
+        less: "guidon plus bas et un peu plus loin\xa0: aérodynamique, mais demande de la souplesse",
+        usual: "0 à 30 mm avec un pivot en carbone",
+      },
+      stemLength: {
+        text: "Distance du pivot au centre du cintre, le long de la potence.",
+        more: "position allongée, avec plus de poids sur la roue avant\xa0; la direction paraît plus calme",
+        less: "position ramassée\xa0; la direction paraît plus vive",
+        usual: "90 à 120 mm sur route, 50 à 90 mm avec un cintre droit",
+      },
+      stemAngle: {
+        text: "Angle de la potence par rapport à la perpendiculaire au pivot. Comme celui-ci penche vers l’arrière, une potence à −17° est à peu près horizontale. Beaucoup de potences se retournent\xa0: −6° devient alors +6°.",
+        more: "guidon plus haut et un peu plus proche\xa0: position redressée",
+        less: "guidon plus bas\xa0: position aérodynamique",
+        usual: "−6 à −8° sur route, jusqu’à −17° et moins sur piste",
+      },
+      barWidth: {
+        text: "Sur un cintre route, distance entre les leviers, ou entre les courbes sans leviers, d’axe en axe. Sur un cintre droit, distance d’un bout à l’autre.",
+        more: "plus de bras de levier et de contrôle, poitrine ouverte, mais plus de traînée",
+        less: "plus aérodynamique, et plus facile en peloton ou en ville, mais direction plus vive",
+        usual:
+          "380 à 440 mm pour un cintre route, 560 à 740 mm pour un cintre droit",
+      },
+      barReach: {
+        text: "Distance horizontale du haut du cintre à l’avant de la courbe.",
+        more: "mains plus loin sur les leviers, et plus grand changement de position depuis le haut",
+        less: "leviers plus proches\xa0: cintre compact, plus facile avec de petites mains ou des bras courts",
+        usual: "70 à 85 mm",
+      },
+      barFlare: {
+        text: "Angle du bas du cintre, qui s’ouvre vers l’extérieur en descendant.",
+        more: "bas du cintre plus large que les leviers\xa0: plus de contrôle sur terrain accidenté, et plus de place pour les poignets",
+        less: "bas du cintre droit, classique et étroit",
+        usual: "0 à 6° sur route, 12 à 25° en gravel",
       },
     },
     values: {

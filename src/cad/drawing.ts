@@ -1,3 +1,4 @@
+import type { Cockpit } from "../cockpit.ts";
 import type { BikeGeometry, GeometryParams, Point } from "../geometry.ts";
 import { decimal, t } from "../i18n/i18n.ts";
 import type { AxleSlot } from "../state.ts";
@@ -40,6 +41,7 @@ export interface DrawingJob extends DrawingOptions {
   name: string;
   params: GeometryParams;
   bike: BikeGeometry;
+  cockpit: Cockpit;
   /** Of the track bike */
   slot?: AxleSlot;
   /** From the middle of the bike to the chain, or between both chainrings */
@@ -78,7 +80,7 @@ const UP = { x: 0, y: 1 };
  * origin is on the ground below the bottom bracket.
  */
 export function createDrawing(job: DrawingJob): string {
-  const { params: p, bike: g, tracing, views } = job;
+  const { params: p, bike: g, cockpit: fitted, tracing, views } = job;
   const { boxes } = tracing;
   const whole = merge(Object.values(boxes)) ?? EMPTY;
   const cockpit = merge(
@@ -352,6 +354,16 @@ export function createDrawing(job: DrawingJob): string {
       t.dimensions[key as keyof GeometryParams],
       mm(v),
     ]),
+    [t.cockpit.spacers, mm(fitted.spacers)],
+    [t.cockpit.stemLength, mm(fitted.stemLength)],
+    [t.cockpit.stemAngle, `${written(fitted.stemAngle)}°`],
+    [t.cockpit.barWidth, mm(fitted.barWidth)],
+    ...(fitted.kind === "flat"
+      ? []
+      : ([
+          [t.cockpit.barReach, mm(fitted.barReach)],
+          [t.cockpit.barFlare, `${written(fitted.barFlare)}°`],
+        ] as [string, string][])),
     [t.values.wheelbase, mm(g.wheelbase)],
     [t.values.frontCenter, mm(g.frontCenter)],
     [t.values.trail, mm(g.trail)],

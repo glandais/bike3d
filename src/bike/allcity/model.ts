@@ -1,11 +1,14 @@
 import * as THREE from "three";
+import { type Cockpit, COCKPITS, DROP_SIZES } from "../../cockpit.ts";
 import type { BikeGeometry } from "../../geometry.ts";
-import { addZipTie } from "../housings.ts";
+import { barFit } from "../bar-fit.ts";
+import { addZipTie, tapeEnd } from "../housings.ts";
 import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
 import {
   type LeverShape,
   addLevers,
   addRimBrakes,
+  leverCable,
   rearPads,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
@@ -22,7 +25,14 @@ import {
   createPost,
 } from "../metal/seat.ts";
 import { metalTubes } from "../metal/skins.ts";
-import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import {
+  type StemShape,
+  createStem,
+  fitStem,
+  stemBar,
+  tapered,
+} from "../metal/stem.ts";
+import { CUSTOM_BAR, createHandlebar, fitBar } from "../road/cockpit.ts";
 import { v3 } from "../shapes.ts";
 import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
 import { mergeMeshes } from "../tubes.ts";
@@ -94,7 +104,7 @@ const SADDLE: SaddleShape = {
 const STEM: StemShape = {
   length: 102,
   lean: 6,
-  base: 52,
+  base: 14,
   half: 21.5,
   radius: 17.8,
   extension: tapered([15.6, 14.6], [16.4, 16.4], 13),
@@ -112,7 +122,16 @@ const BAR: HalfBar = [
   [-68, 24, 302],
 ];
 const LEVERS: LeverShape = { z: 172, drop: 32 };
-const COCKPIT = { stem: STEM, bar: BAR, levers: LEVERS, post: POST.radius };
+
+/** Its own bar, and the drop bar which can replace it */
+function barsOf(cockpit: Cockpit) {
+  const fit = barFit(BAR, COCKPITS["big-block"].usual, cockpit);
+  return {
+    half: BAR.map(fit),
+    levers: { ...LEVERS, z: fit([0, 0, LEVERS.z])[2] },
+    drops: fitBar(CUSTOM_BAR, DROP_SIZES, cockpit),
+  };
+}
 
 /** Middle of the track ends */
 const middle = (travel: number) => ({ x: travel / 2, y: 0 });
@@ -121,11 +140,10 @@ function addBrakes(
   group: THREE.Group,
   m: Parameters<TrackModel["frame"]>[0],
   g: BikeGeometry,
-  tubes: Parameters<
-    NonNullable<Parameters<typeof createMetalFrame>[4]["more"]>
-  >[1],
   travel: number,
+  cockpit: Cockpit,
 ): void {
+  const tubes = metalTubes(BIG_BLOCK, g, travel);
   const brakes = addRimBrakes(
     group,
     m,
@@ -139,7 +157,21 @@ function addBrakes(
 
   const end = tubes.top.length;
   const ties = [0.13, 0.42, 0.72].map((part) => part * end);
-  addTrackHousings(group, m, g, tubes, brakes, COCKPIT, {
+  const stem = fitStem(STEM, cockpit);
+  const bar = stemBar(g, stem);
+  const { half, levers, drops } = barsOf(cockpit);
+  const flat = cockpit.kind === "flat";
+  const levered = {
+    stem,
+    bar: flat ? half : drops.points,
+    outlet: (side: number) =>
+      flat
+        ? leverCable(half, bar, levers, side)
+        : tapeEnd(bar, drops, side, 1.9),
+    ferrule: flat,
+    post: POST.radius,
+  };
+  addTrackHousings(group, m, g, tubes, brakes, levered, {
     angle: -Math.PI / 2,
     from: ties[0],
     to: ties[2],
@@ -159,7 +191,6 @@ export const BIG_BLOCK_MODEL: TrackModel = {
         addCups(group, g, m, {
           radius: 21.6,
           height: 14,
-          spacers: STEM.base,
           text: "CANE CREEK",
         }),
       bolts: { seat: [145, 209], down: [], material: "polished" },
@@ -192,11 +223,14 @@ export const BIG_BLOCK_MODEL: TrackModel = {
         const [right, left] = panels(130 / 29, [0.4, -0.4]);
         fork.both(right, flat(160), dir, [29, 130], "turned", { other: left });
       },
-      more: (group, tubes) => {
-        addCrown(group, g, m, FORK, { length: 20, point: 20, corners: 5 });
-        addBrakes(group, m, g, tubes, travel);
-      },
+      more: (group) =>
+        addCrown(group, g, m, FORK, { length: 20, point: 20, corners: 5 }),
     }),
+  cables: (m, g, travel, cockpit) => {
+    const group = new THREE.Group();
+    addBrakes(group, m, g, travel, cockpit);
+    return mergeMeshes(group);
+  },
   rearPads: (m, g, travel, axle) =>
     rearPads(
       m,
@@ -207,17 +241,23 @@ export const BIG_BLOCK_MODEL: TrackModel = {
       { x: axle, y: 0 },
     ),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
-  cockpit: (m, g) => {
-    const { stem, bar } = createStem(m, g, STEM);
+  cockpit: (m, g, cockpit) => {
+    const { stem, bar } = createStem(m, g, fitStem(STEM, cockpit));
+    const { half, levers, drops } = barsOf(cockpit);
+    if (cockpit.kind === "drop") {
+      const road = createHandlebar(m, null, drops);
+      road.position.copy(bar);
+      return new THREE.Group().add(stem, road);
+    }
     const parts = new THREE.Group();
     addBar(parts, m, bar, {
-      half: BAR,
+      half,
       radius: 11.1,
       taper: [46, 100],
       bare: "crank",
     });
-    addGrips(parts, m, bar, BAR, { length: 116, radius: 15.4, rings: 2 });
-    addLevers(parts, m, bar, BAR, LEVERS);
+    addGrips(parts, m, bar, half, { length: 116, radius: 15.4, rings: 2 });
+    addLevers(parts, m, bar, half, levers);
     return new THREE.Group().add(stem, mergeMeshes(parts));
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),

@@ -5,6 +5,7 @@ import { createHoses } from "../src/bike/bmc/hoses.ts";
 import { Loom } from "../src/bike/housings.ts";
 import { createMaterials } from "../src/bike/materials.ts";
 import { createRoadHoses } from "../src/bike/road/hoses.ts";
+import { usualCockpit, type Cockpit } from "../src/cockpit.ts";
 import {
   ROAD_PARAMS,
   computeGeometry,
@@ -73,11 +74,25 @@ const SHAPES: Partial<GeometryParams>[] = [
   { forkLength: 480 },
 ];
 
-for (const [name, params, create] of [
-  ["custom road bike", ROAD_PARAMS, createRoadHoses],
-  ["BMC", bmc.params, createHoses],
+/** With the usual frame */
+const COCKPITS: Partial<Cockpit>[] = [
+  { kind: "flat" },
+  { spacers: 0 },
+  { spacers: 0, stemAngle: -20 },
+  { kind: "flat", spacers: 30, barWidth: 760 },
+  { spacers: 30, stemLength: 130, stemAngle: 10 },
+  { barWidth: 460, barReach: 90, barFlare: 20 },
+];
+const FITS = [
+  ...SHAPES.map((shape) => ({ shape, cockpit: {} as Partial<Cockpit> })),
+  ...COCKPITS.map((cockpit) => ({ shape: {}, cockpit })),
+];
+
+for (const [name, model, params, create] of [
+  ["custom road bike", "custom", ROAD_PARAMS, createRoadHoses],
+  ["BMC", "teammachine", bmc.params, createHoses],
 ] as const) {
-  test(`the housings of the ${name} fit any frame`, (t) => {
+  test(`the housings of the ${name} fit any frame and cockpit`, (t) => {
     const lines: THREE.Vector3[][] = [];
     const { draw } = Loom.prototype;
     t.mock.method(
@@ -89,13 +104,18 @@ for (const [name, params, create] of [
       },
     );
     const m = createMaterials();
-    for (const shape of SHAPES) {
+    for (const { shape, cockpit } of FITS) {
+      const fitted = {
+        ...usualCockpit("road", model, cockpit.kind),
+        ...cockpit,
+      };
       for (const [control, count] of [
         ["cable", 4],
         ["wireless", 2],
       ] as const) {
         lines.length = 0;
-        create(m, computeGeometry({ ...params, ...shape }), control);
+        const geometry = computeGeometry({ ...params, ...shape });
+        create(m, geometry, control, fitted);
         assert.equal(lines.length, count);
         for (const line of lines) {
           assert.ok(tightest(line.map((p) => p.toArray())) > 25);

@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { Cockpit } from "../../cockpit.ts";
 import type { BikeGeometry, GeometryParams, Point } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import type { Skins } from "../road/skins.ts";
@@ -34,7 +35,14 @@ export interface TrackModel {
     axle: number,
   ) => THREE.Group;
   seatpost: (m: Materials, p: GeometryParams, g: BikeGeometry) => THREE.Group;
-  cockpit: (m: Materials, g: BikeGeometry) => THREE.Group;
+  cockpit: (m: Materials, g: BikeGeometry, cockpit: Cockpit) => THREE.Group;
+  /** Brakes and their housings, which go to the bar */
+  cables?: (
+    m: Materials,
+    g: BikeGeometry,
+    travel: number,
+    cockpit: Cockpit,
+  ) => THREE.Group;
   saddle: (m: Materials) => THREE.Group;
   saddlePosition: (p: GeometryParams, g: BikeGeometry) => Point;
 }

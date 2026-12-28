@@ -1,12 +1,15 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import type { BarSizes, Cockpit } from "../../cockpit.ts";
 import {
   along,
+  deg2rad,
   headTubeTop,
   type BikeGeometry,
   type GeometryParams,
   type Point,
 } from "../../geometry.ts";
+import { barFit } from "../bar-fit.ts";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import type { GpsScreen } from "./gps-screen.ts";
@@ -39,8 +42,8 @@ import { spotFaces } from "../stem-bolts.ts";
 
 const LATERAL = v3(0, 0, 1);
 const smooth = THREE.MathUtils.smoothstep;
-const STEM_LENGTH = 100;
-const SPACERS = 15;
+/** Height of the cover of the headset, and of the stem */
+export const COVER = 5;
 const STEM_HEIGHT = 40;
 
 /**
@@ -74,23 +77,45 @@ export interface BarShape {
   /** Where the levers are clamped, and how much they go up */
   lever: [x: number, y: number, z: number];
   angle: number;
-  hood: HoodShape;
+  /** How much they lean outwards, in radians */
+  tilt?: number;
+  /** Without it, there are no levers */
+  hood?: HoodShape;
   /** Half sizes without tape, along its first part and across it */
   bare: [along: (t: number) => number, across: (t: number) => number];
+  material?: keyof Materials;
+  /** Not round in the middle: the mount of the computer is not around it */
+  slim?: boolean;
   /** Where the tape starts, from 0 to 1, and its radius from there */
   taped: number;
   radius: (t: number) => number;
 }
 
+/** The same bar with other sizes: its levers follow it */
+export function fitBar(
+  shape: BarShape,
+  usual: BarSizes,
+  wanted: BarSizes,
+): BarShape {
+  const fit = barFit(shape.points, usual, wanted, shape.lever);
+  return {
+    ...shape,
+    points: shape.points.map(fit),
+    lever: fit(shape.lever),
+    tilt: deg2rad(wanted.barFlare - usual.barFlare),
+  };
+}
+
 /** Handlebar with tape and shifters, centered on the stem clamp */
 export function createHandlebar(
   m: Materials,
-  gps: GpsScreen,
+  gps: GpsScreen | null,
   shape = CUSTOM_BAR,
 ): Part {
   const part = new Part();
-  const { points, lever: place, angle, hood, bare, taped: from } = shape;
-  const shapes = leverShapes(hood);
+  const { points, lever: place, angle, tilt = 0, hood, bare } = shape;
+  const { taped: from } = shape;
+  const shapes = hood && leverShapes(hood);
   for (const side of [1, -1]) {
     const bar = curveThrough(points.map(([x, y, z]) => v3(x, y, side * z)));
     part.solid(
@@ -109,7 +134,7 @@ export function createHandlebar(
           radial: 24,
         },
       ),
-      m.black,
+      m[shape.material ?? "black"],
     );
 
     // Tape: wrapped, each turn slightly overlaps the previous one
@@ -166,12 +191,13 @@ export function createHandlebar(
       .setFromUnitVectors(v3(-1), bar.getTangentAt(1))
       .multiply(new THREE.Quaternion().setFromUnitVectors(LATERAL, v3(-1)));
 
+    if (!hood || !shapes) continue;
     const lever = createLever(m, side, hood, shapes);
     lever.position.set(place[0], place[1], side * place[2]);
-    lever.rotation.z = angle;
+    lever.rotation.set(-side * tilt, 0, angle);
     part.add(lever);
   }
-  addComputer(part, m, gps);
+  if (gps) addComputer(part, m, gps, !shape.slim);
   return part;
 }
 
@@ -456,9 +482,14 @@ function createLever(
   return part;
 }
 
-/** Out-front mount with a GPS computer */
-function addComputer(part: Part, m: Materials, gps: GpsScreen): void {
-  part.solid(rod(v3(0, 0, 27), v3(0, 0, 37), 18), m.black);
+/** Out-front mount with a GPS computer; ring: around the bar */
+export function addComputer(
+  part: Part,
+  m: Materials,
+  gps: GpsScreen,
+  ring = true,
+): void {
+  if (ring) part.solid(rod(v3(0, 0, 27), v3(0, 0, 37), 18), m.black);
   part.solid(
     sweep(
       curveThrough([
@@ -497,35 +528,33 @@ function addComputer(part: Part, m: Materials, gps: GpsScreen): void {
 }
 
 /** Center of the stem clamp */
-export function handlebarCenter(g: BikeGeometry): Point {
+export function handlebarCenter(g: BikeGeometry, cockpit: Cockpit): Point {
   const base = along(
     headTubeTop(g),
     g.steerAxis,
-    -(SPACERS + 5 + STEM_HEIGHT / 2),
+    -(COVER + cockpit.spacers + STEM_HEIGHT / 2),
   );
-  return along(base, stemDirection(g), STEM_LENGTH);
+  return along(base, stemDirection(g, cockpit), cockpit.stemLength);
 }
 
-/** -6° stem */
-function stemDirection(g: BikeGeometry): Point {
-  const a = Math.atan2(g.steerNormal.y, g.steerNormal.x) - (6 * Math.PI) / 180;
+function stemDirection(g: BikeGeometry, { stemAngle }: Cockpit): Point {
+  const a = Math.atan2(g.steerNormal.y, g.steerNormal.x) + deg2rad(stemAngle);
   return { x: Math.cos(a), y: Math.sin(a) };
 }
 
-/** Stem, spacers and headset: everything depending on the head tube */
-export function createStem(m: Materials, g: BikeGeometry): Part {
-  const part = new Part();
+/** Cover of the headset and spacers, along the steerer from the head tube */
+export function createHeadsetCover(
+  m: Materials,
+  g: BikeGeometry,
+  { spacers }: Cockpit,
+): Part {
   const top = headTubeTop(g);
-
-  // Along the steerer, from the head tube
   const column = new Part();
   column.position.copy(at(top));
   column.quaternion.setFromUnitVectors(
     LATERAL,
     v3(-g.steerAxis.x, -g.steerAxis.y),
   );
-  const clampBase = SPACERS + 5;
-  const clampTop = clampBase + STEM_HEIGHT;
   // Cover of the headset: the hoses go through it, from under the stem
   column.solid(
     turned([
@@ -537,20 +566,35 @@ export function createStem(m: Materials, g: BikeGeometry): Part {
     ]),
     m.black,
   );
-  for (let i = 0; i < 3; i++) {
-    const z0 = 5.3 + i * 5;
+  const count = Math.ceil(spacers / 5);
+  const h = spacers / count;
+  const edge = Math.min(0.6, h / 4);
+  for (let i = 0; i < count; i++) {
+    const [z0, z1] = [COVER + i * h + 0.3, COVER + (i + 1) * h - 0.1];
     column.solid(
       turned([
         [0, z0],
         [18.2, z0],
-        [18.8, z0 + 0.6],
-        [18.8, z0 + 4],
-        [18.2, z0 + 4.6],
-        [0, z0 + 4.6],
+        [18.8, z0 + edge],
+        [18.8, z1 - edge],
+        [18.2, z1],
+        [0, z1],
       ]),
       m.carbon,
     );
   }
+  return column;
+}
+
+/** Stem, spacers and headset: everything depending on the head tube */
+export function createStem(
+  m: Materials,
+  g: BikeGeometry,
+  cockpit: Cockpit,
+): Part {
+  const part = new Part();
+  const column = createHeadsetCover(m, g, cockpit);
+  const clampTop = COVER + cockpit.spacers + STEM_HEIGHT;
   // Top cap, with the bolt of the headset
   column.solid(
     turned(
@@ -576,9 +620,9 @@ export function createStem(m: Materials, g: BikeGeometry): Part {
   );
   part.add(column);
 
-  const dir = stemDirection(g);
-  const center = handlebarCenter(g);
-  const stem = keep("stem", () => stemBody(m));
+  const dir = stemDirection(g, cockpit);
+  const center = handlebarCenter(g, cockpit);
+  const stem = stemBody(m, cockpit);
   stem.position.copy(at(center));
   stem.rotation.z = Math.atan2(dir.y, dir.x);
   part.add(stem);
@@ -586,26 +630,27 @@ export function createStem(m: Materials, g: BikeGeometry): Part {
 }
 
 /** Stem alone; the origin is on the bar, x: along the stem */
-function stemBody(m: Materials): Part {
+function stemBody(m: Materials, { stemLength, stemAngle }: Cockpit): Part {
   const stem = new Part();
   // Forged body: around the steerer, then up to the middle of the bar
-  const lean = (6 * Math.PI) / 180;
-  const up = (d: number): [number, number, number] => [
-    -STEM_LENGTH - d * Math.sin(lean),
-    d * Math.cos(lean),
-    0,
+  const lean = deg2rad(-stemAngle);
+  /** On the axis of the steerer, or behind it */
+  const on = (d: number, back = 0): [number, number] => [
+    -stemLength - d * Math.sin(lean) - back * Math.cos(lean),
+    d * Math.cos(lean) - back * Math.sin(lean),
   ];
+  const up = (d: number): [number, number, number] => [...on(d), 0];
+  const lugs = [11, -11].map((d) => on(d, 20));
+  const slot = on(0, 24);
+  const middle = -stemLength / 2 - 2;
   const half = STEM_HEIGHT / 2;
   const bore = barrel([0, 0, -40], [0, 0, 40], 15.9, 0.1);
   const corners = [1, -1].flatMap((y) => [1, -1].map((z) => [y, z]));
   const body = melt(
     7,
     barrel(up(-half), up(half), 19.6, 1.6),
-    block([-52, 0, 0], [46, 14.5, 15], 9),
+    block([middle, 0, 0], [stemLength / 2 - 4, 14.5, 15], 9),
     barrel([0, 0, -21.5], [0, 0, 21.5], 21, 2),
-  );
-  const lugs = [11, -11].map((y) =>
-    block([-STEM_LENGTH - 20, y, 0], [6.5, 5.6, 12], 2.6),
   );
   const ears = (x: number, depth: number) =>
     corners.map(([y, z]) =>
@@ -615,14 +660,19 @@ function stemBody(m: Materials): Part {
     sculpt(
       carve(
         0.8,
-        melt(4, body, ...lugs, ...ears(-7, 7)),
+        melt(
+          4,
+          body,
+          ...lugs.map(([x, y]) => block([x, y, 0], [6.5, 5.6, 12], 2.6)),
+          ...ears(-7, 7),
+        ),
         bore,
         // In front of it: the face plate
         block([40, 0, 0], [40.8, 60, 60], 0.1),
         // Slot closed by the bolts
-        block([-STEM_LENGTH - 24, 0, 0], [12, 40, 0.8], 0.1),
+        block([...slot, 0], [12, 40, 0.8], 0.1),
       ),
-      [-132, -32, -26, 6, 32, 26],
+      [-stemLength - 38, -36, -26, 6, 36, 26],
       1.15,
     ),
     m.black,
@@ -655,13 +705,10 @@ function stemBody(m: Materials): Part {
       [m.steel, m.rubber],
     );
   }
-  for (const [y, side] of [
-    [11, 1],
-    [-11, -1],
-  ]) {
+  for (const [i, side] of [1, -1].entries()) {
     addSocketHead(
       stem,
-      v3(-STEM_LENGTH - 21, y, 11.9 * side),
+      v3(lugs[i][0] - 1, lugs[i][1], 11.9 * side),
       v3(0, 0, side),
       [3.6, 2],
       [m.steel, m.rubber],
@@ -669,7 +716,7 @@ function stemBody(m: Materials): Part {
   }
   for (const side of [1, -1]) {
     stem.add(
-      decal("BIKE3D", (x, y) => v3(-52 + side * x, y, side * 15.12), {
+      decal("BIKE3D", (x, y) => v3(middle + side * x, y, side * 15.12), {
         height: 9,
         color: "#8d9095",
         font: "italic 800 $px sans-serif",

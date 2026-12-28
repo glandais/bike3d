@@ -1,3 +1,10 @@
+import {
+  cockpitLimits,
+  cockpitRules,
+  usualCockpit,
+  type CockpitKind,
+  type CockpitSize,
+} from "../cockpit.ts";
 import { calculateChainstay } from "../finder/finder.ts";
 import {
   createFinderState,
@@ -285,6 +292,46 @@ function codeBike(
   } else bike.model = expected.model;
 }
 
+/** New ones are added at the end, up to 8 */
+const KINDS: CockpitKind[] = ["drop", "flat", "integrated"];
+
+/** Wider than the sliders, which may change */
+const COCKPIT: [key: CockpitSize, min: number, max: number, step: number][] = [
+  ["spacers", 0, 100, 1],
+  ["stemLength", 40, 180, 1],
+  ["stemAngle", -45, 45, 0.1],
+  ["barWidth", 300, 900, 1],
+  ["barReach", 0, 150, 1],
+  ["barFlare", 0, 45, 1],
+];
+
+/** What differs from the cockpit of the bike, or from its other kinds */
+function codeCockpit(io: Coder, state: State, style: BikeStyle): void {
+  const bike = state.bikes[style];
+  const usual = () => usualCockpit(style, bike.model, bike.cockpit.kind);
+  codeFields(io, [
+    field(
+      bike.cockpit,
+      "kind",
+      () => usualCockpit(style, bike.model).kind,
+      (io, kind) => {
+        const found = KINDS[io.digit(KINDS.indexOf(kind), 8)];
+        check(cockpitRules(style, bike.model).kinds.includes(found));
+        return found;
+      },
+    ),
+    ...COCKPIT.map(([key, min, max, step]) =>
+      field(bike.cockpit, key, () => usual()[key], numeric(min, max, step)),
+    ),
+  ]);
+  const limits = cockpitLimits(style, bike.model, bike.cockpit);
+  for (const [key] of COCKPIT) {
+    const value = bike.cockpit[key];
+    const [min, max] = limits[key];
+    check(value === usual()[key] || (value >= min && value <= max));
+  }
+}
+
 interface Origin {
   index: number;
   misses: number;
@@ -448,6 +495,9 @@ function codeShared(
   if (io.pick(writeHidden ? 1 : 0, [15, 1])) {
     codeBike(io, state, hidden, index);
   }
+  // After the first links, which end there: these zeros are not written
+  codeCockpit(io, state, state.style);
+  codeCockpit(io, state, hidden);
 }
 
 /** Letters and digits; empty for the default state */

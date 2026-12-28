@@ -32,7 +32,6 @@ import {
   sculpt,
   type Solid,
 } from "../sculpt.ts";
-import { addCockpit } from "./cockpit.ts";
 import { addSeat } from "./seat.ts";
 
 const TOP_TUBE_RADIUS = 12.7;
@@ -655,7 +654,7 @@ function addMainTriangle(
 }
 
 /**
- * The frame, with its fork, saddle and handlebar. The rear axle, at the origin,
+ * The frame, with its fork and saddle. The rear axle, at the origin,
  * is at the rear of the track ends; it can go forward by the travel, in mm.
  */
 export function createTrackFrame(
@@ -671,7 +670,6 @@ export function createTrackFrame(
   addFork(frame, rig, materials);
   addHeadset(frame, rig, materials);
   addSeat(frame, rig.seat(rig.seatTube), rig.seat(rig.saddleClamp), materials);
-  addCockpit(frame, rig.steer(rig.headTop), rig.steerUp, materials);
   addAxle(frame, rig.frontHub, 50, 5, materials);
   addRearTriangle(frame, rig, travel, materials);
   return mergeMeshes(frame);

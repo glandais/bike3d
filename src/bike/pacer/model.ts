@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { COCKPITS } from "../../cockpit.ts";
 import { type BikeGeometry, along } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { addCrown } from "../metal/crown.ts";
@@ -12,10 +13,10 @@ import {
   createMetalSaddle,
   createPost,
 } from "../metal/seat.ts";
-import { createStem } from "../metal/stem.ts";
+import { createStem, fitStem } from "../metal/stem.ts";
+import { createRoadCockpit } from "../road-cockpit.ts";
 import type { RoadModel } from "../road-model.ts";
-import { createHandlebar } from "../road/cockpit.ts";
-import { Part, at, disc, v3 } from "../shapes.ts";
+import { at, disc, v3 } from "../shapes.ts";
 import { BADGE, BRAND, TIRES, TUBES } from "../surly/artwork.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 import { LETTERS, NAME } from "./artwork.ts";
@@ -214,7 +215,6 @@ export const PACER_MODEL: RoadModel = {
         addCups(group, g, m, {
           radius: 20.8,
           height: 13,
-          spacers: STEM.base,
           text: "CANE CREEK",
         }),
       bolts: { seat: [180, 244], down: [220, 284], material: "polished" },
@@ -250,14 +250,14 @@ export const PACER_MODEL: RoadModel = {
       more: (group, tubes) => addDetails(group, m, g, tubes),
     }),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
-  cockpit: (m, g, gps) => {
-    const part = new Part();
-    const { stem, bar: center } = createStem(m, g, STEM);
-    const bar = createHandlebar(m, gps, BAR);
-    bar.position.copy(center);
-    part.add(stem, bar);
-    return part;
-  },
+  cockpit: (m, g, gps, cockpit) =>
+    createRoadCockpit(m, g, gps, cockpit, {
+      bar: BAR,
+      usual: COCKPITS.pacer.usual,
+      stem: () => createStem(m, g, fitStem(STEM, cockpit)),
+      top: at(g.s),
+      base: STEM.base,
+    }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
   seatTube: PACER.seatTube.width as number,

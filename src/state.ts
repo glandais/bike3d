@@ -1,3 +1,4 @@
+import { usualCockpit, type Cockpit } from "./cockpit.ts";
 import type { RoadDrivetrain } from "./groupsets.ts";
 import {
   DEFAULT_PARAMS,
@@ -31,8 +32,9 @@ export type BikeModel = "custom" | RealTrackBike | RealRoadBike;
 export interface BikeState {
   model: BikeModel;
   params: GeometryParams;
+  cockpit: Cockpit;
   paint: string;
-  /** Name of the preset, empty once its geometry is changed */
+  /** Name of the preset, empty once its geometry or its cockpit is changed */
   preset: string;
 }
 
@@ -71,12 +73,14 @@ export const createState = (style: BikeStyle = "track"): State => ({
     track: {
       model: "custom",
       params: { ...DEFAULT_PARAMS.track },
+      cockpit: usualCockpit("track", "custom"),
       paint: "#0b5563",
       preset: "",
     },
     road: {
       model: "custom",
       params: { ...DEFAULT_PARAMS.road },
+      cockpit: usualCockpit("road", "custom"),
       paint: "#8a1c1c",
       preset: "",
     },

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Cockpit } from "../../cockpit.ts";
 import { along, type BikeGeometry } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { type Solid, barrel, box, carve, melt, sculpt } from "../sculpt.ts";
@@ -11,8 +12,13 @@ export interface StemShape {
   length: number;
   /** From the square to the steerer, downwards, in degrees */
   lean: number;
-  /** Height of its clamp above the head tube, and half height of the clamp */
+  /**
+   * Height of its clamp above the head tube, without the spacers, and half
+   * height of the clamp
+   */
   base: number;
+  /** Height of the spacers under it: see fitStem */
+  spacers?: number;
   half: number;
   /** Radius of the clamp on the steerer */
   radius: number;
@@ -52,6 +58,74 @@ export const tapered =
     return Math.max(side, dx);
   };
 
+/** The same stem, with the sizes of a cockpit */
+export const fitStem = (
+  shape: StemShape,
+  { spacers, stemLength, stemAngle }: Cockpit,
+): StemShape => ({
+  ...shape,
+  spacers,
+  length: stemLength,
+  lean: -stemAngle,
+});
+
+/** Bottom of the stem, above the head tube */
+const seatOf = ({ base, spacers = 0 }: StemShape) => base + spacers;
+
+/** Of 10 mm, or about, around the steerer */
+export function addSpacers(
+  group: THREE.Object3D,
+  { black }: Materials,
+  top: THREE.Vector3,
+  up: THREE.Vector3,
+  /** Above the top of the head tube */
+  [from, to]: [number, number],
+): void {
+  if (to <= from) return;
+  const count = Math.max(1, Math.round((to - from) / 10));
+  const h = (to - from) / count;
+  const edge = Math.min(0.5, h / 4);
+  for (let i = 0; i < count; i++) {
+    const [y0, y1] = [from + i * h, from + (i + 1) * h];
+    const profile: [number, number][] = [
+      [0, y0],
+      [16.8, y0],
+      [17.3, y0 + edge],
+      [17.3, y1 - edge],
+      [16.8, y1],
+      [0, y1],
+    ];
+    addMesh(group, aligned(lathe(profile, 48), top, up), black);
+  }
+}
+
+/** Top cap, with the bolt of the headset; radius: of the stem */
+export function addTopCap(
+  group: THREE.Object3D,
+  m: Materials,
+  top: THREE.Vector3,
+  up: THREE.Vector3,
+  radius: number,
+): void {
+  const cap: [number, number][] = [
+    [0, -0.4],
+    [radius - 1.4, -0.4],
+    [radius - 1.4, 1.6],
+    [radius - 2.8, 3.4],
+    [5.6, 3.8],
+    [5.2, 2.4],
+    [0, 2.4],
+  ];
+  addMesh(group, aligned(lathe(cap, 48), top, up), m.anodized);
+  addSocketHead(
+    group,
+    top.clone().addScaledVector(up, 2.2),
+    up,
+    [4.6, 1.8],
+    [m.polished, m.black],
+  );
+}
+
 /** Slope of the extension, from the steerer to the bar */
 const slopeOf = (g: BikeGeometry, { lean }: StemShape) =>
   Math.atan2(g.steerNormal.y, g.steerNormal.x) - THREE.MathUtils.degToRad(lean);
@@ -67,9 +141,12 @@ export function stemBar(g: BikeGeometry, shape: StemShape): THREE.Vector3 {
 
 /** Middle of its clamp on the steerer */
 export const stemFoot = (g: BikeGeometry, shape: StemShape): THREE.Vector3 =>
-  at(along(g.s, g.steerAxis, -shape.base - shape.half));
+  at(along(g.s, g.steerAxis, -seatOf(shape) - shape.half));
 
-/** Stem with four bolts on the bar and two on the steerer, and its top cap */
+/**
+ * Stem with four bolts on the bar and two on the steerer, its top cap, and the
+ * spacers under it
+ */
 export function createStem(
   m: Materials,
   g: BikeGeometry,
@@ -164,23 +241,8 @@ export function createStem(
   }
   group.add(mergeMeshes(stem));
 
-  const top = above(shape.base + 2 * half);
-  const cap: [number, number][] = [
-    [0, -0.4],
-    [radius - 1.4, -0.4],
-    [radius - 1.4, 1.6],
-    [radius - 2.8, 3.4],
-    [5.6, 3.8],
-    [5.2, 2.4],
-    [0, 2.4],
-  ];
-  addMesh(group, aligned(lathe(cap, 48), top, steerUp), m.anodized);
-  addSocketHead(
-    group,
-    top.clone().addScaledVector(steerUp, 2.2),
-    steerUp,
-    [4.6, 1.8],
-    [m.polished, m.black],
-  );
+  const sits = seatOf(shape);
+  addSpacers(group, m, above(0), steerUp, [shape.base, sits]);
+  addTopCap(group, m, above(sits + 2 * half), steerUp, radius);
   return { stem: group, bar, dir };
 }

@@ -1,5 +1,8 @@
 import * as THREE from "three";
+import { type Cockpit, COCKPITS, DROP_SIZES } from "../../cockpit.ts";
 import type { BikeGeometry } from "../../geometry.ts";
+import { barFit } from "../bar-fit.ts";
+import { tapeEnd } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
 import {
@@ -7,10 +10,11 @@ import {
   addClip,
   addLevers,
   addRimBrakes,
+  leverCable,
   rearPads,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
-import { type MetalTubes, createMetalFrame } from "../metal/frame.ts";
+import { createMetalFrame } from "../metal/frame.ts";
 import { addCups } from "../metal/headset.ts";
 import { addTrackHousings } from "../metal/housings.ts";
 import type { TrackModel } from "../metal/model.ts";
@@ -22,7 +26,14 @@ import {
   createPost,
 } from "../metal/seat.ts";
 import { metalTubes } from "../metal/skins.ts";
-import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import {
+  type StemShape,
+  createStem,
+  fitStem,
+  stemBar,
+  tapered,
+} from "../metal/stem.ts";
+import { CUSTOM_BAR, createHandlebar, fitBar } from "../road/cockpit.ts";
 import { disc, v3 } from "../shapes.ts";
 import { SLOT_BEHIND } from "../track-ends.ts";
 import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
@@ -93,7 +104,7 @@ const SADDLE: SaddleShape = {
 const STEM: StemShape = {
   length: 115,
   lean: -5.5,
-  base: 47,
+  base: 14,
   half: 21,
   radius: 17.8,
   extension: tapered([15, 14.4], [16.4, 16.4], 13),
@@ -113,7 +124,16 @@ const BAR: HalfBar = [
   [-122, 0, 288],
 ];
 const LEVERS: LeverShape = { z: 150, drop: 42 };
-const COCKPIT = { stem: STEM, bar: BAR, levers: LEVERS, post: POST.radius };
+
+/** Its own bar, and the drop bar which can replace it */
+function barsOf(cockpit: Cockpit) {
+  const fit = barFit(BAR, COCKPITS.steamroller.usual, cockpit);
+  return {
+    half: BAR.map(fit),
+    levers: { ...LEVERS, z: fit([0, 0, LEVERS.z])[2] },
+    drops: fitBar(CUSTOM_BAR, DROP_SIZES, cockpit),
+  };
+}
 
 /** Middle of the track ends */
 const middle = (travel: number) => ({ x: travel / 2, y: 0 });
@@ -123,9 +143,10 @@ function addBrakes(
   group: THREE.Group,
   m: Materials,
   g: BikeGeometry,
-  tubes: MetalTubes,
   travel: number,
+  cockpit: Cockpit,
 ): void {
+  const tubes = metalTubes(STEAMROLLER, g, travel);
   const brakes = addRimBrakes(
     group,
     m,
@@ -138,7 +159,21 @@ function addBrakes(
   );
   const end = tubes.top.length;
   const clips = [0.17, 0.5, 0.86].map((part) => part * end);
-  addTrackHousings(group, m, g, tubes, brakes, COCKPIT, {
+  const stem = fitStem(STEM, cockpit);
+  const bar = stemBar(g, stem);
+  const { half, levers, drops } = barsOf(cockpit);
+  const flat = cockpit.kind === "flat";
+  const levered = {
+    stem,
+    bar: flat ? half : drops.points,
+    outlet: (side: number) =>
+      flat
+        ? leverCable(half, bar, levers, side)
+        : tapeEnd(bar, drops, side, 1.9),
+    ferrule: flat,
+    post: POST.radius,
+  };
+  addTrackHousings(group, m, g, tubes, brakes, levered, {
     angle: Math.PI / 2,
     from: clips[0],
     to: clips[2],
@@ -159,7 +194,6 @@ export const STEAMROLLER_MODEL: TrackModel = {
         addCups(group, g, m, {
           radius: 21.4,
           height: 14,
-          spacers: STEM.base,
           text: "CANE CREEK",
         }),
       bolts: { seat: [130, 194], down: [], material: "polished" },
@@ -172,7 +206,6 @@ export const STEAMROLLER_MODEL: TrackModel = {
       },
       more: (group, tubes) => {
         addCrown(group, g, m, FORK, { length: 12, point: 17, corners: 3 });
-        addBrakes(group, m, g, tubes, travel);
         // Bridge behind the bottom bracket
         const [right, left] = tubes.chainStays.map(
           (stay) => stay.point(1 - 46 / stay.length, 0).axis,
@@ -186,6 +219,11 @@ export const STEAMROLLER_MODEL: TrackModel = {
         }
       },
     }),
+  cables: (m, g, travel, cockpit) => {
+    const group = new THREE.Group();
+    addBrakes(group, m, g, travel, cockpit);
+    return mergeMeshes(group);
+  },
   rearPads: (m, g, travel, axle) =>
     rearPads(
       m,
@@ -196,17 +234,23 @@ export const STEAMROLLER_MODEL: TrackModel = {
       { x: axle, y: 0 },
     ),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
-  cockpit: (m, g) => {
-    const { stem, bar } = createStem(m, g, STEM);
+  cockpit: (m, g, cockpit) => {
+    const { stem, bar } = createStem(m, g, fitStem(STEM, cockpit));
+    const { half, levers, drops } = barsOf(cockpit);
+    if (cockpit.kind === "drop") {
+      const road = createHandlebar(m, null, drops);
+      road.position.copy(bar);
+      return new THREE.Group().add(stem, road);
+    }
     const parts = new THREE.Group();
     addBar(parts, m, bar, {
-      half: BAR,
+      half,
       radius: 11.1,
       taper: [46, 90],
       bare: "polished",
     });
-    addGrips(parts, m, bar, BAR, { length: 124, radius: 15.6, rings: 0 });
-    addLevers(parts, m, bar, BAR, LEVERS);
+    addGrips(parts, m, bar, half, { length: 124, radius: 15.6, rings: 0 });
+    addLevers(parts, m, bar, half, levers);
     return new THREE.Group().add(stem, mergeMeshes(parts));
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),

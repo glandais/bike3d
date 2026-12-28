@@ -1,3 +1,4 @@
+import { usualCockpit } from "./cockpit.ts";
 import type { RoadDrivetrain } from "./groupsets.ts";
 import type { BikeStyle, GeometryParams } from "./geometry.ts";
 import {
@@ -411,6 +412,7 @@ export function putPreset(state: State, preset: Preset): void {
     model,
     paint,
     params: { ...params },
+    cockpit: usualCockpit(preset.style, model),
     preset: preset.name,
   });
   if (preset.chainring && preset.sprocket) {

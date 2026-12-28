@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { COCKPITS } from "../../cockpit.ts";
+import { barFit } from "../bar-fit.ts";
 import { type HalfBar, addBar, addTape } from "../metal/bars.ts";
 import { addHeadsetCap, createMetalFrame } from "../metal/frame.ts";
 import type { TrackModel } from "../metal/model.ts";
@@ -9,7 +11,8 @@ import {
   createMetalSaddle,
   createPost,
 } from "../metal/seat.ts";
-import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import { type StemShape, tapered } from "../metal/stem.ts";
+import { createTrackCockpit } from "../track-cockpit.ts";
 import { mergeMeshes } from "../tubes.ts";
 import { BRAND, LOGO, NAME } from "./artwork.ts";
 import { LANGSTER } from "./shape.ts";
@@ -87,6 +90,7 @@ const STEM: StemShape = {
   bolts: [21.5, 14],
 };
 
+const { usual: USUAL } = COCKPITS.langster;
 const BAR: HalfBar = [
   [0, 0, 0],
   [0, 0, 60],
@@ -136,26 +140,31 @@ export const LANGSTER_MODEL: TrackModel = {
       },
     }),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
-  cockpit: (m, g) => {
-    const { stem, bar } = createStem(m, g, STEM);
-    const group = new THREE.Group().add(stem);
-    const parts = new THREE.Group();
-    addBar(parts, m, bar, {
-      half: BAR,
-      radius: 11.9,
-      taper: [42, 90],
-      bare: "crank",
-    });
-    addTape(parts, m, bar, BAR, {
-      from: 356,
-      radius: 13.6,
-      turns: 13,
-      relief: 0.4,
-      material: "whiteTape",
-      plug: "whiteTape",
-    });
-    return group.add(mergeMeshes(parts));
-  },
+  cockpit: (m, g, cockpit) =>
+    createTrackCockpit(m, g, cockpit, STEM, (group, bar) => {
+      const half = BAR.map(barFit(BAR, USUAL, cockpit));
+      const parts = new THREE.Group();
+      addBar(parts, m, bar, {
+        half,
+        radius: 11.9,
+        taper: [42, 90],
+        bare: "crank",
+      });
+      addTape(parts, m, bar, half, {
+        // On the drops only
+        from:
+          356 +
+          (cockpit.barWidth - USUAL.barWidth) / 2 +
+          cockpit.barReach -
+          USUAL.barReach,
+        radius: 13.6,
+        turns: 13,
+        relief: 0.4,
+        material: "whiteTape",
+        plug: "whiteTape",
+      });
+      group.add(mergeMeshes(parts));
+    }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
 };

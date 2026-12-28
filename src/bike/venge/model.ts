@@ -1,3 +1,4 @@
+import { COCKPITS } from "../../cockpit.ts";
 import { along, headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
 import { type AeroPost, createAeroPost } from "../carbon/seatpost.ts";
@@ -5,19 +6,24 @@ import {
   type MouldedStem,
   barCenter,
   createMouldedStem,
+  createStemBase,
+  fitMoulded,
 } from "../carbon/stem.ts";
 import { brand } from "../langster/artwork.ts";
 import { clampPosition, createMetalSaddle } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
-import { type BarShape, createHandlebar } from "../road/cockpit.ts";
+import { createRoadCockpit } from "../road-cockpit.ts";
+import type { BarShape } from "../road/cockpit.ts";
 import { SRAM_HOOD } from "../road/hoods.ts";
 import { POWER } from "../road/saddles.ts";
-import { Part, addSocketHead, at, splined, v3 } from "../shapes.ts";
+import { addSocketHead, at, splined, v3 } from "../shapes.ts";
 import { headLogo } from "../tarmac/artwork.ts";
 import { BRAND, NAME } from "./artwork.ts";
 import { VENGE } from "./shape.ts";
 
 const BLACK = "#101114";
+
+const { usual: USUAL } = COCKPITS.venge;
 
 const POST: AeroPost = {
   height: 700,
@@ -117,6 +123,7 @@ const STEM: MouldedStem = {
       material: "molded",
     },
     {
+      cover: true,
       outline: [
         [-32.5, 1],
         [39, 1],
@@ -153,6 +160,19 @@ const STEM: MouldedStem = {
       material: "molded",
     },
   ],
+  spacer: {
+    base: 8.6,
+    x: [-30, 23],
+    width: [
+      [-31, 8],
+      [-26, 14],
+      [-14, 19],
+      [0, 20],
+      [12, 18],
+      [20, 12],
+      [24, 5],
+    ],
+  },
   clamp: {
     radius: 21,
     half: 25,
@@ -201,12 +221,19 @@ export const VENGE_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, p, g) => createAeroPost(m, p, g, POST),
-  cockpit: (m, g, gps) => {
-    const part = new Part();
-    const bar = createHandlebar(m, gps, BAR);
-    bar.position.copy(barCenter(g, STEM.bar));
-    part.add(createMouldedStem(m, g, STEM), bar);
-    return part;
+  cockpit: (m, g, gps, cockpit) => {
+    const stem = fitMoulded(STEM, USUAL, cockpit);
+    return createRoadCockpit(m, g, gps, cockpit, {
+      bar: BAR,
+      usual: USUAL,
+      stem: () => ({
+        stem: createMouldedStem(m, g, stem),
+        bar: barCenter(g, stem.bar),
+      }),
+      top: at(headTubeTop(g)),
+      base: 10,
+      cover: () => createStemBase(m, g, stem),
+    });
   },
   saddle: (m) => createMetalSaddle(m, POWER),
   saddlePosition: (p, g) => clampPosition(p, g, POST),

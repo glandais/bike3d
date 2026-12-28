@@ -1,9 +1,16 @@
+import * as THREE from "three";
+import { type Cockpit, COCKPITS } from "../../cockpit.ts";
+import { type BikeGeometry, headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
 import {
   type MouldedStem,
   barCenter,
   createMouldedStem,
+  createStemBase,
+  fitMoulded,
+  stemFit,
 } from "../carbon/stem.ts";
+import type { Materials } from "../materials.ts";
 import {
   type PostShape,
   type SaddleShape,
@@ -12,12 +19,19 @@ import {
   createPost,
 } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
-import { type BarShape, createHandlebar } from "../road/cockpit.ts";
+import {
+  barOutlets,
+  createRoadCockpit,
+  createStemHoses,
+} from "../road-cockpit.ts";
+import type { BarShape } from "../road/cockpit.ts";
 import { DI2_HOOD } from "../road/hoods.ts";
 import { barrel, box } from "../sculpt.ts";
-import { Part, splined } from "../shapes.ts";
+import { at, splined } from "../shapes.ts";
 import { BRAND, LOGO } from "./artwork.ts";
 import { SCULTURA } from "./shape.ts";
+
+const { usual: USUAL } = COCKPITS.scultura;
 
 const POST: PostShape = {
   radius: 13.6,
@@ -155,6 +169,7 @@ const STEM: MouldedStem = {
     },
     // Cover of the headset, on the frame
     {
+      cover: true,
       outline: [
         [-31, 0.3],
         [27, 0.3],
@@ -190,6 +205,19 @@ const STEM: MouldedStem = {
       material: "molded",
     },
   ],
+  spacer: {
+    base: 4,
+    x: [-30, 23],
+    width: [
+      [-31, 8],
+      [-26, 14],
+      [-14, 19],
+      [0, 20],
+      [12, 18],
+      [20, 12],
+      [24, 5],
+    ],
+  },
   clamp: {
     radius: 20,
     half: 23,
@@ -198,6 +226,25 @@ const STEM: MouldedStem = {
     material: "crank",
   },
 };
+
+/** They are inside of the drop bar, but come out of the levers of a flat one */
+function createHoses(
+  m: Materials,
+  g: BikeGeometry,
+  cockpit: Cockpit,
+): THREE.Group {
+  if (cockpit.kind !== "flat") return new THREE.Group();
+  const fit = stemFit(STEM, USUAL, cockpit);
+  const outlets = barOutlets(cockpit, barCenter(g, fit(STEM.bar)), BAR, USUAL);
+  const [into, below] = [fit([72, 15]), fit([90, -3])];
+  return createStemHoses(
+    m,
+    g,
+    outlets,
+    barCenter(g, into),
+    barCenter(g, below),
+  );
+}
 
 /** Merida Scultura Endurance of 2025, gold with black markings */
 export const SCULTURA_MODEL: RoadModel = {
@@ -213,14 +260,22 @@ export const SCULTURA_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
-  cockpit: (m, g, gps) => {
-    const part = new Part();
-    const bar = createHandlebar(m, gps, BAR);
-    bar.position.copy(barCenter(g, STEM.bar));
-    part.add(createMouldedStem(m, g, STEM), bar);
-    return part;
+  cockpit: (m, g, gps, cockpit) => {
+    const stem = fitMoulded(STEM, USUAL, cockpit);
+    return createRoadCockpit(m, g, gps, cockpit, {
+      bar: BAR,
+      usual: USUAL,
+      stem: () => ({
+        stem: createMouldedStem(m, g, stem),
+        bar: barCenter(g, stem.bar),
+      }),
+      top: at(headTubeTop(g)),
+      base: 4,
+      cover: () => createStemBase(m, g, stem),
+    });
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
+  cables: (m, g, _, cockpit) => createHoses(m, g, cockpit),
   braze: true,
 };

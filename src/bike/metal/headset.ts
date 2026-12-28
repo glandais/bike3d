@@ -5,24 +5,19 @@ import type { Materials } from "../materials.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, aligned, lathe } from "../tubes.ts";
 
-/** Headset with cups outside of the head tube, and spacers up to the stem */
+/** Headset with cups outside of the head tube */
 export function addCups(
   group: THREE.Group,
   g: BikeGeometry,
-  { anodized, black }: Materials,
+  { anodized }: Materials,
   {
     radius,
     height,
-    spacers,
-    ring = 10,
     text,
   }: {
     radius: number;
     /** Of the upper cup */
     height: number;
-    /** Height of the stem above the head tube, and of each spacer */
-    spacers: number;
-    ring?: number;
     text?: string;
   },
 ): void {
@@ -43,20 +38,6 @@ export function addCups(
   if (lower > 3) {
     const down = up.clone().negate();
     addMesh(group, aligned(lathe(cup(lower), 56), at(g.h), down), anodized);
-  }
-  const count = Math.max(1, Math.round((spacers - height) / ring));
-  const h = (spacers - height) / count;
-  for (let i = 0; i < count; i++) {
-    const [y0, y1] = [height + i * h, height + (i + 1) * h];
-    const profile: [number, number][] = [
-      [0, y0],
-      [16.8, y0],
-      [17.3, y0 + 0.5],
-      [17.3, y1 - 0.5],
-      [16.8, y1],
-      [0, y1],
-    ];
-    addMesh(group, aligned(lathe(profile, 48), at(g.s), up), black);
   }
   if (!text) return;
   // On both sides of each cup

@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { type Cockpit, COCKPITS } from "../cockpit.ts";
 import {
   computeGeometry,
+  headTubeTop,
   type BikeGeometry,
   type BikeStyle,
   type GeometryParams,
@@ -23,11 +25,14 @@ import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
 import { MotionBlur } from "./motion.ts";
 import { copyMaterial, receiveOcclusion, type Shaded } from "./occlusion.ts";
+import { createRoadCockpit } from "./road-cockpit.ts";
 import type { RoadModel } from "./road-model.ts";
 import {
-  createHandlebar,
   createSaddle,
   createSeatpost,
+  COVER,
+  CUSTOM_BAR,
+  createHeadsetCover,
   createStem,
   handlebarCenter,
   saddlePosition,
@@ -61,6 +66,7 @@ import {
   createTrackPedal,
   createTrackSprocket,
 } from "./track/drivetrain.ts";
+import { createQuillCockpit } from "./track/cockpit.ts";
 import { createRearAxle, createTrackFrame } from "./track/frame.ts";
 import { createTrackWheel } from "./track/wheel.ts";
 
@@ -69,6 +75,7 @@ export interface BikeSpec {
   model: BikeModel;
   params: GeometryParams;
   geometry: BikeGeometry;
+  cockpit: Cockpit;
   /** Teeth, for a track bike */
   chainring: number;
   /** Track ends, for a track bike */
@@ -470,7 +477,6 @@ export class Bike extends THREE.Group {
       ...(model
         ? this.realFrameParts(spec, model)
         : this.steelFrameParts(spec)),
-      part("cables", this.cables, ["track"], () => only()),
       part("rearAxle", this.rearAxle, ["track", end], () =>
         only(createRearAxle(m, end)),
       ),
@@ -499,7 +505,7 @@ export class Bike extends THREE.Group {
     ];
   }
 
-  /** Everything is on the frame: seatpost, saddle, stem and bar */
+  /** The seatpost and the saddle are on the frame */
   private steelFrameParts(spec: BikeSpec): Part[] {
     const { params, geometry, travel } = trackFrame(spec);
     return [
@@ -507,7 +513,10 @@ export class Bike extends THREE.Group {
         only(createTrackFrame(this.materials, params, geometry, travel)),
       ),
       part("rearPads", this.rearPads, ["track"], () => only()),
-      part("cockpit", this.cockpit, ["track"], () => only()),
+      part("cockpit", this.cockpit, ["track", geometry, spec.cockpit], () =>
+        only(createQuillCockpit(this.materials, geometry, spec.cockpit)),
+      ),
+      part("cables", this.cables, ["track"], () => only()),
       part("saddle", this.saddle, ["track"], () => only()),
       part("seatpost", this.seatpost, ["track"], () => only()),
     ];
@@ -526,8 +535,17 @@ export class Bike extends THREE.Group {
       part("seatpost", this.seatpost, [spec.model, p], () =>
         only(model.seatpost(m, p, g)),
       ),
-      part("cockpit", this.cockpit, [spec.model, g], () =>
-        only(model.cockpit(m, g)),
+      part("cockpit", this.cockpit, [spec.model, g, spec.cockpit], () =>
+        only(model.cockpit(m, g, spec.cockpit)),
+      ),
+      part(
+        "cables",
+        this.cables,
+        model.cables ? [spec.model, g, travel, spec.cockpit] : ["track"],
+        () =>
+          only(
+            ...(model.cables ? [model.cables(m, g, travel, spec.cockpit)] : []),
+          ),
       ),
       part("saddle", this.saddle, [spec.model], () => only(model.saddle(m))),
     ];
@@ -535,21 +553,23 @@ export class Bike extends THREE.Group {
 
   private placeTrack(spec: BikeSpec): void {
     const { params: p, geometry: g, shift } = trackFrame(spec);
-    this.frame.position.x = shift;
+    this.frame.position.x = this.cables.position.x = shift;
+    this.cockpit.position.x = shift;
     const model = trackModel(spec.model);
     if (!model) return;
     this.saddle.position.copy(at(model.saddlePosition(p, g)));
     this.saddle.position.x += shift;
-    this.cockpit.position.set(shift, 0, 0);
     this.seatpost.position.x = this.rearPads.position.x = shift;
   }
 
   private roadParts(spec: BikeSpec): Part[] {
-    const { params: p, geometry: g, parts, mechanism } = spec;
+    const { params: p, geometry: g, parts, mechanism, cockpit } = spec;
     const m = this.materials;
     const model = roadModel(spec.model);
     const { control } = parts;
-    const cables = model ? model.cables : createRoadHoses;
+    const hoses = model ? model.cables : createRoadHoses;
+    // Inside of a one-piece cockpit
+    const cables = cockpit.kind === "integrated" ? undefined : hoses;
     const discs = !model?.rimBrakes;
     const wheel = (position: "front" | "rear") => () =>
       only(createRoadWheel(m, position, p.tireWidth, discs));
@@ -565,7 +585,6 @@ export class Bike extends THREE.Group {
         return only(
           createRoadFrame(m, g, skins.frame),
           createRoadFork(m, g, skins.fork),
-          createStem(m, g),
         );
       }),
       ...(model
@@ -573,8 +592,8 @@ export class Bike extends THREE.Group {
             part("seatpost", this.seatpost, [spec.model, p], () =>
               only(model.seatpost(m, p, g)),
             ),
-            part("cockpit", this.cockpit, [spec.model, g], () =>
-              only(model.cockpit(m, g, this.gps)),
+            part("cockpit", this.cockpit, [spec.model, g, cockpit], () =>
+              only(model.cockpit(m, g, this.gps, cockpit)),
             ),
             part("saddle", this.saddle, [spec.model], () =>
               only(model.saddle(m)),
@@ -584,13 +603,13 @@ export class Bike extends THREE.Group {
             part("seatpost", this.seatpost, ["road", p], () =>
               only(createSeatpost(m, p, g)),
             ),
-            part("cockpit", this.cockpit, ["road"], () =>
-              only(createHandlebar(m, this.gps)),
+            part("cockpit", this.cockpit, ["road", g, cockpit], () =>
+              only(this.customCockpit(spec)),
             ),
             part("saddle", this.saddle, ["road"], () => only(createSaddle(m))),
           ]),
-      part("cables", this.cables, [spec.model, g, control], () =>
-        only(...(cables ? [cables(m, g, control)] : [])),
+      part("cables", this.cables, [spec.model, g, control, cockpit], () =>
+        only(...(cables ? [cables(m, g, control, cockpit)] : [])),
       ),
       part("frontWheel", this.frontWheel, wheelKey, wheel("front")),
       part("rearWheel", this.rearWheel, wheelKey, wheel("rear")),
@@ -627,11 +646,25 @@ export class Bike extends THREE.Group {
     ];
   }
 
+  private customCockpit({ geometry: g, cockpit }: BikeSpec): THREE.Group {
+    const m = this.materials;
+    return createRoadCockpit(m, g, this.gps, cockpit, {
+      bar: CUSTOM_BAR,
+      usual: COCKPITS.road.usual,
+      stem: () => ({
+        stem: createStem(m, g, cockpit),
+        bar: at(handlebarCenter(g, cockpit)),
+      }),
+      top: at(headTubeTop(g)),
+      base: COVER,
+      cover: () => createHeadsetCover(m, g, cockpit),
+    });
+  }
+
   private placeRoad({ model: name, params: p, geometry: g }: BikeSpec): void {
     const model = roadModel(name);
     this.frame.position.x = this.seatpost.position.x = 0;
-    this.cockpit.position.set(0, 0, 0);
-    if (!model) this.cockpit.position.copy(at(handlebarCenter(g)));
+    this.cockpit.position.x = this.cables.position.x = 0;
     this.saddle.position.copy(
       at((model ? model.saddlePosition : saddlePosition)(p, g)),
     );

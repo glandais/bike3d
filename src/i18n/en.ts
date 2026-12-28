@@ -1,3 +1,4 @@
+import type { CockpitSize } from "../cockpit.ts";
 import type { GeometryParams } from "../geometry.ts";
 
 /** The help of a field */
@@ -86,6 +87,7 @@ export const en = {
     frame: "Frame",
     rear: "Rear end",
     fork: "Fork",
+    cockpit: "Cockpit",
     parts: "Tires and cranks",
     values: "Resulting values",
   },
@@ -184,6 +186,32 @@ export const en = {
     lowerHeadset: "Lower headset cup",
     tireWidth: "Mounted tire width",
     crankLength: "Crank length",
+  },
+
+  /** Stem and handlebar */
+  cockpit: {
+    kind: "Type",
+    kinds: {
+      drop: "Stem and drop bar",
+      flat: "Stem and flat bar",
+      integrated: "One piece, carbon",
+    },
+    spacers: "Spacers under the stem",
+    stemLength: "Stem length",
+    stemAngle: "Stem angle",
+    barWidth: "Bar width",
+    barReach: "Bar reach",
+    barFlare: "Bar flare",
+    /** What the bike does not accept */
+    notes: {
+      quill:
+        "Quill stem, which goes into the steerer: no spacers, and no one-piece cockpit.",
+      own: "This stem only fits this frame: it is made in 6 and 12°, from 80 to 140 mm, for a drop bar.",
+      outside:
+        "The brake cables stay outside of the frame: no one-piece cockpit.",
+      integrated:
+        "Stem and bar are a single part: the angle cannot be changed, and any hose is hidden inside.",
+    },
   },
 
   values: {
@@ -502,6 +530,47 @@ export const en = {
           "165 to 175 mm, depending on the length of the legs; often 165 mm on the track",
       },
     } satisfies Record<keyof GeometryParams, Effect>,
+    cockpit: {
+      kind: {
+        text: "A drop bar gives several positions for the hands, a flat bar a single upright one with the brakes always at hand. In one piece of carbon, the stem and the bar are lighter and more aerodynamic, but nothing can be adjusted without changing the whole part. Each bike only offers what its frame accepts.",
+      },
+      spacers: {
+        text: "Height of the rings between the headset and the stem.",
+        more: "higher handlebar, a bit closer to the rider: more comfortable, but more drag, and the steerer bends more",
+        less: "lower handlebar, a bit further: aerodynamic, but asks for flexibility",
+        usual: "0 to 30 mm with a carbon steerer",
+      },
+      stemLength: {
+        text: "Distance from the steerer to the middle of the bar, along the stem.",
+        more: "stretched position with more weight on the front wheel; the steering feels calmer",
+        less: "compact position; the steering feels quicker",
+        usual: "90 to 120 mm on the road, 50 to 90 mm with a flat bar",
+      },
+      stemAngle: {
+        text: "Angle of the stem with the square to the steerer. As this one leans backwards, a stem of −17° is about horizontal. Many stems can be turned over: −6° then becomes +6°.",
+        more: "higher handlebar, a bit closer: upright position",
+        less: "lower handlebar: aerodynamic position",
+        usual: "−6 to −8° on the road, down to −17° and less on the track",
+      },
+      barWidth: {
+        text: "On a drop bar, distance between the levers, or between the bends without levers, from middle to middle. On a flat bar, distance from end to end.",
+        more: "more leverage and control, and an open chest, but more drag",
+        less: "more aerodynamic, and easier in a bunch or in traffic, but a livelier steering",
+        usual: "380 to 440 mm for a drop bar, 560 to 740 mm for a flat bar",
+      },
+      barReach: {
+        text: "Horizontal distance from the tops to the front of the bend.",
+        more: "hands further on the levers, and a bigger change of position from the tops",
+        less: "levers closer: a compact bar, easier for small hands and short arms",
+        usual: "70 to 85 mm",
+      },
+      barFlare: {
+        text: "Angle of the drops, which open outwards towards the bottom.",
+        more: "drops wider than the levers: more control on rough ground, and more room for the wrists",
+        less: "straight drops, classic and narrow",
+        usual: "0 to 6° on the road, 12 to 25° for gravel",
+      },
+    } satisfies Record<"kind", Explanation> & Record<CockpitSize, Effect>,
     values: {
       wheelbase: {
         text: "Distance between both wheel axles. It comes from the chainstay, the reach, the head tube angle and the fork offset.",

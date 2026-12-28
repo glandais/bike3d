@@ -5,33 +5,9 @@ import { createMaterials } from "../src/bike/materials.ts";
 import { createRoadWheel } from "../src/bike/road/wheel.ts";
 import { createCarbonTrackWheel } from "../src/bike/track/carbon-wheel.ts";
 import { createTrackWheel } from "../src/bike/track/wheel.ts";
+import { canvases } from "./canvas.ts";
 
-/** The texts and the tread are drawn on canvases, which Node.js has not */
-const context: object = new Proxy(
-  {},
-  {
-    get: (_, key) =>
-      key === "measureText"
-        ? () => ({ width: 100 })
-        : key === "createImageData" || key === "getImageData"
-          ? (...size: number[]) => {
-              const [width, height] = size.slice(-2);
-              return {
-                width,
-                height,
-                data: new Uint8Array(4 * width * height),
-              };
-            }
-          : () => context,
-    set: () => true,
-  },
-);
-Object.assign(globalThis, {
-  document: {
-    createElement: () => ({ width: 1, height: 1, getContext: () => context }),
-  },
-});
-
+canvases();
 const m = createMaterials();
 
 /** Half widths where a half plane through the axle cuts a material */

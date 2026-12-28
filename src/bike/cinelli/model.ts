@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { COCKPITS } from "../../cockpit.ts";
 import { along } from "../../geometry.ts";
+import { barFit } from "../bar-fit.ts";
 import { type HalfBar, addBar, addTape, printTape } from "../metal/bars.ts";
 import { addHeadsetCap, createMetalFrame } from "../metal/frame.ts";
 import type { TrackModel } from "../metal/model.ts";
@@ -10,8 +12,9 @@ import {
   createMetalSaddle,
   createPost,
 } from "../metal/seat.ts";
-import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import { type StemShape, tapered } from "../metal/stem.ts";
 import { at, v3 } from "../shapes.ts";
+import { createTrackCockpit } from "../track-cockpit.ts";
 import { mergeMeshes } from "../tubes.ts";
 import {
   BRAND,
@@ -186,33 +189,33 @@ export const TIPO_PISTA_MODEL: TrackModel = {
       },
     }),
   seatpost: (m, p, g) => createPost(m, p, g, POST),
-  cockpit: (m, g) => {
-    const { stem, bar } = createStem(m, g, STEM);
-    const group = new THREE.Group().add(stem);
-    const parts = new THREE.Group();
-    addBar(parts, m, bar, {
-      half: BAR,
-      radius: 11.9,
-      taper: [40, 88],
-      bare: "crank",
-    });
-    addTape(parts, m, bar, BAR, {
-      from: TAPED,
-      radius: TAPE,
-      turns: 17,
-      relief: 0.8,
-      material: "corkTape",
-      plug: "polished",
-    });
-    group.add(mergeMeshes(parts));
-    printTape(group, bar, BAR, SMALL_BRAND, {
-      from: TAPED + 24,
-      radius: TAPE + 0.25,
-      height: 8,
-      pitch: 23,
-    });
-    return group;
-  },
+  cockpit: (m, g, cockpit) =>
+    createTrackCockpit(m, g, cockpit, STEM, (group, bar) => {
+      const { usual } = COCKPITS["tipo-pista"];
+      const half = BAR.map(barFit(BAR, usual, cockpit));
+      const parts = new THREE.Group();
+      addBar(parts, m, bar, {
+        half,
+        radius: 11.9,
+        taper: [40, 88],
+        bare: "crank",
+      });
+      addTape(parts, m, bar, half, {
+        from: TAPED,
+        radius: TAPE,
+        turns: 17,
+        relief: 0.8,
+        material: "corkTape",
+        plug: "polished",
+      });
+      group.add(mergeMeshes(parts));
+      printTape(group, bar, half, SMALL_BRAND, {
+        from: TAPED + 24,
+        radius: TAPE + 0.25,
+        height: 8,
+        pitch: 23,
+      });
+    }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
 };

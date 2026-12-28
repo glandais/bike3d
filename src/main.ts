@@ -1,3 +1,10 @@
+import {
+  changeKind,
+  cockpitLimits,
+  cockpitRules,
+  type CockpitKind,
+  type CockpitSize,
+} from "./cockpit.ts";
 import { FinderUi } from "./finder/ui.ts";
 import {
   computeGeometry,
@@ -119,7 +126,7 @@ const drive = () => simulation[state.style];
 
 /** To call after each change of the dimensions */
 function update(): void {
-  const { params, paint, model } = bike();
+  const { params, paint, model, cockpit } = bike();
   const { chainring } = state;
   parts = roadParts(state.road);
   geometry = computeGeometry(params);
@@ -141,6 +148,7 @@ function update(): void {
     model,
     params: { ...params },
     geometry,
+    cockpit: { ...cockpit },
     chainring,
     slot: { ...state.slot },
     sprocket: state.sprocket,
@@ -250,6 +258,19 @@ function showPresets(): void {
     year,
     t.presets.kinds[kind],
   );
+}
+
+/** What can be chosen on this bike, and why not the rest */
+function showCockpitNote(): void {
+  const { stem, kinds } = cockpitRules(state.style, bike().model);
+  const { notes } = t.cockpit;
+  const lines: string[] = [];
+  if (stem !== "any") lines.push(notes[stem]);
+  else if (!kinds.includes("integrated")) lines.push(notes.outside);
+  if (bike().cockpit.kind === "integrated") lines.push(notes.integrated);
+  const note = byId("cockpit-note");
+  note.textContent = lines.join(" ");
+  note.hidden = !lines.length;
 }
 
 /** Puts a real bike, with its drivetrain; an empty name puts the custom one */
@@ -423,12 +444,68 @@ async function exportedBike(): Promise<ExportedBike> {
     name: bikeName(),
     params: { ...bike().params },
     bike: geometry,
+    cockpit: { ...bike().cockpit },
     slot: style === "track" ? { ...state.slot } : undefined,
     chainLine: style === "track" ? TRACK_CHAIN_LINE : middle,
     crank: drive().pose.crank,
     solids,
     axis: { x: 0, y: geometry.bbHeight, dx: seatAxis.x, dy: seatAxis.y },
   };
+}
+
+function setupCockpit(): void {
+  const parent = byId("geometry-cockpit");
+  const limits = () => cockpitLimits(state.style, bike().model, bike().cockpit);
+  refreshers.push(
+    select(parent, {
+      label: () => t.cockpit.kind,
+      help: () => t.about.cockpit.kind,
+      options: () =>
+        cockpitRules(state.style, bike().model).kinds.map((kind) => [
+          kind,
+          t.cockpit.kinds[kind],
+        ]),
+      shown: () => cockpitRules(state.style, bike().model).kinds.length > 1,
+      get: () => bike().cockpit.kind,
+      set: (kind) => {
+        const { model, cockpit } = bike();
+        bike().cockpit = changeKind(
+          state.style,
+          model,
+          cockpit,
+          kind as CockpitKind,
+        );
+        bike().preset = "";
+        restart();
+      },
+    }),
+  );
+  const size = (key: CockpitSize, unit = " mm") =>
+    refreshers.push(
+      slider(parent, {
+        label: () => t.cockpit[key],
+        help: () => t.about.cockpit[key],
+        min: () => limits()[key][0],
+        max: () => limits()[key][1],
+        step: () => limits()[key][2],
+        shown: () => limits()[key][0] < limits()[key][1],
+        format: (v) => `${decimal(Math.round(v * 10) / 10)}${unit}`,
+        get: () => bike().cockpit[key],
+        set: (v) => {
+          bike().cockpit[key] = v;
+          bike().preset = "";
+          showPresets();
+          update();
+        },
+      }),
+    );
+  size("spacers");
+  size("stemLength");
+  size("stemAngle", "°");
+  size("barWidth");
+  size("barReach");
+  size("barFlare", "°");
+  refreshers.push(showCockpitNote);
 }
 
 function setupControls(): void {
@@ -644,6 +721,8 @@ function setupControls(): void {
     setupGeometry("parts", "tireWidth", 20, 40),
     setupGeometry("parts", "crankLength", 155, 185, { step: 2.5 }),
   );
+
+  setupCockpit();
 
   const display = byId("display");
   const toggle = (key: "frame" | "wheels" | "debug") =>

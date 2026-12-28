@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { headTubeTop, type BikeGeometry } from "../../geometry.ts";
+import type { Cockpit } from "../../cockpit.ts";
+import { deg2rad, headTubeTop, type BikeGeometry } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { Printer } from "../metal/printer.ts";
 import {
@@ -29,6 +30,8 @@ export interface StemPiece {
   /** Holes, or solids melted with it */
   holes?: Solid[];
   more?: Solid[];
+  /** On the frame, under the spacers */
+  cover?: boolean;
 }
 
 /**
@@ -39,6 +42,8 @@ export interface MouldedStem {
   bar: Pair;
   /** The one which holds the bar comes first */
   pieces: StemPiece[];
+  /** Shape of its spacers, from the height of the first one */
+  spacer: { base: number; x: Pair; width: Pair[] };
   /** Around the bar; tilt: slope of its front, in degrees */
   clamp: {
     radius: number;
@@ -104,6 +109,102 @@ function boundsOf({ outline, width }: StemPiece): number[] {
   ];
 }
 
+/** The stem ends its foot there, ahead of the steerer; and its clamp starts */
+const FOOT = 20;
+const CLAMP = 22;
+/** Highest spacer, and how much the stem covers the last one */
+const SPACER = 10;
+const COVERED = 3;
+
+/** How the places on a stem move with the sizes of a cockpit */
+export function stemFit(
+  { bar }: MouldedStem,
+  usual: Cockpit,
+  { spacers, stemLength, stemAngle }: Cockpit,
+): (place: Pair) => Pair {
+  const end = (length: number, angle: number): Pair => [
+    length * Math.cos(deg2rad(angle)),
+    length * Math.sin(deg2rad(angle)),
+  ];
+  const [x0, y0] = end(usual.stemLength, usual.stemAngle);
+  const [x1, y1] = end(stemLength, stemAngle);
+  return ([x, y]) => {
+    const t = (x - FOOT) / (bar[0] - CLAMP - FOOT);
+    const k = Math.min(1, Math.max(0, t));
+    return [x + k * (x1 - x0), y + spacers + k * (y1 - y0)];
+  };
+}
+
+/** The same stem above its spacers, longer, shorter or with another slope */
+export function fitMoulded(
+  stem: MouldedStem,
+  usual: Cockpit,
+  cockpit: Cockpit,
+): MouldedStem {
+  const fit = stemFit(stem, usual, cockpit);
+  const { spacers } = cockpit;
+  const lift = new THREE.Matrix4().makeTranslation(0, spacers, 0);
+  const { base, x, width } = stem.spacer;
+  const count = Math.ceil(spacers / SPACER);
+  const stack = Array.from({ length: count }, (_, i): StemPiece => {
+    const y0 = base + (i * spacers) / count + (i ? 0.2 : 0);
+    const last = i === count - 1;
+    const y1 = base + ((i + 1) * spacers) / count + (last ? COVERED : -0.2);
+    return {
+      outline: [
+        [x[0], y0],
+        [x[1], y0],
+        [x[1], y1],
+        [x[0], y1],
+      ],
+      round: [0.4, Math.min(0.8, (y1 - y0) / 4)],
+      width,
+      material: "molded",
+      cover: true,
+    };
+  });
+  return {
+    ...stem,
+    bar: fit(stem.bar),
+    pieces: [
+      ...stem.pieces.map((piece) =>
+        piece.cover
+          ? piece
+          : {
+              ...piece,
+              outline: piece.outline.map(fit),
+              width: piece.width.map(([x, w]): Pair => [fit([x, 0])[0], w]),
+              holes: piece.holes?.map((hole) => placed(lift, hole)),
+            },
+      ),
+      ...stack,
+    ],
+  };
+}
+
+/** At the top of the head tube, with the axes of the steerer */
+function onHeadTube(g: BikeGeometry): Part {
+  const part = new Part();
+  part.position.copy(at(headTubeTop(g)));
+  part.rotation.z = Math.atan2(g.steerNormal.y, g.steerNormal.x);
+  return part;
+}
+
+/** Only what is under the stem: the cover of the headset and the spacers */
+export function createStemBase(
+  m: Materials,
+  g: BikeGeometry,
+  { pieces }: MouldedStem,
+): Part {
+  const part = onHeadTube(g);
+  for (const piece of pieces) {
+    if (!piece.cover) continue;
+    const bounds = boundsOf(piece) as Parameters<typeof sculpt>[1];
+    part.solid(sculpt(moulded(piece), bounds, 1), m[piece.material]);
+  }
+  return part;
+}
+
 /** Where the bar is, on a bike */
 export function barCenter(g: BikeGeometry, [x, y]: Pair): THREE.Vector3 {
   return at(headTubeTop(g))
@@ -116,10 +217,7 @@ export function createMouldedStem(
   g: BikeGeometry,
   { bar, pieces, clamp, marks }: MouldedStem,
 ): Part {
-  const part = new Part();
-  part.position.copy(at(headTubeTop(g)));
-  part.rotation.z = Math.atan2(g.steerNormal.y, g.steerNormal.x);
-
+  const part = onHeadTube(g);
   const { radius, half, tilt, bolts, slot } = clamp;
   const [by, bz] = bolts;
   const seat = boltSeat(by, HEAD);

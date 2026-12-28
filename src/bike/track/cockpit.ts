@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { type Cockpit, COCKPITS } from "../../cockpit.ts";
+import { type BikeGeometry, deg2rad, headTubeTop } from "../../geometry.ts";
+import { barFit } from "../bar-fit.ts";
+import { createFlatBar } from "../flat-bar.ts";
 import type { Materials } from "../materials.ts";
 import {
   barrel,
@@ -10,19 +14,26 @@ import {
   sculpt,
   slab,
 } from "../sculpt.ts";
-import { addSocketHead, v3 } from "../shapes.ts";
-import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
+import { addSocketHead, at, v3 } from "../shapes.ts";
+import {
+  addMesh,
+  aligned,
+  curve,
+  lathe,
+  line,
+  mergeMeshes,
+  sweep,
+} from "../tubes.ts";
 
 /** Radius of the quill and of the extension of the stem */
 const STEM = 11.1;
 /** Height of the angle of the stem above the head tube */
 const STEM_TOP = 62;
-const EXTENSION = 108;
+/** The bar in its eye */
+const BAR_RADIUS = 13.1;
 /** Top of the expander bolt above the angle, and place of the bolt behind the bar */
 const QUILL_TOP = 19;
 const BOLT_X = -22;
-/** Between the extension and the quill */
-const STEM_ANGLE = THREE.MathUtils.degToRad(115);
 
 /** Half of a track drop bar: forward, up and sideways from the stem */
 const DROPS: [number, number, number][] = [
@@ -40,16 +51,13 @@ const DROPS: [number, number, number][] = [
   [-60, -153, 206],
 ];
 
-let forged: THREE.BufferGeometry | undefined;
-
 /**
  * Stem forged in one piece, x: from the angle to the bar, which is at the
- * origin. The same for all the frames.
+ * origin; angle: between the extension and the quill.
  */
-function stemShape(): THREE.BufferGeometry {
-  const angle = STEM_ANGLE;
+function stemShape(length: number, angle: number): THREE.BufferGeometry {
   const quill = (s: number): [number, number, number] => [
-    s * Math.cos(angle) - EXTENSION,
+    s * Math.cos(angle) - length,
     s * Math.sin(angle),
     0,
   ];
@@ -60,7 +68,7 @@ function stemShape(): THREE.BufferGeometry {
       barrel(quill(-STEM_TOP + 14), quill(7), STEM, 7),
       pill(quill(0), [-8, 0, 0], STEM, STEM + 0.8),
       // Fillet inside the angle
-      pill(quill(-20), [-EXTENSION + 20, 0, 0], 5),
+      pill(quill(-20), [-length + 20, 0, 0], 5),
     ),
     // Eye of the bar, and the lip which its bolt pulls
     barrel([0, 0, -19], [0, 0, 19], 18, 7),
@@ -78,25 +86,28 @@ function stemShape(): THREE.BufferGeometry {
     barrel([0, 0, -30], [0, 0, 30], 13, 0.1),
     slab(polygonField(slot), -30, 30, 0.1),
   );
-  return sculpt(solid, [-138, -64, -22, 22, 26, 22], 0.9);
+  return sculpt(solid, [-length - 38, -64, -22, 22, 26, 22], 0.9);
 }
 
 /** Quill stem, drop bar and its leather tape, above the head tube */
-export function addCockpit(
-  frame: THREE.Object3D,
-  headTop: THREE.Vector3,
-  steerUp: THREE.Vector3,
+export function createQuillCockpit(
   materials: Materials,
-): void {
+  g: BikeGeometry,
+  cockpit: Cockpit,
+): THREE.Group {
+  const frame = new THREE.Group();
+  const headTop = at(headTubeTop(g));
+  const steerUp = at(g.steerAxis).negate();
+  const { stemLength } = cockpit;
+  const angle = deg2rad(90 - cockpit.stemAngle);
   const { silver, brushed, black, leather, chrome } = materials;
   const above = (s: number) => headTop.clone().addScaledVector(steerUp, s);
   // Forged at a fixed angle: the extension follows the steering axis
-  const slope = STEM_ANGLE - Math.atan2(steerUp.y, steerUp.x);
+  const slope = angle - Math.atan2(steerUp.y, steerUp.x);
   const forward = v3(Math.cos(slope), -Math.sin(slope));
   const corner = above(STEM_TOP);
-  const bar = corner.clone().addScaledVector(forward, EXTENSION);
-  forged ??= stemShape();
-  const body = addMesh(frame, forged, silver);
+  const bar = corner.clone().addScaledVector(forward, stemLength);
+  const body = addMesh(frame, stemShape(stemLength, angle), silver);
   body.rotation.z = -slope;
   body.position.copy(bar);
   // Bolts of the clamp and of the expander
@@ -118,11 +129,21 @@ export function addCockpit(
     const seat = p.clone().addScaledVector(axis, -0.5);
     addSocketHead(frame, seat, axis, [r, 2.3], [chrome, black]);
   }
+  if (cockpit.kind === "flat") {
+    const flat = createFlatBar(materials, cockpit, { clamp: BAR_RADIUS });
+    flat.position.copy(bar);
+    return new THREE.Group().add(mergeMeshes(frame), flat);
+  }
+  const drops = DROPS.map(barFit(DROPS, COCKPITS.track.usual, cockpit));
   const across = { ref: v3(1), sides: 18 };
   // Thick sleeve in the middle of the bar, with knurls at the clamp
   addMesh(
     frame,
-    sweep(line(bar.clone().setZ(-58), bar.clone().setZ(58)), 13.1, across),
+    sweep(
+      line(bar.clone().setZ(-58), bar.clone().setZ(58)),
+      BAR_RADIUS,
+      across,
+    ),
     silver,
   );
   const knurls = 48;
@@ -141,7 +162,7 @@ export function addCockpit(
 
   for (const side of [1, -1]) {
     const path = curve(
-      DROPS.map(([x, y, z]) => bar.clone().add(v3(x, y, side * z))),
+      drops.map(([x, y, z]) => bar.clone().add(v3(x, y, side * z))),
       150,
     );
     addMesh(
@@ -183,4 +204,5 @@ export function addCockpit(
       chrome,
     );
   }
+  return mergeMeshes(frame);
 }

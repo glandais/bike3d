@@ -1,3 +1,4 @@
+import { COCKPITS } from "../../cockpit.ts";
 import { headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
 import { type AeroPost, createAeroPost } from "../carbon/seatpost.ts";
@@ -6,10 +7,10 @@ import {
   clampPosition,
   createMetalSaddle,
 } from "../metal/seat.ts";
-import { createStem } from "../metal/stem.ts";
+import { createStem, fitStem } from "../metal/stem.ts";
+import { createRoadCockpit } from "../road-cockpit.ts";
 import type { RoadModel } from "../road-model.ts";
-import { createHandlebar } from "../road/cockpit.ts";
-import { Part, at, turned, v3 } from "../shapes.ts";
+import { at, turned, v3 } from "../shapes.ts";
 import { aligned } from "../tubes.ts";
 import { BAND, BRAND, LINE } from "./artwork.ts";
 import { BAR, STEM } from "./cockpit.ts";
@@ -137,14 +138,14 @@ export const TEAMMACHINE_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, p, g) => createAeroPost(m, p, g, POST),
-  cockpit: (m, g, gps) => {
-    const part = new Part();
-    const { stem, bar: center } = createStem(m, g, STEM);
-    const bar = createHandlebar(m, gps, BAR);
-    bar.position.copy(center);
-    part.add(stem, bar);
-    return part;
-  },
+  cockpit: (m, g, gps, cockpit) =>
+    createRoadCockpit(m, g, gps, cockpit, {
+      bar: BAR,
+      usual: COCKPITS.teammachine.usual,
+      stem: () => createStem(m, g, fitStem(STEM, cockpit)),
+      top: at(headTubeTop(g)),
+      base: STEM.base,
+    }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
   braze: true,

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {
+  changeKind,
+  cockpitLimits,
+  cockpitRules,
+  type CockpitSize,
+} from "../src/cockpit.ts";
 import { createFinderState } from "../src/finder/wishes.ts";
 import { GROUPSETS } from "../src/groupsets.ts";
 import {
@@ -56,7 +62,8 @@ function randomState(seed: number, probability: number): Shared {
   const presets = PRESETS.filter((p) => p.style === style);
   const preset = presets[slide(-3, presets.length - 1)];
   const state = startState(style, preset);
-  for (const bike of [state.bikes.track, state.bikes.road]) {
+  for (const style of ["track", "road"] as const) {
+    const bike = state.bikes[style];
     const { params } = bike;
     const geometry = (change: () => void) =>
       maybe(() => {
@@ -78,6 +85,24 @@ function randomState(seed: number, probability: number): Shared {
       const rgb = Math.floor(random() * 2 ** 24);
       bike.paint = `#${rgb.toString(16).padStart(6, "0")}`;
     });
+  }
+  for (const style of ["track", "road"] as const) {
+    const bike = state.bikes[style];
+    const { kinds } = cockpitRules(style, bike.model);
+    maybe(() => {
+      const kind = kinds[slide(0, kinds.length - 1)];
+      bike.cockpit = changeKind(style, bike.model, bike.cockpit, kind);
+      bike.preset = "";
+    });
+    const limits = cockpitLimits(style, bike.model, bike.cockpit);
+    for (const key of Object.keys(limits) as CockpitSize[]) {
+      const [min, max, step] = limits[key];
+      if (min === max) continue;
+      maybe(() => {
+        bike.cockpit[key] = slide(min, max, step);
+        bike.preset = "";
+      });
+    }
   }
   const { track, road } = state.bikes;
   maybe(() => {
@@ -193,7 +218,7 @@ test("the links are short", () => {
         (_, i) => encode(randomState(i + 1, probability)).length,
       ),
     );
-  assert.ok(longest(1) <= 75, `${longest(1)}`);
+  assert.ok(longest(1) <= 92, `${longest(1)}`);
 });
 
 test("the camera is given back, close to where it was", () => {

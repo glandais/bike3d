@@ -246,7 +246,11 @@ export interface LeverShape {
 }
 
 /** Where a lever is on a bar, and its directions */
-function leverFrame(half: HalfBar, bar: THREE.Vector3, shape: LeverShape) {
+export function leverFrame(
+  half: HalfBar,
+  bar: THREE.Vector3,
+  shape: LeverShape,
+) {
   const i = Math.max(
     1,
     half.findIndex(([, , z]) => z >= shape.z),

@@ -6,7 +6,7 @@ import { splined } from "../shapes.ts";
 export const STEM: StemShape = {
   length: 107,
   lean: 5.6,
-  base: 47,
+  base: 13,
   half: 20.5,
   radius: 17.4,
   extension: tapered([16, 15], [15.6, 17], 11),

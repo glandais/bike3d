@@ -4,26 +4,29 @@ import { type Held, Loom, column, rounded, tubeSolid } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import { at, v3 } from "../shapes.ts";
 import type { HalfBar } from "./bars.ts";
-import { type LeverShape, type addRimBrakes, leverCable } from "./brakes.ts";
+import type { addRimBrakes } from "./brakes.ts";
 import type { MetalTubes } from "./frame.ts";
 import { type StemShape, stemBar, stemFoot } from "./stem.ts";
 
 interface TrackCockpit {
   stem: StemShape;
   bar: HalfBar;
-  levers: LeverShape;
+  /** Start of the housing on each side: at a lever, or out of the tape */
+  outlet: (side: number) => Held;
+  /** There is a metal end there */
+  ferrule: boolean;
   /** Of the seatpost */
   post: number;
 }
 
-/** Housings of the levers of a flat bar, all along the top tube at the rear */
+/** Housings of both brakes, all along the top tube at the rear */
 export function addTrackHousings(
   group: THREE.Group,
   m: Materials,
   g: BikeGeometry,
   { head, seat, top, down, seatStays }: MetalTubes,
   { front, rear }: ReturnType<typeof addRimBrakes>,
-  { stem, bar: half, levers, post }: TrackCockpit,
+  { stem, bar: half, outlet, ferrule, post }: TrackCockpit,
   {
     angle,
     from: first,
@@ -62,8 +65,8 @@ export function addTrackHousings(
       .addScaledVector(at(g.steerNormal), u)
       .addScaledVector(at(g.steerAxis), -v)
       .setZ(z);
-  const [right, left] = [1, -1].map((z) => leverCable(half, bar, levers, z));
-  /** Straight out of the adjuster of a lever */
+  const [right, left] = [1, -1].map(outlet);
+  /** Straight out of it */
   const ahead = ({ point, direction }: Held) =>
     point.clone().addScaledVector(direction, 28);
 
@@ -76,7 +79,7 @@ export function addTrackHousings(
       from(24, -106, 26),
       front.cable.clone().addScaledVector(front.entry, 50),
     ],
-    ferrules: [true, true],
+    ferrules: [ferrule, true],
   });
 
   // Held along the top tube
@@ -123,6 +126,6 @@ export function addTrackHousings(
     ],
   });
   loom.draw([...lead, ...straight.slice(1), ...tail.slice(1)], {
-    ferrules: [true, true],
+    ferrules: [ferrule, true],
   });
 }

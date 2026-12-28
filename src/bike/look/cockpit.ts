@@ -1,7 +1,12 @@
 import * as THREE from "three";
-import { along, type BikeGeometry } from "../../geometry.ts";
+import { type Cockpit, COCKPITS } from "../../cockpit.ts";
+import { along, deg2rad, type BikeGeometry } from "../../geometry.ts";
+import { barFit } from "../bar-fit.ts";
 import { artwork } from "../decals.ts";
+import { createFlatBar } from "../flat-bar.ts";
+import { createIntegratedCockpit } from "../integrated.ts";
 import type { Materials } from "../materials.ts";
+import { addSpacers } from "../metal/stem.ts";
 import { barrel, box, carve, melt, sculpt, type Solid } from "../sculpt.ts";
 import { addSocketHead, at, v3 } from "../shapes.ts";
 import { BAR_RADIUS, boltSeat, spotFaces } from "../stem-bolts.ts";
@@ -17,11 +22,13 @@ import {
 import { LABEL, LOOK, TAPE_BAND } from "./artwork.ts";
 import { HEADSET } from "./frame.ts";
 
-const LENGTH = 104;
+const { usual: USUAL } = COCKPITS["look-875"];
+/** Height of the stem above the head tube, without spacers */
+const BASE = HEADSET + 0.4;
 /** Half height of its clamp on the steerer */
 const HALF = 23;
-/** The extension goes down from the square to the steerer */
-const LEAN = THREE.MathUtils.degToRad(7);
+/** Behind the steerer: the middle of its bolts */
+const BACK = 23.5;
 /** Half width of the flat sides of the extension */
 const SIDE = 15;
 /** Bolts of the cover, from the middle of the bar, and radius of their heads */
@@ -47,10 +54,21 @@ const BAR: [number, number, number][] = [
 ];
 
 /** Stem with four bolts on the bar and two bolts on the steerer, bar at 0 */
-function stemSolids(): { body: Solid; cover: Solid } {
+function stemSolids({ stemLength, stemAngle }: Cockpit): {
+  body: Solid;
+  cover: Solid;
+  bosses: [x: number, y: number][];
+} {
+  const lean = deg2rad(-stemAngle);
+  /** From the middle of the clamp, turned with the steerer */
+  const turn = deg2rad(USUAL.stemAngle - stemAngle);
+  const on = (x: number, y: number): [number, number] => [
+    -stemLength + x * Math.cos(turn) - y * Math.sin(turn),
+    x * Math.sin(turn) + y * Math.cos(turn),
+  ];
   const up = (d: number): [number, number, number] => [
-    -LENGTH - d * Math.sin(LEAN),
-    d * Math.cos(LEAN),
+    -stemLength - d * Math.sin(lean),
+    d * Math.cos(lean),
     0,
   ];
   const bore = barrel([0, 0, -40], [0, 0, 40], BAR_RADIUS, 0.1);
@@ -59,29 +77,28 @@ function stemSolids(): { body: Solid; cover: Solid } {
     corners.map(([y, z]) =>
       box([x, BOLTS[0] * y, BOLTS[1] * z], [depth, 5.6, 6], 2.2),
     );
-  const bosses = [1, -1].map((y) =>
-    barrel(
-      [-LENGTH - 23.5 - 13.4 * y * Math.sin(LEAN), 13.4 * y, -10],
-      [-LENGTH - 23.5 - 13.4 * y * Math.sin(LEAN), 13.4 * y, 10],
-      5.6,
-      1.2,
-    ),
-  );
+  const slope = Math.sin(deg2rad(-USUAL.stemAngle));
+  const bosses = [13.4, -13.4].map((y) => on(-BACK - y * slope, y));
+  const slot = on(-BACK - 0.5, 0);
   // Flat sides, whose edges are only a little rounded
-  const extension = box([-52, 0, 0], [48, 17, SIDE], 5);
+  const extension = box(
+    [-stemLength / 2, 0, 0],
+    [stemLength / 2 - 4, 17, SIDE],
+    5,
+  );
   const body = carve(
     0.8,
     melt(
       6,
       melt(9, barrel(up(-HALF), up(HALF), 18.8, 1.8), extension),
       barrel([0, 0, -21], [0, 0, 21], 20.4, 1.6),
-      ...bosses,
+      ...bosses.map(([x, y]) => barrel([x, y, -10], [x, y, 10], 5.6, 1.2)),
       ...ears(-6.4, 6),
     ),
     bore,
     box([40, 0, 0], [40.6, 60, 60], 0.1),
     // Slot closed by the bolts, and the notch between them
-    box([-LENGTH - 24, 0, 0], [12, 40, 0.8], 0.1),
+    box([...slot, 0], [12, 40, 0.8], 0.1),
   );
   const cover = carve(
     0.7,
@@ -97,30 +114,43 @@ function stemSolids(): { body: Solid; cover: Solid } {
     box([20, 11, 0], [9, 3.4, 8], 2),
     box([20, -11, 0], [9, 3.4, 8], 2),
   );
-  return { body, cover };
+  return { body, cover, bosses };
 }
 
 /** Stem, bar and its tape, above the headset */
 export function createLookCockpit(
   materials: Materials,
   g: BikeGeometry,
+  cockpit: Cockpit,
 ): THREE.Group {
+  const { kind, stemLength, spacers } = cockpit;
+  if (kind === "integrated") {
+    const place = { top: at(g.s), base: BASE };
+    return createIntegratedCockpit(materials, g, cockpit, place);
+  }
   const { crank, black, polished, corkTape, bareCarbon, anodized, steel } =
     materials;
   const group = new THREE.Group();
   const steerUp = v3(-g.steerAxis.x, -g.steerAxis.y);
-  const slope = Math.atan2(g.steerNormal.y, g.steerNormal.x) - LEAN;
+  const slope =
+    Math.atan2(g.steerNormal.y, g.steerNormal.x) + deg2rad(cockpit.stemAngle);
   const dir = v3(Math.cos(slope), Math.sin(slope));
   const above = (s: number) => at(along(g.s, g.steerAxis, -s));
-  const bar = above(HEADSET + 0.4 + HALF).addScaledVector(dir, LENGTH);
+  const sits = BASE + spacers;
+  const bar = above(sits + HALF).addScaledVector(dir, stemLength);
+  addSpacers(group, materials, at(g.s), steerUp, [BASE, sits]);
 
   const stem = new THREE.Group();
   stem.position.copy(bar);
   stem.rotation.z = slope;
-  const { body, cover } = stemSolids();
-  addMesh(stem, sculpt(body, [-142, -31, -24, 8, 31, 24], 1), crank);
+  const { body, cover, bosses } = stemSolids(cockpit);
+  addMesh(
+    stem,
+    sculpt(body, [-stemLength - 38, -36, -24, 8, 36, 24], 1),
+    crank,
+  );
   addMesh(stem, sculpt(cover, [-2, -29, -24, 24, 29, 24], 0.9), crank);
-  for (const y of [1, -1]) {
+  for (const [i, y] of [1, -1].entries()) {
     for (const z of [1, -1]) {
       addSocketHead(
         stem,
@@ -133,7 +163,7 @@ export function createLookCockpit(
     // The bolts of the steerer come from both sides
     addSocketHead(
       stem,
-      v3(-LENGTH - 23.5 - 13.4 * y * Math.sin(LEAN), 13.4 * y, 9.8),
+      v3(...bosses[i], 9.8),
       v3(0, 0, 1),
       [3.7, 1.4],
       [anodized, black],
@@ -143,7 +173,8 @@ export function createLookCockpit(
     stem.add(
       artwork(
         LABEL,
-        (x, y) => v3(-54 + side * x, y + 1, side * (SIDE + 0.12)),
+        (x, y) =>
+          v3(-stemLength / 2 - 2 + side * x, y + 1, side * (SIDE + 0.12)),
         12.5,
         54,
       ),
@@ -152,7 +183,7 @@ export function createLookCockpit(
   group.add(mergeMeshes(stem));
 
   // Top cap, with the bolt of the headset
-  const top = above(HEADSET + 0.4 + 2 * HALF);
+  const top = above(sits + 2 * HALF);
   const cap: [number, number][] = [
     [0, -0.4],
     [17.4, -0.4],
@@ -191,10 +222,16 @@ export function createLookCockpit(
     );
   }
 
+  if (kind === "flat") {
+    const flat = createFlatBar(materials, cockpit);
+    flat.position.copy(bar);
+    return new THREE.Group().add(mergeMeshes(group), flat);
+  }
+  const half = BAR.map(barFit(BAR, USUAL, cockpit));
   const across = { ref: v3(1), sides: 40 };
   for (const side of [1, -1]) {
     const path = curve(
-      BAR.map(([x, y, z]) => bar.clone().add(v3(x, y, side * z))),
+      half.map(([x, y, z]) => bar.clone().add(v3(x, y, side * z))),
       320,
     );
     const step = path[0].distanceTo(path[1]);
