@@ -47,6 +47,13 @@ import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";
 import { createDiscCrankset } from "./track/disc-crankset.ts";
 import { at } from "./shapes.ts";
 import { type SkinRequest, type Skins, skinsOf } from "./skins.ts";
+import {
+  Merged,
+  REPLACED,
+  StandIn,
+  type Rigid,
+  rigidParts,
+} from "./stand-ins.ts";
 import { ROAD_MODELS } from "./road-models.ts";
 import { TRACK_MODELS } from "./track-models.ts";
 import {
@@ -254,8 +261,11 @@ export class Bike extends THREE.Group {
     new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: "#ff2d55", depthTest: false }),
   );
+  /** Materials of the instances */
+  private readonly copies = new Map<THREE.Material, THREE.Material>();
   private spec: BikeSpec | null = null;
   private previousWheel = 0;
+  private previousPose: DrivetrainPose | null = null;
 
   constructor() {
     super();
@@ -317,8 +327,11 @@ export class Bike extends THREE.Group {
     );
     this.position.set(-g.bb.x, g.wheelRadius, 0);
     this.traverse((o) => {
-      if (o instanceof THREE.Mesh)
-        [o.material].flat().forEach(receiveOcclusion);
+      if (!(o instanceof THREE.Mesh)) return;
+      [o.material].flat().forEach(receiveOcclusion);
+      if (o instanceof THREE.InstancedMesh) {
+        o.material = this.materialOfInstances(o.material);
+      }
     });
   }
 
@@ -346,6 +359,8 @@ export class Bike extends THREE.Group {
             if (o instanceof THREE.InstancedMesh || o instanceof MotionBlur) {
               return;
             }
+            // Those which are not drawn are in a merged one
+            if (!o.layers.isEnabled(0)) return;
             found.push(o);
           });
           return found;
@@ -360,9 +375,14 @@ export class Bike extends THREE.Group {
         ]),
         receivers,
         // The markings are on the surface of the parts
-        occluders: meshes(all).filter(
-          ({ material }) => ![material].flat().some((m) => m.transparent),
-        ),
+        occluders: meshes(all)
+          .filter(
+            ({ material }) => ![material].flat().some((m) => m.transparent),
+          )
+          .map((mesh) => ({
+            geometry: mesh instanceof Merged ? mesh.rough : mesh.geometry,
+            matrixWorld: mesh.matrixWorld,
+          })),
       };
     };
     this.updateMatrixWorld(true);
@@ -374,6 +394,60 @@ export class Bike extends THREE.Group {
       ...[this.rearDerailleur, this.frontDerailleur].filter((o) => o.visible),
     ];
     return [group(fixed, wheels), ...moving.map((slot) => group([slot]))];
+  }
+
+  /**
+   * A copy: three searches the program of a material again each time that it
+   * goes from a mesh to instances, or back.
+   */
+  private materialOfInstances(material: THREE.Material): THREE.Material {
+    const { copies } = this;
+    // Already one of them
+    if ([...copies.values()].includes(material)) return material;
+    let copy = copies.get(material);
+    if (!copy) {
+      copy = material.clone();
+      copy.onBeforeCompile = material.onBeforeCompile;
+      copy.customProgramCacheKey = material.customProgramCacheKey;
+      // The same object: the paint may change
+      if ("color" in material) Object.assign(copy, { color: material.color });
+      copies.set(material, copy);
+    }
+    return copy;
+  }
+
+  /** The meshes by what moves together; nothing else moves between two builds */
+  rigid(): Rigid[] {
+    const slots = [
+      this.frame,
+      this.seatpost,
+      this.rearPads,
+      this.rearAxle,
+      this.cockpit,
+      this.cables,
+      this.saddle,
+      this.frontWheel,
+      this.rearWheel,
+      this.crankset,
+      this.sprocket,
+      ...this.pedals,
+      this.rearDerailleur,
+      this.frontDerailleur,
+      this.chain.group,
+      this.flatTopChain.group,
+    ];
+    const joints = new Set<THREE.Object3D>([
+      ...(this.rearDerailleur.extra?.joints ?? []),
+      ...(this.frontDerailleur.extra?.joints ?? []),
+    ]);
+    // The spokes disappear when the wheel turns
+    for (const wheel of [this.frontWheel, this.rearWheel]) {
+      wheel.traverse((o) => {
+        if (o instanceof MotionBlur)
+          o.sharp.forEach((part) => joints.add(part));
+      });
+    }
+    return slots.flatMap((slot) => rigidParts(slot, joints));
   }
 
   /** What a bike is made of; nothing changes until a part is built */
@@ -616,7 +690,11 @@ export class Bike extends THREE.Group {
     return modelOf(
       name,
       parts.map(([name, object]) => ({ name, object })),
-      new Map(Object.entries(this.materials).map(([key, m]) => [m, key])),
+      new Map(
+        Object.entries(this.materials).flatMap(([key, m]) =>
+          [m, this.copies.get(m)].flatMap((of) => (of ? [[of, key]] : [])),
+        ),
+      ),
     );
   }
 
@@ -624,9 +702,10 @@ export class Bike extends THREE.Group {
   pick(pointer: THREE.Vector2, camera: THREE.Camera): THREE.Vector3 | null {
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(pointer, camera);
+    raycaster.layers.enable(REPLACED);
     const meshes: THREE.Object3D[] = [];
     this.traverseVisible((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
+      if (!(o instanceof THREE.Mesh) || o instanceof StandIn) return;
       // Out of date once the instances have moved
       if (o instanceof THREE.InstancedMesh) o.boundingSphere = null;
       meshes.push(o);
@@ -676,7 +755,10 @@ export class Bike extends THREE.Group {
     const forward = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.previousWheel = pose.wheel;
     this.frontWheel.rotation.z -= forward;
-    this.blur(moving ? forward : 0);
+    // The same place again only means that the simulation is late
+    if (!moving) this.blur(0);
+    else if (turn !== 0 || pose !== this.previousPose) this.blur(forward);
+    this.previousPose = pose;
 
     const { width, flatTop } = spec.parts.chain;
     const flat = style === "road" && flatTop;

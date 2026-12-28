@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { v3 } from "../bike/shapes.ts";
+import { SHADOWS } from "../bike/stand-ins.ts";
 import { Backdrop } from "./backdrop.ts";
+import { PHONE } from "./device.ts";
 import { Floor, LIGHT_SPREAD, type Stance } from "./floor.ts";
 import type { Sample } from "./samples.ts";
 
@@ -8,6 +10,10 @@ import type { Sample } from "./samples.ts";
 const KEY = v3(500, 1700, 1100);
 /** Of the key light: what each image of a long exposure sees of it */
 const KEY_PART = 0.3;
+/** Half of the width which the shadow map covers, mm */
+const COVERED = 1000;
+/** Of the shadow map, pixels */
+const SHADOW_MAP = PHONE ? 2048 : 4096;
 
 /** Photo studio with soft boxes, only seen in the reflections */
 function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -92,6 +98,8 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
 export class Studio {
   private readonly floor: Floor;
   private readonly key = new THREE.DirectionalLight("#fff4e6", 3.4);
+  /** Size of a pixel of the shadow map, mm */
+  readonly shadowPixel: number;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     scene.environment = createEnvironment(renderer);
@@ -101,17 +109,19 @@ export class Studio {
     key.target.position.set(90, 450, 0);
     key.position.copy(key.target.position).add(KEY);
     key.castShadow = true;
-    key.shadow.mapSize.setScalar(
-      Math.min(4096, renderer.capabilities.maxTextureSize),
-    );
+    const size = Math.min(SHADOW_MAP, renderer.capabilities.maxTextureSize);
+    key.shadow.mapSize.setScalar(size);
+    this.shadowPixel = (2 * COVERED) / size;
     const camera = key.shadow.camera;
-    camera.left = camera.bottom = -1000;
-    camera.right = camera.top = 1000;
+    camera.layers.set(SHADOWS);
+    camera.left = camera.bottom = -COVERED;
+    camera.right = camera.top = COVERED;
     camera.near = 500;
     camera.far = 4000;
     key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.6;
-    key.shadow.radius = 3;
+    key.shadow.normalBias = 1.2 * this.shadowPixel;
+    // As soft whatever the size of the map
+    key.shadow.radius = 1.5 / this.shadowPixel;
 
     const rim = new THREE.DirectionalLight("#dce9ff", 0.9);
     rim.position.set(-900, 1200, -1500);
@@ -135,6 +145,11 @@ export class Studio {
     const [x, y] = sample.lamp;
     key.position.addScaledVector(right, x * radius);
     key.position.addScaledVector(up, y * radius);
+  }
+
+  /** Whether the next image draws the shadows again, or keeps the last ones */
+  castShadows(again: boolean): void {
+    this.key.shadow.autoUpdate = again;
   }
 
   /** Where the wheels touch the floor */

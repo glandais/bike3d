@@ -171,10 +171,15 @@ export class RoadDrive {
     ring: number,
     cog: number,
   ): void {
+    if (this.setup(g, parts, ring, cog)) this.reset();
+  }
+
+  /** Only sizes the parts; false when just the wanted gear may have changed */
+  setup(g: BikeGeometry, parts: RoadParts, ring: number, cog: number): boolean {
     const key = JSON.stringify([g.bb, g.wheelRadius, parts]);
     this.ring = Math.min(ring, parts.chainrings.length - 1);
     this.cog = Math.min(cog, parts.cassette.length - 1);
-    if (key === this.key) return;
+    if (key === this.key) return false;
     this.key = key;
     this.parts = parts;
     const { params } = this;
@@ -185,7 +190,7 @@ export class RoadDrive {
     this.cassette.setup(g.r, align(parts.cassette), this.links);
     this.adjust();
     this.build();
-    this.reset();
+    return true;
   }
 
   /** B screw: set on the smallest chainring and the biggest cog */
@@ -485,7 +490,8 @@ export class RoadDrive {
     stack.climbing = -1;
     if (newest === wanted || !(now < before)) return;
     const next = newest + Math.sign(wanted - newest);
-    const reached = (z - wheels[newest].z) / (wheels[next].z - wheels[newest].z);
+    const reached =
+      (z - wheels[newest].z) / (wheels[next].z - wheels[newest].z);
     if (reached < CAUGHT) return;
     // The cage turns first, while the chain leaves the last cog
     if (
@@ -820,7 +826,8 @@ export class RoadDrive {
       const j = i + 1 === n ? 0 : i + 1;
       if (wheel[i] !== NOWHERE || wheel[j] !== NOWHERE) continue;
       // The run after the cassette, or the one after the chainrings
-      const run = zone[i] === CASSETTE_ZONE ? 0 : zone[i] === RINGS_ZONE ? 1 : 2;
+      const run =
+        zone[i] === CASSETTE_ZONE ? 0 : zone[i] === RINGS_ZONE ? 1 : 2;
       if (run === 2 || zone[i] !== zone[j]) continue;
       sums[run] += t;
       counts[run]++;

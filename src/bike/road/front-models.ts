@@ -453,6 +453,11 @@ export class ModelFront extends Part {
     );
   }
 
+  /** What move() moves */
+  get joints(): THREE.Object3D[] {
+    return [this.cage, ...this.links];
+  }
+
   /** z: lateral position of the cage */
   move(z: number): void {
     this.cage.position.z = z;

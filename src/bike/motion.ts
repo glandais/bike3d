@@ -30,6 +30,7 @@ function createMaterial(turn: THREE.IUniform<number>) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.turn = turn;
@@ -126,7 +127,7 @@ export class MotionBlur extends THREE.Mesh<
   THREE.InstancedBufferGeometry,
   THREE.MeshStandardMaterial
 > {
-  private readonly sharp: readonly THREE.Object3D[];
+  readonly sharp: readonly THREE.Object3D[];
   private readonly marks: THREE.Mesh[];
 
   /** sharp: what is drawn when the wheel is still, instead of the rods */

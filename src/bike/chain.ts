@@ -230,6 +230,8 @@ export class ChainView {
       this.push(this.rollers, WHITE);
     }
     for (const mesh of all) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }

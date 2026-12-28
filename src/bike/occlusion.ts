@@ -5,7 +5,7 @@ export interface Shaded {
   /** Changes with the shapes, and with where they are */
   key: string;
   receivers: THREE.Mesh[];
-  occluders: THREE.Mesh[];
+  occluders: { geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }[];
 }
 
 /** Part of the surroundings which a vertex does not see, 0 when it is missing */

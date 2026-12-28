@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { StandIn } from "../bike/stand-ins.ts";
 import type { Solid } from "./outlines.ts";
 
 /** The parts which are shown; not the printed texts, which have no thickness */
@@ -6,7 +7,7 @@ export function solidsOf(layer: string, object: THREE.Object3D): Solid[] {
   const solids: Solid[] = [];
   object.updateWorldMatrix(true, true);
   object.traverseVisible((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
+    if (!(o instanceof THREE.Mesh) || o instanceof StandIn) return;
     if ((o.material as THREE.Material).transparent) return;
     const geometry = o.geometry as THREE.BufferGeometry;
     const count = o instanceof THREE.InstancedMesh ? o.count : 1;

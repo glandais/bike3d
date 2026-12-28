@@ -14,8 +14,11 @@ import type { Insets } from "../ui/panel.ts";
 import { type Progress, painted } from "../ui/progress.ts";
 import { Assembly } from "./assembly.ts";
 import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
+import { PHONE } from "./device.ts";
 import { Exposure } from "./exposure.ts";
 import { Occlusion } from "./occlusion.ts";
+import { Lighter } from "./lighter.ts";
+import { Resolution } from "./resolution.ts";
 import { Studio } from "./studio.ts";
 
 /** How far from a thin part a double click still catches it, pixels */
@@ -34,6 +37,11 @@ export class Viewer {
   private readonly bike = new Bike();
   private readonly exposure: Exposure;
   private readonly occlusion: Occlusion;
+  private readonly lighter: Lighter;
+  private readonly resolution = new Resolution(PHONE ? 1 : 0);
+  private images = 0;
+  /** The previous image was also drawn */
+  private drawing = false;
   /** Parts were built since their shade was asked for */
   private built = false;
   /** Since something moved, ms */
@@ -43,7 +51,7 @@ export class Viewer {
   private moving = false;
   private dirty = true;
   private readonly assembly: Assembly;
-  /** The materials of the new bike are not ready to be drawn */
+  /** The new bike is not ready to be drawn */
   private compiling = false;
   /** Of a link: it depends on the bike, so it waits for it */
   private pendingView: SharedView | null = null;
@@ -64,8 +72,9 @@ export class Viewer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.append(this.renderer.domElement);
     this.exposure = new Exposure(this.renderer);
-    this.occlusion = new Occlusion(this.renderer);
+    this.occlusion = new Occlusion(this.renderer, PHONE ? 8e5 : 2.5e6);
     this.studio = new Studio(this.scene, this.renderer);
+    this.lighter = new Lighter(this.studio.shadowPixel);
     this.camera = new BikeCamera(this.renderer.domElement);
     this.scene.add(this.bike);
     this.renderer.domElement.addEventListener("dblclick", (e) =>
@@ -77,10 +86,18 @@ export class Viewer {
 
   private resize(): void {
     const { clientWidth, clientHeight } = this.container;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.setScale(this.resolution.level.scale);
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.resize(clientWidth, clientHeight);
     this.invalidate();
+  }
+
+  /** scale: part of the pixels of the screen; false when nothing changed */
+  private setScale(scale: number): boolean {
+    const ratio = scale * Math.min(window.devicePixelRatio, 2);
+    if (ratio === this.renderer.getPixelRatio()) return false;
+    this.renderer.setPixelRatio(ratio);
+    return true;
   }
 
   /** The camera turns around the point of the bike, which is not followed */
@@ -117,6 +134,7 @@ export class Viewer {
     // The browser does it beside the page when it can
     this.compiling = true;
     try {
+      await this.lighter.finish();
       await this.renderer.compileAsync(this.scene, this.camera.camera);
     } finally {
       this.compiling = false;
@@ -187,6 +205,7 @@ export class Viewer {
     // Before its parts are freed
     this.occlusion.cancel();
     this.bike.update(spec);
+    this.lighter.update(this.bike.rigid());
     this.built = true;
     this.camera.setLandmarks({
       hub: v3(-g.bb.x, g.wheelRadius),
@@ -226,37 +245,56 @@ export class Viewer {
       linkAngle = Math.atan2(next.y - pin.y, next.x - pin.x) + Math.PI;
       followed = pin.add(this.bike.position);
     }
+    if (this.lighter.step(dt)) this.dirty = true;
     if (this.occlusion.step(dt)) this.dirty = true;
     const viewMoved = this.camera.update(dt, followed, linkAngle);
     // The wheels are sharp again once they stop
     if (this.moving && !moving) this.dirty = true;
     this.moving = moving;
     if ((still || !moving) && !viewMoved && !this.dirty) {
+      this.drawing = false;
       // The long exposure waits for the shade between the parts
-      if (!this.occlusion.busy) this.still += dt;
+      if (!this.occlusion.busy && !this.lighter.busy) this.still += dt;
       // The next bike needs the processor
       if (this.still > STILL && !still && !this.exposure.done) {
-        this.expose(following);
+        // There is time for all the pixels
+        if (this.setScale(1)) this.draw();
+        else this.expose(following);
       }
       return;
     }
+    // These other works also take time
+    if (this.occlusion.busy || this.lighter.busy || !this.drawing) {
+      this.resolution.pause();
+    } else this.resolution.add(dt);
+    this.drawing = true;
+    this.setScale(this.resolution.level.scale);
     this.still = 0;
     this.dirty = false;
     this.studio.showWheels(display.wheels);
     if (!still) {
       this.studio.roll(this.bike.move(pose, derailleurs, display, moving));
     }
-    this.draw();
+    const { shadows, details } = this.resolution.level;
+    // One image late, a shadow is still where it should be for the eye
+    this.studio.castShadows(!moving || ++this.images % shadows === 0);
+    this.draw(details);
+    this.studio.castShadows(true);
     this.exposure.restart();
     this.container.classList.add("ready");
     // Once the parts are where they belong
-    if (this.built) this.occlusion.update(this.bike.shaded());
-    this.built = false;
+    if (this.built && !this.lighter.busy) {
+      this.occlusion.update(this.bike.shaded());
+      this.built = false;
+    }
     this.drawDuration = performance.now() - start;
   }
 
-  private draw(): void {
-    this.renderer.render(this.scene, this.camera.camera);
+  /** details: size of the ones which are left out, pixels */
+  private draw(details = 1): void {
+    const { camera } = this.camera;
+    this.lighter.aim(camera, this.renderer.domElement.height / details);
+    this.renderer.render(this.scene, camera);
   }
 
   /** Adds an image to the long exposure */

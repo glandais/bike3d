@@ -119,17 +119,20 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
   bike, `road/` the one of the road bike, with the derailleurs and the shifts;
-  both have the same solver
+  both have the same solver. `simulation.ts` runs them in a worker, beside the
+  page
 - `src/finder/`: chainring finder
 - `src/bike/`: procedural 3D parts, `track/` and `road/`, then the real bikes:
   each one has its own directory, `metal/` and `carbon/` have what they share;
-  `sculpt.ts` makes the forged and moulded parts from distance fields
+  `sculpt.ts` makes the forged and moulded parts from distance fields, and
+  `stand-ins.ts` the lighter meshes which are drawn instead of the parts
 - `src/cad/`: DXF drawings. `outlines.ts` finds the visible lines of the meshes,
   `drawing.ts` places the views and their dimensions, `dxf.ts` writes the
   file; `model.ts` makes the glTF model
 - `src/view/`: studio, camera, long exposure when nothing moves; `assembly.ts`
   builds a new bike part after part, while `src/ui/progress.ts` tells what is
-  computed
+  computed. For 60 images per second on a phone, `lighter.ts` merges the meshes
+  and `resolution.ts` draws fewer pixels when the phone is too slow
 - `src/share/`: state of the site in a link; the links already shared have to stay
   valid
 - `src/i18n/`: texts of the site, a file for each language; a missing text does not

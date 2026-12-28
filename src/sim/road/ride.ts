@@ -1,4 +1,7 @@
-import type { RoadDrive } from "./drive.ts";
+import type { RoadReport } from "../engine.ts";
+
+/** What the computer measures */
+type Measured = Pick<RoadReport, "crankSpeed" | "ratio" | "power" | "pose">;
 
 /** What the GPS computer shows */
 export interface RideValues {
@@ -26,7 +29,7 @@ export class Ride {
     this.distance += (turn * wheelRadius) / 1000;
   }
 
-  values(drive: RoadDrive, wheelRadius: number): RideValues {
+  values(drive: Measured, wheelRadius: number): RideValues {
     const { crankSpeed, ratio } = drive;
     const { wheelSpeed } = drive.pose;
     const speed = (wheelSpeed * wheelRadius) / 1000;

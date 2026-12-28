@@ -152,6 +152,18 @@ export class RearDerailleurView extends Part {
     if (look.plug) this.addWire(m, look.plug);
   }
 
+  /** What move() moves */
+  get joints(): THREE.Object3D[] {
+    const { knuckle, cage, links, pulleys, cable } = this;
+    return [
+      knuckle,
+      cage,
+      ...links,
+      ...pulleys,
+      ...(cable ? [cable.wire] : []),
+    ];
+  }
+
   /** From the axes of the body, around the bolt, to the ones of the frame */
   private onBody({ x, y, z }: THREE.Vector3): THREE.Vector3 {
     const { scale, tilt, bolt } = this.mechanism;
@@ -585,6 +597,12 @@ export class FrontDerailleurView extends Part {
       this.solid(new THREE.CylinderGeometry(1, 1, 1, 20), tint),
     );
     this.add(this.cage);
+  }
+
+  /** What move() moves */
+  get joints(): THREE.Object3D[] {
+    const { cage, links, wire, model } = this;
+    return [cage, ...links, ...(wire ? [wire] : []), ...(model?.joints ?? [])];
   }
 
   /** Clamp of the seat tube, with the arm which holds the body */

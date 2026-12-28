@@ -54,6 +54,8 @@ function toLabel(canvas: HTMLCanvasElement): Label {
       polygonOffsetUnits: -2,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // Thin: three would draw it twice, and search its program again each time
+      forceSinglePass: true,
     }),
   };
 }

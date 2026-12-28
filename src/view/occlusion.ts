@@ -7,8 +7,6 @@ const VIEWS = 128;
 const SIZE = 1536;
 /** Vertices per line of the textures */
 const LINE = 2048;
-/** Drawn at most per frame, unless a single view has more */
-const TRIANGLES = 2.5e6;
 /** Spent at most per frame, unless a single stage takes longer, ms */
 const SLICE = 5;
 /** Vertices copied at each stage */
@@ -68,6 +66,7 @@ const trianglesOf = ({ index, attributes }: THREE.BufferGeometry) =>
  */
 export class Occlusion {
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly most: number;
   private readonly able: boolean;
   private readonly done = new Map<number, string>();
   private queue: { slot: number; shaded: Shaded }[] = [];
@@ -122,8 +121,10 @@ void main() {
 }`,
   );
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  /** most: triangles drawn per frame, unless a single view has more */
+  constructor(renderer: THREE.WebGLRenderer, most: number) {
     this.renderer = renderer;
+    this.most = most;
     this.able = renderer.extensions.has("EXT_color_buffer_float");
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.look);
     this.quad.frustumCulled = false;
@@ -163,7 +164,7 @@ void main() {
     let drawn = 0;
     while (
       this.work &&
-      drawn < TRIANGLES &&
+      drawn < this.most &&
       performance.now() - start < SLICE
     ) {
       const { value, done } = this.work.next();

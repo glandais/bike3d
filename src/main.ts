@@ -30,10 +30,9 @@ import {
 } from "./presets.ts";
 import { decode, encode, type Shared } from "./share/share.ts";
 import { computeSkidPatches, TRACK_CHAIN_LINE } from "./sim/chain.ts";
-import { FixedDrive } from "./sim/fixed.ts";
-import { RoadDrive } from "./sim/road/drive.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
 import { Ride } from "./sim/road/ride.ts";
+import { Simulation } from "./sim/simulation.ts";
 import type { AxleSlot, State } from "./state.ts";
 import {
   byId,
@@ -56,6 +55,7 @@ import { Progress } from "./ui/progress.ts";
 import { Shifter } from "./ui/shifter.ts";
 import { live, translatePage } from "./ui/texts.ts";
 import type { ViewName } from "./view/camera.ts";
+import { PHONE } from "./view/device.ts";
 import { Viewer } from "./view/viewer.ts";
 
 const MIN_CHAINSTAY = 350;
@@ -86,8 +86,7 @@ const readAddress = () => decode(location.hash.slice(1));
 const opened = readAddress();
 let state: State = opened?.state ?? defaultState();
 let geometry: BikeGeometry;
-const fixed = new FixedDrive();
-const road = new RoadDrive();
+const simulation = new Simulation();
 const ride = new Ride();
 let parts: RoadParts;
 const progress = new Progress(byId("progress"));
@@ -116,7 +115,7 @@ const changes = new History(state, (s) =>
 );
 
 const bike = () => state.bikes[state.style];
-const drive = () => (state.style === "track" ? fixed : road);
+const drive = () => simulation[state.style];
 
 /** To call after each change of the dimensions */
 function update(): void {
@@ -126,11 +125,16 @@ function update(): void {
   geometry = computeGeometry(params);
   if (state.style === "track") {
     const { sprocket, links, wear } = state;
-    fixed.configure(geometry, { chainring, sprocket, links, wear: wear / 100 });
+    simulation.configureTrack(geometry, {
+      chainring,
+      sprocket,
+      links,
+      wear: wear / 100,
+    });
   }
-  if (state.style === "road" || !road.links) {
+  if (state.style === "road" || !simulation.links) {
     const { ring, cog } = state.road;
-    road.configure(geometry, parts, ring, cog);
+    simulation.configureRoad(geometry, parts, ring, cog);
   }
   viewer.update({
     style: state.style,
@@ -141,7 +145,7 @@ function update(): void {
     slot: { ...state.slot },
     sprocket: state.sprocket,
     parts,
-    mechanism: road.mechanism,
+    mechanism: simulation.mechanism,
     paint,
   });
   document.documentElement.style.setProperty("--accent", readableAccent(paint));
@@ -342,11 +346,9 @@ function restart(): void {
 /** Another state, from a standstill */
 function start(next: State): void {
   state = next;
-  fixed.reset();
   restart();
-  road.reset();
   ride.reset();
-  road.launch(state.rpm);
+  simulation.reset(state.rpm);
 }
 
 /** The part of a link which is not in the state */
@@ -790,13 +792,11 @@ function smoothTensions(elapsed: number): number[] {
 
 function showHud(elapsed: number): void {
   const track = state.style === "track";
+  const { track: fixed, road } = simulation;
   const wheelSpeed = state.paused ? 0 : drive().pose.wheelSpeed;
   const [chainring, cog] = track
     ? [state.chainring, state.sprocket]
-    : [
-        parts.chainrings[road.rings.newest].teeth,
-        parts.cassette[road.cassette.newest].teeth,
-      ];
+    : [parts.chainrings[road.ring].teeth, parts.cassette[road.cog].teeth];
   const ratio = chainring / cog;
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
   const values: HudValues["values"] = {
@@ -815,7 +815,7 @@ function showHud(elapsed: number): void {
       values.tensions = `${upper} / ${lower} N`;
     }
     if (fixed.status === "loose") alerts.push(t.hud.chainLoose);
-    if (state.debug) debug.push(...fixed.debugLines());
+    if (state.debug) debug.push(...fixed.debug);
   } else {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
     const [upper, lower] = smoothTensions(elapsed);
@@ -824,14 +824,10 @@ function showHud(elapsed: number): void {
     if (road.rubbing) alerts.push(t.hud.rubbing);
     if (road.slack > 0) alerts.push(t.hud.gearLoose);
     if (road.slack < 0) alerts.push(t.hud.gearShort);
-    const { rings, cassette } = road;
-    shifter.show(parts, state.road, {
-      ring: rings.newest,
-      cog: cassette.newest,
-    });
+    shifter.show(parts, state.road, { ring: road.ring, cog: road.cog });
     if (state.debug) {
       debug.push(
-        t.debug.links(road.links),
+        t.debug.links(simulation.links),
         t.debug.lowerRun(road.lowerTension.toFixed(0)),
       );
     }
@@ -871,7 +867,7 @@ let gpsTime = -Infinity;
 function showGps(now: number): void {
   if (state.style !== "road" || now - gpsTime < GPS_PERIOD) return;
   gpsTime = now;
-  const values = ride.values(road, geometry.wheelRadius);
+  const values = ride.values(simulation.road, geometry.wheelRadius);
   // As on the panel, nothing moves during a pause
   if (state.paused) Object.assign(values, { speed: 0, cadence: 0, power: 0 });
   viewer.showRide(values);
@@ -887,16 +883,20 @@ function frame(now: number): void {
     !state.paused && state.timeScale > 0 && (state.rpm !== 0 || coasting);
   if (moving && elapsed > 0) {
     const dt = Math.min(elapsed, MAX_FRAME) / 1000;
-    const { wheel } = road.pose;
-    drive().step((dt * state.timeScale) / 100, state.rpm);
-    // The wheel turns clockwise; it stays still on the track bike
-    ride.roll(wheel - road.pose.wheel, geometry.wheelRadius);
+    simulation.step(
+      state.style,
+      (dt * state.timeScale) / 100,
+      state.rpm,
+      state.debug ? currentLanguage() : null,
+    );
   }
+  // It stays still on the track bike
+  ride.roll(simulation.takeTurn(), geometry.wheelRadius);
   showGps(now);
   viewer.render(
     elapsed,
     drive().pose,
-    road,
+    simulation.road,
     {
       frame: state.frame,
       wheels: state.wheels,
@@ -913,9 +913,11 @@ function frame(now: number): void {
 translatePage();
 setupControls();
 restart();
-road.launch(state.rpm);
-// The other bikes, once the first one does not need the processor any more
-void viewer.ready().then(prepareCarbon);
+simulation.reset(state.rpm);
+// The other bikes, once the first one does not need the processor any more. It
+// takes more than a minute on a phone, whose heat then slows the images down:
+// there, a bike is only computed when it is chosen.
+if (!PHONE) void viewer.ready().then(prepareCarbon);
 // What is written again with each value of the state
 onLanguage(() => {
   refresh();

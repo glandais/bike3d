@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { HIDDEN } from "../bike/occlusion.ts";
+import { StandIn } from "../bike/stand-ins.ts";
 
 /** A part of the bike: a node of the model, which turns around its origin */
 export interface ModelPart {
@@ -76,7 +77,7 @@ export function modelOf(
     );
     const toPart = part.object.matrixWorld.clone().invert();
     part.object.traverseVisible((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
+      if (!(o instanceof THREE.Mesh) || o instanceof StandIn) return;
       const material = Array.isArray(o.material)
         ? o.material.map(copyOf)
         : copyOf(o.material);
