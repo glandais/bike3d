@@ -22,7 +22,16 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
     h: number,
     i: number,
   ) => {
-    const mesh = add(new THREE.PlaneGeometry(w, h), "#ffffff", i);
+    // Brighter in the middle, as the cloth in front of a lamp; same light overall
+    const cloth = new THREE.PlaneGeometry(w, h, 16, 16);
+    const { uv } = cloth.attributes;
+    const shine = Array.from({ length: uv.count }, (_, k) => {
+      const [x, y] = [2 * uv.getX(k) - 1, 2 * uv.getY(k) - 1];
+      return 0.3 + 1.575 * (1 - x * x) * (1 - y * y);
+    }).flatMap((v) => [v, v, v]);
+    cloth.setAttribute("color", new THREE.Float32BufferAttribute(shine, 3));
+    const mesh = add(cloth, "#ffffff", i);
+    mesh.material.vertexColors = true;
     mesh.position.copy(position);
     mesh.lookAt(0, 0, 0);
   };
