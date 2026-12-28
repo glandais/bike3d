@@ -49,7 +49,9 @@ export class Printer {
         (x, y) => onSurface(a + x, b + y * scale(x), [a + x, b]),
         height,
         width,
-        height > 15 ? { rows: 44 } : {},
+        height > 15
+          ? { rows: 44, ...(width && width < height && { columns: 28 }) }
+          : {},
       ),
     );
   }

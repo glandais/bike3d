@@ -30,7 +30,7 @@ export const REAR_BOLT_Z = -17.5;
 export const FRONT_BOLT_Z = -15;
 
 /** Room for the caliper: cuts a flat mount in the stay or the blade */
-function mountCut(
+export function mountCut(
   axle: Point,
   dir: Point,
   z: number,
@@ -258,12 +258,24 @@ export function frameTubes(g: BikeGeometry) {
         radial: 32,
       }),
   );
-  // The left chain stay is thicker under the caliper
+  const mount = stayMount(g);
+  return {
+    all: [head, down, topTube, seat, shell, ...stays, ...dropouts, mount],
+    down,
+    seat,
+    topTube,
+    topStart,
+    topEnd,
+  };
+}
+
+/** The left chain stay is thicker under the caliper */
+export function stayMount(g: BikeGeometry): Tube {
   const back = unit(g.r, g.bb);
   const pad = (d: number, height: number, z: number) =>
     at(along(along(g.r, back, d), { x: -back.y, y: back.x }, height), -z);
   // Its ends dive into the stay
-  const mount = new Tube(
+  return new Tube(
     curveThrough([
       pad(22, 1, 73.5),
       pad(48, 6, 71.5),
@@ -280,14 +292,6 @@ export function frameTubes(g: BikeGeometry) {
       radial: 28,
     },
   );
-  return {
-    all: [head, down, topTube, seat, shell, ...stays, ...dropouts, mount],
-    down,
-    seat,
-    topTube,
-    topStart,
-    topEnd,
-  };
 }
 
 function stay(
@@ -301,7 +305,7 @@ function stay(
 }
 
 /** Flat end across an axis of the side view */
-const endAt = (center: Point, axis: Point, radius: number): Cut => ({
+export const endAt = (center: Point, axis: Point, radius: number): Cut => ({
   center: at(center),
   normal: v3(axis.x, axis.y),
   radius,
@@ -317,7 +321,7 @@ const spaceAt = (end: Point, axis: Point, radius: number) =>
   });
 
 /** Both sides of the bottom bracket or of the dropouts, at z and -z */
-const facesAt = (center: Point, z: number, radius: number): Cut[] =>
+export const facesAt = (center: Point, z: number, radius: number): Cut[] =>
   [1, -1].map((side) => ({
     center: at(center, side * z),
     normal: v3(0, 0, side),
@@ -409,7 +413,16 @@ export function forkTubes(g: BikeGeometry) {
       }),
   );
   const mountDir = mountDirection(g, blades);
-  // Flat seat under the plate of the caliper, wider than the back of the blade
+  return {
+    all: [race, blades, ...dropouts, bladeMount(g, mountDir)],
+    position,
+    length,
+    mountDir,
+  };
+}
+
+/** Flat seat under the plate of the caliper, wider than the back of the blade */
+export function bladeMount(g: BikeGeometry, mountDir: Point): Tube {
   const seat = (d: number, depth: number, inwards: number) =>
     at(
       along(
@@ -419,7 +432,7 @@ export function forkTubes(g: BikeGeometry) {
       ),
       FRONT_ROTOR_Z + FRONT_BOLT_Z + inwards,
     );
-  const mount = new Tube(
+  return new Tube(
     curveThrough([
       seat(6, 9, 0),
       seat(45, 6, 0),
@@ -436,19 +449,13 @@ export function forkTubes(g: BikeGeometry) {
       radial: 32,
     },
   );
-  return {
-    all: [race, blades, ...dropouts, mount],
-    position,
-    length,
-    mountDir,
-  };
 }
 
 /**
  * From the front axle, along the back of the left blade: the blade leans with
  * the offset of the fork, and the caliper has to lie flat on it.
  */
-function mountDirection(g: BikeGeometry, blades: Tube): Point {
+export function mountDirection(g: BikeGeometry, blades: Tube): Point {
   const up = { x: -g.steerAxis.x, y: -g.steerAxis.y };
   /** Upper end of the plate, and how deep it sits in the blade */
   const [reach, recess] = [108, 2];

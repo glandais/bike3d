@@ -58,10 +58,10 @@ const road = specOf(first);
 const skins = sendSkins(road);
 bike.update({ ...road, skins });
 
-// The track bikes which have their own model
+// The real bikes
 for (const preset of PRESETS) {
-  const { style, model, slot } = preset;
-  if (style !== "track" || !model || !slot) continue;
+  const { style, model, slot = state.slot } = preset;
+  if (!model) continue;
   const spec: BikeSpec = {
     ...road,
     style,

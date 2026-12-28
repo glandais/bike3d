@@ -171,6 +171,8 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2024,
     style: "road",
+    model: "tarmac-sl8",
+    paint: "#5c5a56",
     drivetrain: { groupset: "sram-rival", rings: 1, cassette: "10-36" },
     params: {
       stack: 544,

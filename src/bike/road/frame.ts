@@ -111,6 +111,13 @@ export function createRoadFrame(
     addSocketHead(part, axis.add(out), out, [4.5, 1.8], [m.steel, m.black]);
   }
 
+  addRearAxle(part, m, g);
+  addBottle(part, m, g, tubes);
+  return part;
+}
+
+/** Thru axle, and the caliper with its hose; the axle is at the origin */
+export function addRearAxle(part: Part, m: Materials, g: BikeGeometry): void {
   // Machined faces around the axle
   for (const z of [-82.6, 74]) {
     part.solid(disc(14.6, z, z + 8.6, { chamfer: 0.8 }), m.paint);
@@ -137,9 +144,6 @@ export function createRoadFrame(
     at(along(along(g.r, back, 142), normal, 13), REAR_ROTOR_Z - 4.5),
     at(along(along(g.r, back, 158), normal, 2), REAR_ROTOR_Z - 1),
   ]);
-
-  addBottle(part, m, g, tubes);
-  return part;
 }
 
 function addHose(part: Part, m: Materials, points: THREE.Vector3[]) {
@@ -408,6 +412,7 @@ export function createRoadFork(
   const part = new Part();
   const { position, length, mountDir } = forkTubes(g);
   part.solid(toGeometry(skin), m.paint);
+  addFrontAxle(part, m, g, mountDir, position(length - 165, -49));
   // Gap between the fork and the head tube, or lower cup of the headset
   const race = part.solid(
     disc(27, -0.8 - distance(g.c, g.h), 1, { chamfer: 0.2 }),
@@ -415,8 +420,21 @@ export function createRoadFork(
   );
   race.position.copy(at(g.c));
   alignZ(race, g.steerAxis);
+  return part;
+}
 
-  // Thru axle, with its head on the left, between machined faces
+/**
+ * Thru axle, with its head on the left, and the caliper with its hose, which
+ * goes in the blade at the last point
+ */
+export function addFrontAxle(
+  part: Part,
+  m: Materials,
+  g: BikeGeometry,
+  mountDir: Point,
+  inlet: THREE.Vector3,
+): void {
+  // Between machined faces
   const axle = new Part();
   for (const z of [-64.6, 57]) {
     axle.solid(disc(13.4, z, z + 7.6, { chamfer: 0.8 }), m.paint);
@@ -440,7 +458,6 @@ export function createRoadFork(
     at(along(along(g.f, mountDir, 106), back, 17.6), FRONT_ROTOR_Z - 3),
     at(along(along(g.f, mountDir, 126), back, 17.4), FRONT_ROTOR_Z - 5),
     at(along(along(g.f, mountDir, 146), back, 11), FRONT_ROTOR_Z - 9),
-    position(length - 165, -49),
+    inlet,
   ]);
-  return part;
 }

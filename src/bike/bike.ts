@@ -5,7 +5,12 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "../geometry.ts";
-import type { AxleSlot, BikeModel } from "../state.ts";
+import type {
+  AxleSlot,
+  BikeModel,
+  RealRoadBike,
+  RealTrackBike,
+} from "../state.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
 import type { Mechanism } from "../sim/road/mechanism.ts";
@@ -13,6 +18,7 @@ import type { RoadParts } from "../sim/road/parts.ts";
 import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
+import type { RoadModel } from "./road-model.ts";
 import {
   createHandlebar,
   createSaddle,
@@ -33,6 +39,7 @@ import { preparedSkins } from "./road/prepare.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { at } from "./shapes.ts";
 import { type SkinRequest, type Skins, sameSkins, skinsOf } from "./skins.ts";
+import { ROAD_MODELS } from "./road-models.ts";
 import { TRACK_MODELS } from "./track-models.ts";
 import {
   createTrackCrankset,
@@ -91,7 +98,7 @@ function free(object: THREE.Object3D) {
 function trackFrame({ model, params, geometry, slot }: BikeSpec) {
   const rearmost = { ...params, chainStay: slot.max };
   const frame = computeGeometry(rearmost);
-  const real = model === "custom" ? null : TRACK_MODELS[model].geometry;
+  const real = trackModel(model)?.geometry;
   const foremost = computeGeometry({ ...params, chainStay: slot.min });
   return {
     params: rearmost,
@@ -103,10 +110,17 @@ function trackFrame({ model, params, geometry, slot }: BikeSpec) {
   };
 }
 
+const trackModel = (model: BikeModel): TrackModel | undefined =>
+  TRACK_MODELS[model as RealTrackBike];
+
+const roadModel = (model: BikeModel): RoadModel | undefined =>
+  ROAD_MODELS[model as RealRoadBike];
+
 /** Which slow surfaces a bike needs, if any */
 export function skinRequest(spec: BikeSpec): SkinRequest | null {
   if (spec.style === "road") {
-    return { model: "road", geometry: spec.geometry, travel: 0 };
+    const model = spec.model === "custom" ? "road" : spec.model;
+    return { model, geometry: spec.geometry, travel: 0 };
   }
   if (spec.model === "custom") return null;
   const { geometry, travel } = trackFrame(spec);
@@ -199,9 +213,9 @@ export class Bike extends THREE.Group {
     const { params: p, geometry: g, style, chainring } = spec;
     const m = this.materials;
     m.paint.color.set(spec.paint);
-    const { model } = spec;
-    const real = style === "track" && model !== "custom" && TRACK_MODELS[model];
-    Object.assign(m.paint, PAINT, real ? real.finish : null);
+    const real =
+      style === "track" ? trackModel(spec.model) : roadModel(spec.model);
+    Object.assign(m.paint, PAINT, real?.finish);
 
     this.crankset.position.copy(at(g.bb));
     this.frontWheel.position.copy(at(g.f));
@@ -235,8 +249,9 @@ export class Bike extends THREE.Group {
   private updateTrack(spec: BikeSpec): void {
     const { params: p, sprocket } = spec;
     const m = this.materials;
-    if (spec.model === "custom") this.updateSteelFrame(spec);
-    else this.updateRealFrame(spec, TRACK_MODELS[spec.model]);
+    const model = trackModel(spec.model);
+    if (model) this.updateRealFrame(spec, model);
+    else this.updateSteelFrame(spec);
     this.rearAxle.build(["track"], () => only(createRearAxle(m)));
     for (const wheel of [this.frontWheel, this.rearWheel]) {
       wheel.build(["track", p.tireWidth], () =>
@@ -289,21 +304,32 @@ export class Bike extends THREE.Group {
     const m = this.materials;
     this.frame.position.x = this.seatpost.position.x = 0;
     this.rearAxle.build(["road"], () => only());
-    this.frame.build(["road", g], () => {
+    const model = roadModel(spec.model);
+    this.frame.build(["road", spec.model, g], () => {
       const request = skinRequest(spec)!;
-      const { frame, fork } =
-        spec.skins ?? preparedSkins(request) ?? skinsOf(request);
+      const skins = spec.skins ?? preparedSkins(request) ?? skinsOf(request);
+      if (model) return only(model.frame(m, g, skins));
       return only(
-        createRoadFrame(m, g, frame),
-        createRoadFork(m, g, fork),
+        createRoadFrame(m, g, skins.frame),
+        createRoadFork(m, g, skins.fork),
         createStem(m, g),
       );
     });
-    this.seatpost.build(["road", p], () => only(createSeatpost(m, p, g)));
-    this.cockpit.build(["road"], () => only(createHandlebar(m, this.gps)));
-    this.cockpit.position.copy(at(handlebarCenter(g)));
-    this.saddle.build(["road"], () => only(createSaddle(m)));
-    this.saddle.position.copy(at(saddlePosition(p, g)));
+    if (model) {
+      this.seatpost.build([spec.model, p], () => only(model.seatpost(m, p, g)));
+      this.cockpit.build([spec.model, g], () =>
+        only(model.cockpit(m, g, this.gps)),
+      );
+      this.cockpit.position.set(0, 0, 0);
+      this.saddle.build([spec.model], () => only(model.saddle(m)));
+      this.saddle.position.copy(at(model.saddlePosition(p, g)));
+    } else {
+      this.seatpost.build(["road", p], () => only(createSeatpost(m, p, g)));
+      this.cockpit.build(["road"], () => only(createHandlebar(m, this.gps)));
+      this.cockpit.position.copy(at(handlebarCenter(g)));
+      this.saddle.build(["road"], () => only(createSaddle(m)));
+      this.saddle.position.copy(at(saddlePosition(p, g)));
+    }
     this.frontWheel.build(["road", p.tireWidth], () =>
       only(createRoadWheel(m, "front", p.tireWidth)),
     );
@@ -320,9 +346,10 @@ export class Bike extends THREE.Group {
     });
     const { seatAxis } = g;
     this.frontDerailleur.position.copy(at(g.bb));
-    this.frontDerailleur.build([parts, seatAxis], () => {
+    const braze = !!model?.braze;
+    this.frontDerailleur.build([parts, seatAxis, braze], () => {
       if (parts.chainrings.length < 2) return { objects: [], extra: null };
-      const view = new FrontDerailleurView(m, parts, g);
+      const view = new FrontDerailleurView(m, parts, g, braze);
       return { objects: [view], extra: view };
     });
   }

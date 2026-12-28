@@ -4,11 +4,15 @@ import { skinsOf } from "../src/bike/skins.ts";
 import { computeGeometry } from "../src/geometry.ts";
 import { PRESETS } from "../src/presets.ts";
 
-for (const { name, style, model, slot, params } of PRESETS) {
-  if (style !== "track" || !model || model === "custom" || !slot) continue;
+for (const { name, model, slot, params } of PRESETS) {
+  if (!model || model === "custom") continue;
   test(`the frame and the fork of the ${name} reach both axles`, () => {
-    const geometry = computeGeometry({ ...params, chainStay: slot.max });
-    const front = computeGeometry({ ...params, chainStay: slot.min });
+    const { min, max } = slot ?? {
+      min: params.chainStay,
+      max: params.chainStay,
+    };
+    const geometry = computeGeometry({ ...params, chainStay: max });
+    const front = computeGeometry({ ...params, chainStay: min });
     const travel = geometry.bb.x - front.bb.x;
     const { frame, fork } = skinsOf({ model, geometry, travel });
     for (const { positions, normals, index } of [frame, fork]) {

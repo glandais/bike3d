@@ -67,24 +67,43 @@ const BAR: [number, number, number][] = [
 const LEVER: [number, number, number] = [50, -13, 209];
 const LEVER_ANGLE = 0.12;
 
-function halfBar(side: number) {
-  return curveThrough(BAR.map(([x, y, z]) => v3(x, y, side * z)));
+export interface BarShape {
+  /** Half handlebar, from the stem to the end of the drop */
+  points: [x: number, y: number, z: number][];
+  /** Where the levers are clamped, and how much they go up */
+  lever: [x: number, y: number, z: number];
+  angle: number;
+  hood: HoodShape;
+  /** Half sizes without tape, along its first part and across it */
+  bare: [along: (t: number) => number, across: (t: number) => number];
+  /** Where the tape starts, from 0 to 1, and its radius from there */
+  taped: number;
+  radius: (t: number) => number;
 }
 
 /** Handlebar with tape and shifters, centered on the stem clamp */
-export function createHandlebar(m: Materials, gps: GpsScreen): Part {
+export function createHandlebar(
+  m: Materials,
+  gps: GpsScreen,
+  shape = CUSTOM_BAR,
+): Part {
   const part = new Part();
-  const shapes = leverShapes();
+  const { points, lever: place, angle, hood, bare, taped: from } = shape;
+  const shapes = leverShapes(hood);
   for (const side of [1, -1]) {
-    const bar = halfBar(side);
+    const bar = curveThrough(points.map(([x, y, z]) => v3(x, y, side * z)));
     part.solid(
       // The rest is under the tape
       sweep(
         curveThrough(
-          Array.from({ length: 16 }, (_, i) => bar.getPointAt((0.26 * i) / 15)),
+          Array.from({ length: 16 }, (_, i) =>
+            bar.getPointAt(((from + 0.02) * i) / 15),
+          ),
         ),
         {
-          section: ellipse(splined([0, 15.9], [0.42, 15.9], [0.85, 12.2])),
+          // The tops of an aero bar are flat
+          side: v3(1),
+          section: ellipse(...bare),
           segments: 20,
           radial: 24,
         },
@@ -95,7 +114,7 @@ export function createHandlebar(m: Materials, gps: GpsScreen): Part {
     // Tape: wrapped, each turn slightly overlaps the previous one
     const taped = curveThrough(
       Array.from({ length: 60 }, (_, i) =>
-        bar.getPointAt(0.24 + (0.755 * i) / 59),
+        bar.getPointAt(from + ((0.995 - from) * i) / 59),
       ),
     );
     const turns = 21;
@@ -105,7 +124,10 @@ export function createHandlebar(m: Materials, gps: GpsScreen): Part {
           const phase = t * turns + (side * theta) / (2 * Math.PI);
           const step = phase - Math.floor(phase);
           // Rounded edge, then flat until the next turn
-          const r = 14.5 + 0.9 * step - (0.8 * Math.max(0, step - 0.86)) / 0.14;
+          const r =
+            shape.radius(t) +
+            0.9 * step -
+            (0.8 * Math.max(0, step - 0.86)) / 0.14;
           return [r * Math.cos(theta), r * Math.sin(theta)];
         },
         segments: 190,
@@ -120,17 +142,18 @@ export function createHandlebar(m: Materials, gps: GpsScreen): Part {
       rod(
         start.clone().addScaledVector(dir, -7),
         start.clone().addScaledVector(dir, 6),
-        15.7,
+        shape.radius(0) + 1.2,
       ),
       m.black,
     );
+    const end = shape.radius(1) + 0.3;
     const plug = part.solid(
       turned(
         [
           [0, 0],
-          [14.8, 0],
-          [14.8, 2.4],
-          [12.5, 4.4],
+          [end, 0],
+          [end, 2.4],
+          [end - 2.3, 4.4],
           [0, 5],
         ],
         { segments: 32, crease: 0.9 },
@@ -138,11 +161,13 @@ export function createHandlebar(m: Materials, gps: GpsScreen): Part {
       m.black,
     );
     plug.position.copy(bar.getPointAt(1));
-    plug.rotation.y = -Math.PI / 2;
+    plug.quaternion
+      .setFromUnitVectors(v3(-1), bar.getTangentAt(1))
+      .multiply(new THREE.Quaternion().setFromUnitVectors(LATERAL, v3(-1)));
 
-    const lever = createLever(m, side, shapes);
-    lever.position.set(LEVER[0], LEVER[1], side * LEVER[2]);
-    lever.rotation.z = LEVER_ANGLE;
+    const lever = createLever(m, side, hood, shapes);
+    lever.position.set(place[0], place[1], side * place[2]);
+    lever.rotation.z = angle;
     part.add(lever);
   }
   addComputer(part, m, gps);
@@ -183,6 +208,24 @@ const BRACKET: [number, number][] = [
 ];
 const PIVOT: [number, number] = [82, -18];
 
+/** Moulded parts of the right lever, seen from its side */
+export interface HoodShape {
+  outline: [number, number][];
+  bracket: [number, number][];
+  pivot: [number, number];
+  /** Half width along x, and how much it leans towards the middle of the bar */
+  width: (x: number) => number;
+  lean: (x: number) => number;
+  /** Depth of the ribs on the sides of the grip */
+  ribs?: (x: number, y: number) => number;
+  /** Paddles behind the blade, and the gap between two of them */
+  buttons: [number, number][];
+  gap?: [number, number][];
+  /** Middle of the blade, downwards */
+  blade: [x: number, y: number, z: number][];
+  text?: string;
+}
+
 /** Same shape for the other hand */
 function mirrored(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const geometry = source.clone().scale(1, 1, -1);
@@ -219,11 +262,85 @@ const hoodLean = tabulated(
   126,
 );
 
-/** Moulded parts of the right lever */
-function leverShapes() {
+const CUSTOM_HOOD: HoodShape = {
+  outline: HOOD,
+  bracket: BRACKET,
+  pivot: PIVOT,
+  width: hoodWidth,
+  lean: hoodLean,
+  // Where the palm and the fingers are
+  ribs: (x, y) => {
+    const u = x * 0.35 + y;
+    return y < -1 && u < 4 && u > -22 && x > 2 && x < 60
+      ? 0.7 *
+          (0.5 + 0.5 * Math.cos((u * 2 * Math.PI) / 5)) ** 2 *
+          smooth(x, 2, 14) *
+          (1 - smooth(x, 44, 60)) *
+          smooth(-y, 1, 4)
+      : 0;
+  },
+  buttons: [
+    [86, -48],
+    [79, -48],
+    [66, -55],
+    [57, -64],
+    [54, -82],
+    [58, -98],
+    [65, -101],
+    [74, -84],
+  ],
+  gap: [
+    [50, -74.6],
+    [90, -60.6],
+    [90, -61.5],
+    [50, -75.5],
+  ],
+  // Wraps the fingers, then curls forwards at its end
+  blade: [
+    [93, -14, -3.5],
+    [92.5, -31, -3],
+    [88, -48, -1],
+    [81, -66, 2],
+    [74, -84, 6],
+    [68.5, -99, 9.5],
+    [66.5, -110, 12],
+    [68, -120, 14],
+  ],
+  text: "BIKE3D",
+};
+
+const CUSTOM_BAR: BarShape = {
+  points: BAR,
+  lever: LEVER,
+  angle: LEVER_ANGLE,
+  hood: CUSTOM_HOOD,
+  bare: [
+    splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
+    splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
+  ],
+  taped: 0.24,
+  radius: () => 14.5,
+};
+
+/** Bounds of some points, with some room around them */
+const around = (
+  points: [number, number][],
+  room: number,
+): [x0: number, y0: number, x1: number, y1: number] => {
+  const [xs, ys] = [0, 1].map((k) => points.map((p) => p[k]));
+  return [
+    Math.floor(Math.min(...xs)) - room,
+    Math.floor(Math.min(...ys)) - room,
+    Math.ceil(Math.max(...xs)) + room,
+    Math.ceil(Math.max(...ys)) + room,
+  ];
+};
+
+function leverShapes(shape: HoodShape) {
+  const { width: hoodWidth, lean: hoodLean, ribs: grooves } = shape;
   const outline = polygonField(
     new THREE.CatmullRomCurve3(
-      HOOD.map(([x, y]) => v3(x, y)),
+      shape.outline.map(([x, y]) => v3(x, y)),
       true,
     )
       .getPoints(64)
@@ -234,69 +351,40 @@ function leverShapes() {
   const hood: Solid = (x, y, across) => {
     const d = edge - outline(x, y);
     const h = Math.abs(across - hoodLean(x)) - hoodWidth(x) + edge;
-    // Ribs on both sides of the grip, where the palm and the fingers are
-    const u = x * 0.35 + y;
-    const ribs =
-      y < -1 && u < 4 && u > -22 && x > 2 && x < 60 && h > edge * 0.6
-        ? 0.7 *
-          (0.5 + 0.5 * Math.cos((u * 2 * Math.PI) / 5)) ** 2 *
-          smooth(x, 2, 14) *
-          (1 - smooth(x, 44, 60)) *
-          smooth(-y, 1, 4)
-        : 0;
+    // Ribs on both sides of the grip
+    const ribs = grooves && h > edge * 0.6 ? grooves(x, y) : 0;
     return corner(d, h) - edge + ribs;
   };
-  const bracket = polygonField(BRACKET);
+  const bracket = polygonField(shape.bracket);
+  const [x0, y0, x1, y1] = around(shape.outline, 5);
   const rubber = sculpt(
     carve(1, hood, slab(bracket, -40, 40, 0.1)),
-    [-20, -36, -26, 126, 44, 26],
+    [x0, y0, -26, x1, y1, 26],
     1.25,
   );
   const holder = sculpt(
     (x, y, across) => Math.max(hood(x, y, across) + 0.7, 0.3 - bracket(x, y)),
-    [60, -36, -26, 126, 20, 26],
+    [x0, y0, -26, x1, y1, 26],
     1.1,
   );
   // Shift buttons behind the blade: two plates, the lower one is ribbed
-  const buttons = polygonField(
-    [
-      [86, -48],
-      [79, -48],
-      [66, -55],
-      [57, -64],
-      [54, -82],
-      [58, -98],
-      [65, -101],
-      [74, -84],
-    ],
-    1.5,
-  );
+  const buttons = polygonField(shape.buttons, 1.5);
   const middle = 3.5;
   const flat = slab(buttons, middle - 4.5, middle + 4.5, 2);
   const ribbed: Solid = (x, y, across) => {
     const u = y - 0.35 * x;
     const grip =
-      u < -87 && x < 70 ? 0.35 * Math.cos((u * 2 * Math.PI) / 2.6) : 0;
+      shape.gap && u < -87 && x < 70
+        ? 0.35 * Math.cos((u * 2 * Math.PI) / 2.6)
+        : 0;
     return flat(x, y, across) + grip;
   };
+  const [u0, v0, u1, v1] = around(shape.buttons, 5);
   const plates = sculpt(
-    carve(
-      0.6,
-      ribbed,
-      // Gap between the two buttons
-      slab(
-        polygonField([
-          [50, -74.6],
-          [90, -60.6],
-          [90, -61.5],
-          [50, -75.5],
-        ]),
-        -20,
-        20,
-        0.1,
-      ),
-    ),
-    [50, -106, middle - 8, 92, -42, middle + 8],
+    shape.gap
+      ? carve(0.6, ribbed, slab(polygonField(shape.gap), -20, 20, 0.1))
+      : ribbed,
+    [u0, v0, middle - 8, u1, v1, middle + 8],
     0.8,
   );
   return { rubber, holder, buttons: plates };
@@ -306,8 +394,10 @@ function leverShapes() {
 function createLever(
   m: Materials,
   side: number,
+  hood: HoodShape,
   shapes: ReturnType<typeof leverShapes>,
 ): Part {
+  const { pivot, width: hoodWidth, lean: hoodLean, text } = hood;
   const part = new Part();
   const z = (v: number) => side * v;
   const shape = (geometry: THREE.BufferGeometry) =>
@@ -316,31 +406,22 @@ function createLever(
   part.solid(shape(shapes.holder), m.molded);
   part.solid(shape(shapes.buttons), m.molded);
   for (const s of [1, -1]) {
-    const seat = z(hoodLean(PIVOT[0])) + s * (hoodWidth(PIVOT[0]) - 0.7);
+    const seat = z(hoodLean(pivot[0])) + s * (hoodWidth(pivot[0]) - 0.7);
     part.solid(
-      rod(v3(...PIVOT, seat - 3 * s), v3(...PIVOT, seat + 0.4 * s), 3.6),
+      rod(v3(...pivot, seat - 3 * s), v3(...pivot, seat + 0.4 * s), 3.6),
       m.black,
     );
     addSocketHead(
       part,
-      v3(...PIVOT, seat + 0.4 * s),
+      v3(...pivot, seat + 0.4 * s),
       v3(0, 0, s),
       [2.6, 1.6],
       [m.steel, m.rubber],
     );
   }
 
-  // Forged blade: wraps the fingers, then curls forwards at its end
-  const spine = curveThrough([
-    v3(93, -14, z(-3.5)),
-    v3(92.5, -31, z(-3)),
-    v3(88, -48, z(-1)),
-    v3(81, -66, z(2)),
-    v3(74, -84, z(6)),
-    v3(68.5, -99, z(9.5)),
-    v3(66.5, -110, z(12)),
-    v3(68, -120, z(14)),
-  ]);
+  // Forged blade
+  const spine = curveThrough(hood.blade.map(([x, y, d]) => v3(x, y, z(d))));
   const width = splined([0, 11], [0.2, 10.5], [0.6, 8.6], [0.9, 7], [1, 4]);
   const depth = splined([0, 7], [0.2, 6], [0.75, 5], [0.92, 4.2], [1, 2.4]);
   part.solid(
@@ -352,10 +433,11 @@ function createLever(
     }),
     m.anodized,
   );
+  if (!text) return part;
   const total = spine.getLength();
   part.add(
     decal(
-      "BIKE3D",
+      text,
       (x, y) => {
         const t = 0.5 + x / total;
         const front = spine.getTangentAt(t).cross(LATERAL).normalize();

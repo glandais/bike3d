@@ -295,8 +295,12 @@ export class FrontDerailleurView extends Part {
   private readonly wire?: THREE.Mesh;
   private readonly start = v3(0, 0, 12);
 
-  constructor(m: Materials, parts: RoadParts, g: BikeGeometry) {
+  private readonly braze: boolean;
+
+  /** braze: held by a hanger of the frame, without a clamp */
+  constructor(m: Materials, parts: RoadParts, g: BikeGeometry, braze = false) {
     super();
+    this.braze = braze;
     const { style, control, chainrings } = parts;
     const ring = chainrings[chainrings.length - 1];
     const radius = pitchRadius(ring.teeth) + 6;
@@ -574,7 +578,7 @@ export class FrontDerailleurView extends Part {
       .setPosition(x * height, y * height, 0);
     const held = body.clone().applyMatrix4(frame.clone().invert());
     const part = keep(
-      `clamp ${held.toArray().map((c) => c.toFixed(2))}`,
+      `clamp ${this.braze} ${held.toArray().map((c) => c.toFixed(2))}`,
       () => {
         const clamp = new Part();
         const out = v3(held.x, held.y, 0).normalize();
@@ -588,6 +592,26 @@ export class FrontDerailleurView extends Part {
           p.y,
           0,
         ];
+        const plate = block(held.toArray(), [2.4, 5.5, 8.5], 1.2);
+        if (this.braze) {
+          const arm = pill(
+            on(out.clone().multiplyScalar(10)),
+            held.toArray(),
+            5.5,
+          );
+          const reach = Math.hypot(held.x, held.y) + 10;
+          const low = Math.min(0, held.z) - 14;
+          const high = Math.max(0, held.z) + 14;
+          clamp.solid(
+            sculpt(
+              melt(2.5, arm, plate),
+              [-reach, -reach, low, reach, reach, high],
+              0.8,
+            ),
+            metal,
+          );
+          return clamp;
+        }
         const solid = carve(
           0.6,
           melt(
@@ -595,8 +619,8 @@ export class FrontDerailleurView extends Part {
             barrel([0, 0, -6], [0, 0, 6], 20.2, 1.4),
             barrel(on(ear(23.5, -5)), on(ear(23.5, 5)), 5, 0.8),
             pill(on(out.clone().multiplyScalar(19)), held.toArray(), 5),
-            // Plate behind the body
-            block(held.toArray(), [2.4, 5.5, 8.5], 1.2),
+            // Behind the body
+            plate,
           ),
           barrel([0, 0, -20], [0, 0, 20], 16.6, 0.2),
           // Slot between the ears

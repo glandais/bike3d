@@ -53,7 +53,7 @@ export interface PostShape {
 export function clampPosition(
   p: GeometryParams,
   g: BikeGeometry,
-  { height, least, setback }: PostShape,
+  { height, least, setback }: Pick<PostShape, "height" | "least" | "setback">,
 ): Point {
   const d = Math.max(height, p.seattubeCT + least);
   const { x, y } = along(g.bb, g.seatAxis, d);

@@ -11,14 +11,17 @@ export interface AxleSlot {
   max: number;
 }
 
-/** What the frame and its cockpit look like; custom: the one of the style */
-export type BikeModel =
-  | "custom"
+export type RealTrackBike =
   | "look-875"
   | "langster"
   | "tipo-pista"
   | "big-block"
   | "steamroller";
+
+export type RealRoadBike = "tarmac-sl8";
+
+/** What the frame and its cockpit look like; custom: the one of the style */
+export type BikeModel = "custom" | RealTrackBike | RealRoadBike;
 
 export interface BikeState {
   model: BikeModel;

@@ -1,4 +1,4 @@
-import type { BikeModel } from "../state.ts";
+import type { RealTrackBike } from "../state.ts";
 import { BIG_BLOCK_MODEL } from "./allcity/model.ts";
 import { TIPO_PISTA_MODEL } from "./cinelli/model.ts";
 import { LANGSTER_MODEL } from "./langster/model.ts";
@@ -14,7 +14,7 @@ import type { TrackModel } from "./metal/model.ts";
 import { STEAMROLLER_MODEL } from "./surly/model.ts";
 
 /** Real track bikes, whose frame, seatpost and cockpit are drawn like theirs */
-export const TRACK_MODELS: Record<Exclude<BikeModel, "custom">, TrackModel> = {
+export const TRACK_MODELS: Record<RealTrackBike, TrackModel> = {
   "look-875": {
     geometry: lookGeometry,
     frame: createLookFrame,
