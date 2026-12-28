@@ -7,7 +7,7 @@ import type { BikeModel } from "./state.ts";
  */
 
 interface SaddleRules {
-  /** As the bike is drawn at first */
+  /** For the rider this size of frame is made for */
   usual: number;
   /** From the rails up to the top, where the axis of the seat tube leaves it */
   above: number;
@@ -15,23 +15,28 @@ interface SaddleRules {
   least: number;
 }
 
-/** From photos, as the seatposts and the saddles */
+/**
+ * The rails and the seatposts are from photos. The usual heights are not: the
+ * saddle of a bike in a photo is set for nobody. They are 0.883 × the inseam,
+ * itself 0.47 × the height of the rider, in the middle of the ones which the
+ * maker or shops advise for this size.
+ */
 export const SADDLES: Record<
   Exclude<BikeModel, "custom"> | BikeStyle,
   SaddleRules
 > = {
-  track: { usual: 754, above: 67.4, least: 60 },
+  track: { usual: 722, above: 67.4, least: 60 },
   road: { usual: 741, above: 45.6, least: 60 },
-  "look-875": { usual: 765, above: 42.9, least: 110 },
-  langster: { usual: 704, above: 45.1, least: 95 },
-  "tipo-pista": { usual: 744, above: 46.4, least: 95 },
-  "big-block": { usual: 724, above: 50, least: 95 },
+  "look-875": { usual: 728, above: 42.9, least: 110 },
+  langster: { usual: 714, above: 45.1, least: 95 },
+  "tipo-pista": { usual: 722, above: 46.4, least: 95 },
+  "big-block": { usual: 747, above: 50, least: 95 },
   steamroller: { usual: 747, above: 50.2, least: 95 },
-  "tarmac-sl8": { usual: 738, above: 37, least: 95 },
-  venge: { usual: 738, above: 37, least: 95 },
+  "tarmac-sl8": { usual: 716, above: 37, least: 95 },
+  venge: { usual: 716, above: 37, least: 95 },
   scultura: { usual: 739, above: 37.1, least: 95 },
-  teammachine: { usual: 743, above: 41.6, least: 95 },
-  pacer: { usual: 771, above: 45.5, least: 95 },
+  teammachine: { usual: 730, above: 41.6, least: 95 },
+  pacer: { usual: 747, above: 45.5, least: 95 },
 };
 
 /** Above the lowest saddle of the longest seat tube */
