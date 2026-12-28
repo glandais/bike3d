@@ -12,7 +12,9 @@ import {
   carve,
   corner,
   melt,
+  polygonField,
   sculpt,
+  slab,
 } from "../sculpt.ts";
 import { Part, addSocketHead, at, rod, splined, v3 } from "../shapes.ts";
 
@@ -25,6 +27,8 @@ export interface AeroPost
    */
   edges: [d: number, rear: number, front: number, width: number][];
   exponent: number;
+  /** Side view of its head when it goes backwards, from the clamp */
+  head?: { outline: [x: number, y: number][]; half: number };
   /** Height of its top, from the rails */
   top: number;
   /** Cylinder across the head, which holds the rails */
@@ -45,7 +49,7 @@ export function createAeroPost(
   shape: AeroPost,
 ): Part {
   const part = new Part();
-  const { setback, exponent: n, edges } = shape;
+  const { setback, exponent: n, edges, head } = shape;
   const material = m[shape.material];
   const [rear, front, half] = [1, 2, 3].map((k) =>
     splined(...edges.map((e): [number, number] => [e[0], e[k]])),
@@ -55,7 +59,7 @@ export function createAeroPost(
   const bottom = at(along(g.j, g.seatAxis, -40)).sub(clamp);
   const start = (bottom.x - setback) * ax + bottom.y * ay;
 
-  const body: Solid = (x, y, z) => {
+  const post: Solid = (x, y, z) => {
     const u = x - setback;
     const d = u * ax + y * ay;
     const out = u * ay - y * ax;
@@ -66,6 +70,13 @@ export function createAeroPost(
       (1 / n);
     return corner(corner((r - 1) * w, y - shape.top + 1), start - d);
   };
+  const body = head
+    ? melt(
+        7,
+        post,
+        slab(polygonField(head.outline, 3), -head.half, head.half, 5),
+      )
+    : post;
   const { radius, y: height, half: wide } = shape.barrel;
   const rails = [1, -1].map((s) =>
     barrel([-90, 0, s * RAILS], [90, 0, s * RAILS], RAIL, 0.1),
@@ -74,7 +85,9 @@ export function createAeroPost(
     sculpt(
       carve(0.8, body, barrel([0, height, -60], [0, height, 60], radius)),
       [
-        Math.floor(setback - rear(0)) - 8,
+        Math.floor(
+          Math.min(setback - rear(0), ...(head?.outline ?? []).map(([x]) => x)),
+        ) - 8,
         Math.floor(bottom.y) - 14,
         -24,
         Math.ceil(bottom.x + front(start)) + 8,

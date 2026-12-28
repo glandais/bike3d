@@ -1,6 +1,7 @@
 import type { BikeGeometry } from "../geometry.ts";
 import type { RealRoadBike, RealTrackBike } from "../state.ts";
 import { BIG_BLOCK } from "./allcity/shape.ts";
+import { TEAMMACHINE } from "./bmc/shape.ts";
 import { type CarbonShape, computeCarbonSkins } from "./carbon/skins.ts";
 import { TIPO_PISTA } from "./cinelli/shape.ts";
 import { LANGSTER } from "./langster/shape.ts";
@@ -33,6 +34,7 @@ const CARBON: Record<RealRoadBike, CarbonShape> = {
   "tarmac-sl8": TARMAC,
   venge: VENGE,
   scultura: SCULTURA,
+  teammachine: TEAMMACHINE,
 };
 
 export function skinsOf({ model, geometry, travel }: SkinRequest): Skins {

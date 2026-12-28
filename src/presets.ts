@@ -243,6 +243,8 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2023,
     style: "road",
+    model: "teammachine",
+    paint: "#dedad0",
     drivetrain: { groupset: "shimano-105", rings: 0, cassette: "11-34" },
     params: {
       stack: 550,
