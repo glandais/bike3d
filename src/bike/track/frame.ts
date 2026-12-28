@@ -254,7 +254,7 @@ function addFork(frame: THREE.Group, rig: Rig, materials: Materials): void {
 }
 
 /** Axle with its nuts and locknuts, inner: half width between the drop-outs */
-function addAxle(
+export function addAxle(
   parent: THREE.Object3D,
   hub: THREE.Vector3,
   inner: number,

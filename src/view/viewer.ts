@@ -7,6 +7,7 @@ import {
 } from "../bike/bike.ts";
 import { SkinMaker } from "../bike/road/skin-maker.ts";
 import { v3 } from "../bike/shapes.ts";
+import type { SkinRequest } from "../bike/skins.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RideValues } from "../sim/road/ride.ts";
@@ -28,9 +29,10 @@ export class Viewer {
   /** The sliders may move several times per frame: built when drawn */
   private pending: BikeSpec | null = null;
   /** Until the new frame is ready, the previous bike is shown */
-  private readonly skinMaker = new SkinMaker<BikeSpec>((spec, skins) =>
-    this.show({ ...spec, skins }),
-  );
+  private readonly skinMaker = new SkinMaker<{
+    spec: BikeSpec;
+    job: SkinRequest;
+  }>(({ spec }, skins) => this.show({ ...spec, skins }));
   drawDuration = 0;
   /** Called when a double click on the bike moves the target of the camera */
   onTarget: () => void = () => {};
@@ -83,8 +85,9 @@ export class Viewer {
   }
 
   update(spec: BikeSpec): void {
-    if (this.bike.needsSkins(spec)) {
-      this.skinMaker.request(spec);
+    const job = this.bike.needsSkins(spec);
+    if (job) {
+      this.skinMaker.request({ spec, job });
       return;
     }
     this.skinMaker.cancel();

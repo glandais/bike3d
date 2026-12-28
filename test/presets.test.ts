@@ -46,6 +46,15 @@ test("the chain of the track presets fits their track ends", () => {
   }
 });
 
+test("the chain puts the wheel inside of the known track ends", () => {
+  for (const { name, chainring, sprocket, slot } of PRESETS) {
+    if (!slot) continue;
+    const middle = (slot.min + slot.max) / 2;
+    const { chainstay } = fitChain(chainring!, sprocket!, middle);
+    assert.ok(chainstay >= slot.min && chainstay <= slot.max, name);
+  }
+});
+
 test("the drivetrains of the road presets exist", () => {
   for (const { name, style, drivetrain } of PRESETS) {
     if (style !== "road") continue;

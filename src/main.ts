@@ -8,7 +8,7 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "./geometry.ts";
-import { prepareRoad } from "./bike/road/prepare.ts";
+import { prepareCarbon } from "./bike/road/prepare.ts";
 import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
 import { PRESETS, fitChain, slotAround } from "./presets.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
@@ -61,7 +61,7 @@ const drive = () => (state.style === "track" ? fixed : road);
 
 /** To call after each change of the dimensions */
 function update(): void {
-  const { params, paint } = bike();
+  const { params, paint, model } = bike();
   const { chainring } = state;
   parts = roadParts(state.road);
   geometry = computeGeometry(params);
@@ -75,6 +75,7 @@ function update(): void {
   }
   viewer.update({
     style: state.style,
+    model,
     params: { ...params },
     geometry,
     chainring,
@@ -141,33 +142,46 @@ function showFit(): void {
     !reachable || Math.abs(slack) < 0.005;
 }
 
+/** In the list of presets: a real bike whose geometry was changed */
+const CHANGED = "changed";
+
 function showPresets(): void {
+  const { preset, model } = bike();
+  const origin = PRESETS.find((p) => p.model === model);
+  // It is not the custom bike, which can still be chosen
+  const changed = !preset && origin;
   byId("preset").replaceChildren(
     new Option(`Custom ${state.style} bike`, ""),
+    ...(changed ? [new Option(`${origin.name}, modified`, CHANGED)] : []),
     ...PRESETS.filter(({ style }) => style === state.style).map(
       ({ name, size, year, kind }) =>
         new Option(`${name}, ${size} (${year}, ${kind})`, name),
     ),
   );
-  byId<HTMLSelectElement>("preset").value = bike().preset;
+  byId<HTMLSelectElement>("preset").value = changed ? CHANGED : preset;
 }
 
 /** Puts a real bike, with its drivetrain; an empty name restores the defaults */
 function applyPreset(name: string): void {
   const defaults = createState();
   const preset = PRESETS.find((p) => p.name === name);
-  const { params } = preset ?? defaults.bikes[state.style];
-  Object.assign(bike(), { params: { ...params }, preset: name });
+  const { params, paint } = preset ?? defaults.bikes[state.style];
+  const model = preset?.model ?? "custom";
+  // The paint which was chosen stays, but not the one of a real bike
+  if (preset?.paint || bike().model !== model) {
+    bike().paint = paint ?? defaults.bikes[state.style].paint;
+  }
+  Object.assign(bike(), { model, params: { ...params }, preset: name });
   if (preset?.chainring && preset.sprocket) {
-    const { chainring, sprocket } = preset;
+    const { chainring, sprocket, slot } = preset;
     const { links, chainstay } = fitChain(
       chainring,
       sprocket,
-      params.chainStay,
+      slot ? (slot.min + slot.max) / 2 : params.chainStay,
     );
     Object.assign(state, { chainring, sprocket, links, wear: 0 });
     bike().params.chainStay = chainstay;
-    state.slot = slotAround(params.chainStay);
+    state.slot = slot ? { ...slot } : slotAround(params.chainStay);
   } else if (state.style === "track") {
     const { chainring, sprocket, links, wear, slot } = defaults;
     Object.assign(state, { chainring, sprocket, links, wear, slot });
@@ -617,6 +631,6 @@ function frame(now: number): void {
 setupControls();
 restart();
 road.launch(state.rpm);
-prepareRoad();
+prepareCarbon();
 setupPanels((left, right) => viewer.setInsets(left, right));
 requestAnimationFrame(frame);

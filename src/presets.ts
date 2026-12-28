@@ -1,5 +1,6 @@
 import type { RoadDrivetrain } from "./groupsets.ts";
 import type { BikeStyle, GeometryParams } from "./geometry.ts";
+import type { AxleSlot, BikeModel } from "./state.ts";
 import { calculateChainstay } from "./finder/finder.ts";
 
 export interface Preset {
@@ -9,6 +10,11 @@ export interface Preset {
   year: number;
   style: BikeStyle;
   params: Readonly<GeometryParams>;
+  /** Drawn like the real one, with its paint; otherwise as the custom bike */
+  model?: BikeModel;
+  paint?: string;
+  /** Track ends, when they are known */
+  slot?: Readonly<AxleSlot>;
   /** Teeth, on a track bike */
   chainring?: number;
   sprocket?: number;
@@ -29,6 +35,10 @@ export const PRESETS: readonly Preset[] = [
     size: "M",
     year: 2020,
     style: "track",
+    model: "look-875",
+    paint: "#08090b",
+    // Its published chainstay is with the axle at the front, from photos
+    slot: { min: 380, max: 422 },
     chainring: 50,
     sprocket: 15,
     params: {

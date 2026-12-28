@@ -17,7 +17,8 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
   tires and cranks
 - Wheelbase, trail, front center and other deduced values, with warnings when
   something does not fit
-- Presets of ten real track and road bikes, from their published charts
+- Presets of ten real track and road bikes, from their published charts; the
+  Look 875 Madison RS is drawn like the real one: frame, fork, seatpost, cockpit
 
 ### Road drivetrain
 
@@ -81,8 +82,9 @@ Made with [three.js](https://threejs.org/), TypeScript and
   bike, `road/` has the derailleurs, and the chain which goes from a sprocket to
   another
 - `src/finder/`: chainring finder
-- `src/bike/`: procedural 3D parts, `track/` and `road/`; `sculpt.ts` makes the
-  forged and moulded ones from distance fields
+- `src/bike/`: procedural 3D parts, `track/`, `road/` and `look/` for the Look
+  875 Madison RS; `sculpt.ts` makes the forged and moulded ones from distance
+  fields
 - `src/view/`: studio, camera
 - `src/main.ts`, `src/state.ts`, `src/ui/`: state and controls
 

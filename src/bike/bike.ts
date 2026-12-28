@@ -5,12 +5,20 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "../geometry.ts";
-import type { AxleSlot } from "../state.ts";
+import type { AxleSlot, BikeModel } from "../state.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
 import type { Mechanism } from "../sim/road/mechanism.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { CHAIN_WIDTH, ChainView } from "./chain.ts";
+import { createLookCockpit } from "./look/cockpit.ts";
+import { createLookFrame } from "./look/frame.ts";
+import {
+  createLookSaddle,
+  createLookSeatpost,
+  lookSaddlePosition,
+} from "./look/seat.ts";
+import { lookGeometry } from "./look/skins.ts";
 import { createMaterials } from "./materials.ts";
 import {
   createHandlebar,
@@ -29,9 +37,9 @@ import {
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
 import { preparedSkins } from "./road/prepare.ts";
-import { type Skins, computeSkins } from "./road/skins.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { at } from "./shapes.ts";
+import { type SkinRequest, type Skins, sameSkins, skinsOf } from "./skins.ts";
 import {
   createTrackCrankset,
   createTrackPedal,
@@ -42,6 +50,7 @@ import { createTrackWheel } from "./track/wheel.ts";
 
 export interface BikeSpec {
   style: BikeStyle;
+  model: BikeModel;
   params: GeometryParams;
   geometry: BikeGeometry;
   /** Teeth, for a track bike */
@@ -55,7 +64,7 @@ export interface BikeSpec {
   /** Rear derailleur of a road bike */
   mechanism: Mechanism;
   paint: string;
-  /** Surfaces of the road frame, when they are already computed */
+  /** Surfaces of a carbon frame, when they are already computed */
   skins?: Skins;
 }
 
@@ -79,6 +88,31 @@ function free(object: THREE.Object3D) {
     if (o instanceof THREE.InstancedMesh) o.dispose();
     if (o instanceof THREE.Mesh) o.geometry.dispose();
   });
+}
+
+/** Frame of a track bike: the same wherever the wheel is in the track ends */
+function trackFrame({ model, params, geometry, slot }: BikeSpec) {
+  const rearmost = { ...params, chainStay: slot.max };
+  const frame = computeGeometry(rearmost);
+  const foremost = computeGeometry({ ...params, chainStay: slot.min });
+  return {
+    params: rearmost,
+    geometry: model === "custom" ? frame : lookGeometry(params, frame),
+    /** Of the wheel, from the rear of the track ends to their front */
+    travel: frame.bb.x - foremost.bb.x,
+    /** Of the frame, from the wheel at the rear to the wheel where it is */
+    shift: geometry.bb.x - frame.bb.x,
+  };
+}
+
+/** Which slow surfaces a bike needs, if any */
+export function skinRequest(spec: BikeSpec): SkinRequest | null {
+  if (spec.style === "road") {
+    return { model: "road", geometry: spec.geometry, travel: 0 };
+  }
+  if (spec.model === "custom") return null;
+  const { geometry, travel } = trackFrame(spec);
+  return { model: spec.model, geometry, travel };
 }
 
 /** Holds a part, which is only built again when what it depends on changes */
@@ -154,10 +188,12 @@ export class Bike extends THREE.Group {
     this.skeleton.frustumCulled = false;
   }
 
-  /** The surfaces of its frame take time to compute, better done elsewhere */
-  needsSkins({ style, geometry }: BikeSpec): boolean {
-    if (style !== "road" || this.spec?.style !== "road") return false;
-    return JSON.stringify(geometry) !== JSON.stringify(this.spec.geometry);
+  /** Surfaces of a new frame, which take time: better computed elsewhere */
+  needsSkins(spec: BikeSpec): SkinRequest | null {
+    const next = skinRequest(spec);
+    const shown = this.spec && skinRequest(this.spec);
+    if (!next || next.model !== shown?.model) return null;
+    return sameSkins(next, shown) ? null : next;
   }
 
   update(spec: BikeSpec): void {
@@ -196,21 +232,11 @@ export class Bike extends THREE.Group {
   }
 
   private updateTrack(spec: BikeSpec): void {
-    const { params: p, geometry: g, sprocket, slot } = spec;
+    const { params: p, sprocket } = spec;
     const m = this.materials;
-    // The frame is the same wherever the wheel is in the track ends
-    const rearmost = { ...p, chainStay: slot.max };
-    const frameGeometry = computeGeometry(rearmost);
-    const foremost = computeGeometry({ ...p, chainStay: slot.min });
-    const travel = frameGeometry.bb.x - foremost.bb.x;
-    this.frame.build(["track", rearmost, travel], () =>
-      only(createTrackFrame(m, rearmost, frameGeometry, travel)),
-    );
-    this.frame.position.x = g.bb.x - frameGeometry.bb.x;
+    if (spec.model === "custom") this.updateSteelFrame(spec);
+    else this.updateLookFrame(spec);
     this.rearAxle.build(["track"], () => only(createRearAxle(m)));
-    this.cockpit.build(["track"], () => only());
-    this.saddle.build(["track"], () => only());
-    this.seatpost.build(["track"], () => only());
     for (const wheel of [this.frontWheel, this.rearWheel]) {
       wheel.build(["track", p.tireWidth], () =>
         only(createTrackWheel(m, p.tireWidth)),
@@ -228,13 +254,46 @@ export class Bike extends THREE.Group {
     );
   }
 
+  /** Everything is on the frame: seatpost, saddle, stem and bar */
+  private updateSteelFrame(spec: BikeSpec): void {
+    const { params, geometry, travel, shift } = trackFrame(spec);
+    this.frame.build(["track", params, travel], () =>
+      only(createTrackFrame(this.materials, params, geometry, travel)),
+    );
+    this.frame.position.x = shift;
+    for (const slot of [this.cockpit, this.saddle, this.seatpost]) {
+      slot.build(["track"], () => only());
+    }
+  }
+
+  private updateLookFrame(spec: BikeSpec): void {
+    const { params: p, geometry: g, travel, shift } = trackFrame(spec);
+    const m = this.materials;
+    this.frame.build([spec.model, g, travel], () => {
+      const request = skinRequest(spec)!;
+      const skins = spec.skins ?? preparedSkins(request) ?? skinsOf(request);
+      return only(createLookFrame(m, g, skins, travel));
+    });
+    this.seatpost.build([spec.model, p], () =>
+      only(createLookSeatpost(m, p, g)),
+    );
+    this.cockpit.build([spec.model, g], () => only(createLookCockpit(m, g)));
+    this.saddle.build([spec.model], () => only(createLookSaddle(m)));
+    this.saddle.position.copy(at(lookSaddlePosition(p, g)));
+    this.saddle.position.x += shift;
+    this.cockpit.position.set(shift, 0, 0);
+    for (const slot of [this.frame, this.seatpost]) slot.position.x = shift;
+  }
+
   private updateRoad(spec: BikeSpec): void {
     const { params: p, geometry: g, parts, mechanism } = spec;
     const m = this.materials;
-    this.frame.position.x = 0;
+    this.frame.position.x = this.seatpost.position.x = 0;
     this.rearAxle.build(["road"], () => only());
     this.frame.build(["road", g], () => {
-      const { frame, fork } = spec.skins ?? preparedSkins(g) ?? computeSkins(g);
+      const request = skinRequest(spec)!;
+      const { frame, fork } =
+        spec.skins ?? preparedSkins(request) ?? skinsOf(request);
       return only(
         createRoadFrame(m, g, frame),
         createRoadFork(m, g, fork),

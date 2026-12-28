@@ -11,7 +11,11 @@ export interface AxleSlot {
   max: number;
 }
 
+/** What the frame and its cockpit look like; custom: the one of the style */
+export type BikeModel = "custom" | "look-875";
+
 export interface BikeState {
+  model: BikeModel;
   params: GeometryParams;
   paint: string;
   /** Name of the preset, empty once its geometry is changed */
@@ -51,11 +55,13 @@ export const createState = (style: BikeStyle = "track"): State => ({
   style,
   bikes: {
     track: {
+      model: "custom",
       params: { ...DEFAULT_PARAMS.track },
       paint: "#0b5563",
       preset: "",
     },
     road: {
+      model: "custom",
       params: { ...DEFAULT_PARAMS.road },
       paint: "#8a1c1c",
       preset: "",

@@ -2,6 +2,15 @@ import * as THREE from "three";
 
 const PIXELS = 128;
 
+/** Something else than a text to print, on a canvas of a height of PIXELS */
+export interface Drawing {
+  /** Different for each one */
+  name: string;
+  /** width / height */
+  aspect: number;
+  draw: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
+}
+
 interface Label {
   material: THREE.Material;
   /** width / height */
@@ -19,6 +28,18 @@ function createLabel(text: string, color: string, font: string): Label {
   ctx.textBaseline = "middle";
   ctx.fillStyle = color;
   ctx.fillText(text, 8, PIXELS * 0.54);
+  return toLabel(canvas);
+}
+
+function drawLabel({ aspect, draw }: Drawing): Label {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.min(2048, Math.round(2 * PIXELS * aspect));
+  canvas.height = 2 * PIXELS;
+  draw(canvas.getContext("2d")!, canvas.width, canvas.height);
+  return { ...toLabel(canvas), aspect };
+}
+
+function toLabel(canvas: HTMLCanvasElement): Label {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -39,11 +60,10 @@ function createLabel(text: string, color: string, font: string): Label {
 
 const labels = new Map<string, Label>();
 
-function getLabel(text: string, color: string, font: string): Label {
-  const key = [text, color, font].join("|");
+function getLabel(key: string, create: () => Label): Label {
   let label = labels.get(key);
   if (!label) {
-    label = createLabel(text, color, font);
+    label = create();
     labels.set(key, label);
   }
   return label;
@@ -65,13 +85,35 @@ export function decal(
   surface: (along: number, above: number) => THREE.Vector3,
   { height, color = "#fff", font = "bold $px sans-serif" }: DecalOptions,
 ): THREE.Mesh {
-  const { material, aspect } = getLabel(text, color, font);
-  const width = height * aspect;
+  const label = getLabel([text, color, font].join("|"), () =>
+    createLabel(text, color, font),
+  );
+  return print(label, surface, height, height * label.aspect);
+}
+
+/** Prints a drawing on a surface, stretched when a width is given */
+export function artwork(
+  drawing: Drawing,
+  surface: (along: number, above: number) => THREE.Vector3,
+  height: number,
+  width = height * drawing.aspect,
+): THREE.Mesh {
+  const label = getLabel(`drawing ${drawing.name}`, () => drawLabel(drawing));
+  return print(label, surface, height, width);
+}
+
+function print(
+  { material }: Label,
+  surface: (along: number, above: number) => THREE.Vector3,
+  height: number,
+  width: number,
+): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(
     width,
     height,
-    Math.ceil(aspect * 6),
-    8,
+    Math.ceil((width / height) * 6),
+    // Tall ones follow the round edges of the tubes
+    Math.max(8, Math.ceil(height / 2)),
   );
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {

@@ -1,14 +1,15 @@
 import { computeGeometry } from "../../geometry.ts";
 import { GROUPSETS, roadParts } from "../../groupsets.ts";
+import { PRESETS } from "../../presets.ts";
 import { RoadDrive } from "../../sim/road/drive.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import { createState } from "../../state.ts";
-import { Bike } from "../bike.ts";
+import { Bike, type BikeSpec, skinRequest } from "../bike.ts";
 import { moulds } from "../sculpt.ts";
+import { type Skins, skinsOf } from "../skins.ts";
 import type { Prepared } from "./prepare.ts";
-import { computeSkins } from "./skins.ts";
 
-/* Builds the road bikes once, only to keep their slow shapes */
+/* Builds the carbon bikes once, only to keep their slow shapes */
 
 // The labels are drawn on canvases, which are not kept
 Object.assign(self, {
@@ -18,16 +19,14 @@ Object.assign(self, {
 const state = createState("road");
 const { params, paint } = state.bikes.road;
 const geometry = computeGeometry(params);
-const skins = computeSkins(geometry);
-// Already useful when the road bike is wanted before the end
-self.postMessage({ geometry, skins, moulds: new Map() } satisfies Prepared);
 const bike = new Bike();
 
-function build(parts: RoadParts): void {
+function specOf(parts: RoadParts): BikeSpec {
   const drive = new RoadDrive();
   drive.configure(geometry, parts, state.road.ring, state.road.cog);
-  bike.update({
+  return {
     style: "road",
+    model: "custom",
     params,
     geometry,
     chainring: state.chainring,
@@ -36,8 +35,15 @@ function build(parts: RoadParts): void {
     parts,
     mechanism: drive.mechanism,
     paint,
-    skins,
-  });
+  };
+}
+
+/** Already useful when the bike is wanted before the end */
+function sendSkins(spec: BikeSpec): Skins {
+  const request = skinRequest(spec)!;
+  const skins = skinsOf(request);
+  self.postMessage({ request, skins, moulds: new Map() } satisfies Prepared);
+  return skins;
 }
 
 // Each shape as soon as it is done, for a page which does not wait for the end
@@ -48,7 +54,24 @@ moulds.set = (key, mould) => {
 };
 
 const first = roadParts(state.road);
-build(first);
+const road = specOf(first);
+const skins = sendSkins(road);
+bike.update({ ...road, skins });
+
+// The track bikes which have their own model
+for (const preset of PRESETS) {
+  const { style, model, slot } = preset;
+  if (style !== "track" || !model || !slot) continue;
+  const spec: BikeSpec = {
+    ...road,
+    style,
+    model,
+    slot,
+    params: { ...preset.params },
+    geometry: computeGeometry(preset.params),
+  };
+  bike.update({ ...spec, skins: sendSkins(spec) });
+}
 
 // Then the other derailleurs, for when another groupset is chosen
 const kind = ({ derailleur, control }: RoadParts) => derailleur + control;
@@ -57,6 +80,6 @@ for (const { id, usual } of GROUPSETS) {
   const parts = roadParts({ groupset: id, ...usual });
   if (done.has(kind(parts))) continue;
   done.add(kind(parts));
-  build(parts);
+  bike.update({ ...specOf(parts), skins });
 }
 self.postMessage("done");

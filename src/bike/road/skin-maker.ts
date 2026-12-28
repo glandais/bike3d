@@ -1,11 +1,10 @@
-import type { BikeGeometry } from "../../geometry.ts";
-import type { Skins } from "./skins.ts";
+import type { SkinRequest, Skins } from "../skins.ts";
 
 /**
- * Asks a worker for the surfaces of the road bike. The sliders are faster than
+ * Asks a worker for the surfaces of a carbon bike. The sliders are faster than
  * it: only the newest geometry waits for its turn.
  */
-export class SkinMaker<T extends { geometry: BikeGeometry }> {
+export class SkinMaker<T extends { job: SkinRequest }> {
   private readonly worker = new Worker(
     new URL("./skin-worker.ts", import.meta.url),
     { type: "module" },
@@ -32,7 +31,7 @@ export class SkinMaker<T extends { geometry: BikeGeometry }> {
     }
     this.current = request;
     this.cancelled = false;
-    this.worker.postMessage(request.geometry);
+    this.worker.postMessage(request.job);
   }
 
   /** What was asked is not wanted any more */
