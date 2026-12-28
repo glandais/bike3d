@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { v3 } from "../bike/shapes.ts";
+import { Backdrop } from "./backdrop.ts";
 import { Floor, type Stance } from "./floor.ts";
-
-const BACKGROUND = "#c9cdd1";
 
 /** Photo studio with soft boxes, only seen in the reflections */
 function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -73,7 +72,6 @@ export class Studio {
   private readonly floor: Floor;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-    scene.background = new THREE.Color(BACKGROUND);
     scene.environment = createEnvironment(renderer);
     scene.environmentIntensity = 0.62;
 
@@ -100,7 +98,7 @@ export class Studio {
     // Less ambient light on the floor gives deeper shadows
     this.floor.material.envMap = scene.environment;
     this.floor.material.envMapIntensity = 0.25;
-    scene.add(key, key.target, rim, this.floor);
+    scene.add(key, key.target, rim, new Backdrop(), this.floor);
   }
 
   /** Where the wheels touch the floor */

@@ -114,6 +114,8 @@ export class Floor extends THREE.Mesh<
       fragment,
       "opaque_fragment",
       `outgoingLight *= 1.0 - 0.92 * standing * max(hiddenBy(stance.x), hiddenBy(stance.y));
+// The light is on the bike
+outgoingLight *= mix(1.0, 0.6, smoothstep(500.0, 3200.0, length(vFloor)));
 #include <opaque_fragment>`,
     );
     shader.fragmentShader = fragment;
