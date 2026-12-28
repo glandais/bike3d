@@ -328,19 +328,36 @@ const TARGET_BOX = [
   [-1000, 1000],
 ];
 
+/** Of the zoom, in 1/16: the camera cannot be farther */
+const FARTHEST = -24;
+/** There are as many zooms as from -120 to 40 in the first links */
+const ZOOMS = 161;
+
+/**
+ * The first links stopped at 40, too far to see a link of the chain, and kept
+ * room for zooms which do not exist: the closest ones took their place.
+ */
+function codeZoom(io: Coder, zoom: number): number {
+  const steps = Math.round(zoom * 16);
+  const last = FARTHEST + ZOOMS - 1;
+  const kept = Math.min(Math.max(steps, FARTHEST), last);
+  const coded = codeNumber(io, kept > 40 ? kept - ZOOMS : kept, -120, 40);
+  return (coded < FARTHEST ? coded + ZOOMS : coded) / 16;
+}
+
 /** Within half a degree, 2% of the size, 1% of the image */
 function codeFreeView(io: Coder, view: FreeView): FreeView {
   const turn = ((Math.round(view.yaw) % 360) + 360) % 360;
   const yaw = io.digit(turn, 360);
   const pitch = codeNumber(io, view.pitch, 0, 90);
-  const zoom = codeNumber(io, view.zoom * 16, -120, 40) / 16;
+  const zoom = codeZoom(io, view.zoom);
   const named =
     typeof view.target === "string" ? VIEWS.indexOf(view.target) : FREE;
   const picked = io.pick(named, TARGET_WEIGHTS);
   if (picked < FREE) return { yaw, pitch, zoom, target: VIEWS[picked] };
   const point = typeof view.target === "string" ? [0, 0, 0] : view.target;
   // The closer the camera, the finer the steps
-  const step = Math.max(1, Math.round(20 / 2 ** zoom));
+  const step = zoom >= 4 ? 0.25 : Math.max(1, Math.round(20 / 2 ** zoom));
   const target = TARGET_BOX.map(([min, max], i) => {
     const count = Math.ceil((max - min) / step);
     const index = Math.round((point[i] - min) / step);

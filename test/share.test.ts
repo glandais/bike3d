@@ -220,6 +220,23 @@ test("the camera is given back, close to where it was", () => {
   assert.ok(text.length <= 6, text);
 });
 
+test("every zoom of the camera is given back", () => {
+  // From 7 m, to 7 cm on a narrow screen
+  for (let zoom = -1.45; zoom < 7; zoom += 0.05) {
+    const target = [-405.2, 330.7, 42.1] as [number, number, number];
+    const near = shared({ view: { yaw: 30, pitch: 7, zoom, target } });
+    const { view } = decode(encode(near))!;
+    assert.ok(typeof view === "object" && typeof view.target === "object");
+    assert.ok(Math.abs(view.zoom - zoom) <= 1 / 32 + 1e-9, `${zoom}`);
+    // Half a step when the camera is very close
+    const error = Math.max((0.01 * 1180) / 2 ** zoom, 0.125);
+    view.target.forEach((v, i) =>
+      assert.ok(Math.abs(v - target[i]) <= error, `${zoom}: ${v}`),
+    );
+    assert.deepEqual(decode(encode(shared({ view })))!.view, view);
+  }
+});
+
 test("the camera which follows the chain is not written", () => {
   const state = { ...createState(), followPin: true };
   const view = { yaw: 1, pitch: 2, zoom: 3, target: "side" as const };
