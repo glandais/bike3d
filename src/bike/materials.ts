@@ -126,7 +126,6 @@ export function createMaterials() {
     hood: standard("#1c1c1f", 0.7, 0),
     skinwall: standard("#b98a55", 0.8, 0),
     screen: standard("#23282b", 0.12, 0),
-    tanwall: standard("#8a6142", 0.75, 0),
     // Aluminium polished like a mirror, brighter than white in the dim studio
     silver: standard(new THREE.Color("#d4d6d8").multiplyScalar(1.15), 0.2),
     /** Thin lines painted around the lugs of the steel frame */

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RIM_RADIUS } from "../../geometry.ts";
-import { arcDecal, decal } from "../decals.ts";
+import { arcDecal, artwork, decal, type Drawing } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import type { BrakeRim } from "../metal/calipers.ts";
 import {
@@ -18,6 +18,7 @@ import {
   v3,
 } from "../shapes.ts";
 import { FRONT_ROTOR_Z, REAR_ROTOR_Z, ROTOR_RADIUS } from "./rotors.ts";
+import { createTreadMaterial } from "./tread.ts";
 
 /** Spokes of the same side crossed by each spoke */
 const CROSSINGS = 2;
@@ -74,61 +75,45 @@ const SPOKE_RADIUS = 1;
 export const polar = (r: number, a: number, z: number) =>
   v3(r * Math.cos(a), r * Math.sin(a), z);
 
-/** Shallow grooves of the tread, repeated around the tire */
-let grooves: THREE.CanvasTexture | null = null;
-function getGrooves(): THREE.CanvasTexture {
-  if (grooves) return grooves;
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, 64, 256);
-  ctx.strokeStyle = "#000";
-  ctx.lineWidth = 3;
-  ctx.lineCap = "round";
-  // Slanted on the shoulders, slick in the middle
-  for (const [x0, y0, x1, y1] of [
-    [8, 34, 34, 92],
-    [40, 18, 58, 66],
-    [40, 164, 14, 222],
-    [58, 190, 40, 238],
-  ]) {
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.stroke();
-  }
-  grooves = new THREE.CanvasTexture(canvas);
-  grooves.wrapS = THREE.RepeatWrapping;
-  grooves.repeat.x = 96;
-  grooves.anisotropy = 8;
-  return grooves;
-}
-
 const treads = new WeakMap<Materials, THREE.Material>();
 function treadMaterial(m: Materials): THREE.Material {
   let tread = treads.get(m);
   if (!tread) {
-    tread = new THREE.MeshStandardMaterial({
-      color: "#1b1b1d",
-      roughness: 0.8,
-      bumpMap: getGrooves(),
-      bumpScale: 1,
-    });
+    tread = createTreadMaterial();
     treads.set(m, tread);
   }
   return tread;
 }
 
+/** Printed on both sidewalls */
+interface TireMark {
+  text: string;
+  /** Of its middle, from the middle of the markings, in mm */
+  along: number;
+  /** Of the letters, for a tire of 30 mm */
+  height: number;
+  color: string;
+  font?: string;
+}
+
 export interface TireLook {
   casing: THREE.Material;
   tread: THREE.Material;
-  /** After the size */
-  name: string;
-  /** Of the markings */
-  color: string;
+  marks: TireMark[];
+  /** Where the markings are around the wheel */
+  angles: number[];
+  /** Grey bars on both sides of the markings */
+  bars?: boolean;
 }
+
+const BAR: Drawing = {
+  name: "tire bar",
+  aspect: 8,
+  draw: (ctx, width, height) => {
+    ctx.fillStyle = "#6f7276";
+    ctx.fillRect(0, 0, width, height);
+  },
+};
 
 export function addTire(part: Part, width: number, look: TireLook) {
   const r = width / 2;
@@ -139,7 +124,7 @@ export function addTire(part: Part, width: number, look: TireLook) {
     const a = 1 + ((2 * Math.PI - 2) * i) / 14;
     casing.push([center + (r - 0.7) * Math.cos(a), (r - 0.7) * Math.sin(a)]);
   }
-  part.solid(turned(casing, { segments: 100, crease: 1 }), look.casing);
+  part.solid(turned(casing, { segments: 240, crease: 1 }), look.casing);
 
   const half = 1.22;
   const tread: THREE.Vector2[] = [];
@@ -154,7 +139,7 @@ export function addTire(part: Part, width: number, look: TireLook) {
       ),
     );
   }
-  const band = new THREE.LatheGeometry(tread, 120);
+  const band = new THREE.LatheGeometry(tread, 240);
   band.rotateX(Math.PI / 2);
   part.solid(band, look.tread);
 
@@ -162,18 +147,28 @@ export function addTire(part: Part, width: number, look: TireLook) {
   const depth = (radius: number) =>
     Math.sqrt(Math.max(0, (r - 0.7) ** 2 - (radius - center) ** 2));
   if (width < 23) return;
+  const middle = center - r * 0.14;
+  const scale = Math.min(1, width / 30);
   for (const side of [1, -1] as const) {
-    for (const angle of [0.2]) {
-      part.add(
-        arcDecal(
-          `700×${Math.round(width)}C ${look.name}`,
-          angle,
-          center - r * 0.18,
-          side,
-          depth,
-          { height: Math.min(6, r * 0.42), color: look.color },
-        ),
-      );
+    for (const angle of look.angles) {
+      for (const start of look.bars ? [-112, 98] : []) {
+        const surface = (along: number, above: number) => {
+          const radius = middle + above;
+          const a = angle - (side * (start * scale + along)) / middle;
+          return polar(radius, a, side * (depth(radius) + 0.15));
+        };
+        part.add(artwork(BAR, surface, 3.4 * scale));
+      }
+      for (const { text, along, height, color, font } of look.marks) {
+        const place = angle - (side * along * scale) / middle;
+        part.add(
+          arcDecal(text, place, middle, side, depth, {
+            height: height * scale,
+            color,
+            font,
+          }),
+        );
+      }
     }
   }
 }
@@ -543,6 +538,31 @@ function addRotor(part: Part, m: Materials, z: number) {
   part.add(instanced(new THREE.CylinderGeometry(1, 1, 1, 6), m.black, notches));
 }
 
+/** Hot stamps of a Grand Prix 5000 */
+const ROAD_MARKS: TireMark[] = [
+  {
+    text: "Continental",
+    along: -65,
+    height: 8,
+    color: "#8e9195",
+    font: "bold $px serif",
+  },
+  {
+    text: "GRAND PRIX 5000 AS",
+    along: 0,
+    height: 11,
+    color: "#b4b7bb",
+    font: "italic 900 $px sans-serif",
+  },
+  {
+    text: "TR",
+    along: 51.5,
+    height: 6.5,
+    color: "#8e9195",
+    font: "italic 900 $px sans-serif",
+  },
+];
+
 export function createRoadWheel(
   m: Materials,
   position: "front" | "rear",
@@ -552,10 +572,11 @@ export function createRoadWheel(
   const hub = position === "front" ? FRONT_HUB : REAR_HUB;
   const part = new Part();
   addTire(part, tireWidth, {
-    casing: m.tanwall,
+    casing: m.rubber,
     tread: treadMaterial(m),
-    name: "TUBELESS",
-    color: "#33241a",
+    marks: ROAD_MARKS,
+    angles: [Math.PI / 2, -Math.PI / 2],
+    bars: true,
   });
   addRim(part, m, ROAD_RIM);
   addSpokes(part, m, hub, ROAD_RIM);

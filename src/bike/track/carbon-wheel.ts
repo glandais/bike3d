@@ -160,8 +160,15 @@ export function createCarbonTrackWheel(
   addTire(part, tireWidth, {
     casing: m.rubber,
     tread: m.tape,
-    name: "TRACK",
-    color: "#9a9da2",
+    marks: [
+      {
+        text: `700×${Math.round(tireWidth)}C TRACK`,
+        along: 0,
+        height: 6,
+        color: "#9a9da2",
+      },
+    ],
+    angles: [0.2],
   });
   addRim(part, m, RIM);
   addSpokes(part, m, hub, RIM);
