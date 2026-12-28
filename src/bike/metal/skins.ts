@@ -7,7 +7,14 @@ import {
 } from "../../geometry.ts";
 import { type Cut, Tube, blend } from "../road/blend.ts";
 import type { Skins } from "../road/skins.ts";
-import { carve, melt, polygonField, slab } from "../sculpt.ts";
+import {
+  type Solid,
+  barrel,
+  carve,
+  melt,
+  polygonField,
+  slab,
+} from "../sculpt.ts";
 import { at, curveThrough, splined, v3 } from "../shapes.ts";
 import {
   COVER,
@@ -47,6 +54,19 @@ interface Section {
 
 type Pair = [x: number, y: number];
 
+/** Vertical dropouts, from the axle */
+export interface Dropout {
+  /** The right one has the hanger of the derailleur */
+  right: Pair[];
+  left: Pair[];
+  /** Middle of its eyelet, and direction of the slot */
+  eyelet: Pair;
+  slot: Pair;
+  /** Middle, and half thickness */
+  z: number;
+  half: number;
+}
+
 export interface MetalShape {
   /** From the top to the bottom */
   head: Section;
@@ -69,7 +89,7 @@ export interface MetalShape {
   };
   /** From the track end; tire: room for wider ones */
   chainStay: Section & { rear: Pair; tire?: number };
-  trackEnd: {
+  trackEnd?: {
     /** Heights of its open end, above and below the axle */
     open: [top: number, bottom: number];
     /** Outline between them, from the axle at the front of the slot */
@@ -83,6 +103,8 @@ export interface MetalShape {
     edge?: number;
     fillet?: number;
   };
+  /** Instead of the track ends, for the wider hub of a road bike */
+  dropout?: Dropout;
   fork: (g: BikeGeometry) => Tube[];
 }
 
@@ -119,9 +141,11 @@ function stays(shape: MetalShape, g: BikeGeometry, travel: number) {
     radial: 36,
     samples: 100,
   });
+  const { dropout } = shape;
+  const end = dropout?.z ?? DROPOUT_Z;
   const seat = (side: number): TubeShape => ({
     curve: curveThrough([
-      at(along(seatRear, seatDir, -INSIDE), side * (DROPOUT_Z - 0.2)),
+      at(along(seatRear, seatDir, -INSIDE), side * (end - 0.2)),
       at(seatEnd, side * seatStay.top),
     ]),
     options: options(seatStay),
@@ -129,19 +153,29 @@ function stays(shape: MetalShape, g: BikeGeometry, travel: number) {
   // Around the tire, inside of the chainring, then outside of the sprocket
   const wide = chainStay.tire ?? 0;
   const length = distance(chainRear, chainEnd);
+  // The cassette is wider than a sprocket
+  const road = [
+    [-INSIDE, end - 0.2],
+    [4, end - 1],
+    [60, 66.5],
+    [165, 47.5],
+    [length - 85, 30.5],
+    [length, 21],
+  ] as const;
   const chain = (side: number): TubeShape => ({
     curve: curveThrough(
-      (
-        [
-          [-INSIDE, DROPOUT_Z - 0.6],
-          [6, 59.6],
-          [36, 56.5],
-          [90, 47.5 + 0.4 * wide],
-          [length - 184, 36 + wide],
-          [length - 111, 29.4 + wide],
-          [length - 54, 25.8 + 0.5 * wide],
-          [length, 20],
-        ] as const
+      (dropout
+        ? road
+        : ([
+            [-INSIDE, DROPOUT_Z - 0.6],
+            [6, 59.6],
+            [36, 56.5],
+            [90, 47.5 + 0.4 * wide],
+            [length - 184, 36 + wide],
+            [length - 111, 29.4 + wide],
+            [length - 54, 25.8 + 0.5 * wide],
+            [length, 20],
+          ] as const)
       ).map(([d, z]) => at(along(chainRear, chainDir, d), side * z)),
     ),
     options: options(chainStay),
@@ -159,9 +193,87 @@ export function wholeStays(shape: MetalShape, g: BikeGeometry, travel: number) {
   };
 }
 
+/** Right chain stay of a road frame, from its dropout */
+export function chainStayOf(shape: MetalShape, g: BikeGeometry): Tube {
+  const { curve, options } = stays(shape, g, 0).chain(1);
+  return new Tube(curve, options);
+}
+
 /** How far a point is from another one along a direction */
 const ahead = (from: Point, dir: Point, x: number, y: number) =>
   (x - from.x) * dir.x + (y - from.y) * dir.y;
+
+/** The start of both stays */
+const startOf = (tubes: Tube[], fillet: number): Solid =>
+  melt(
+    fillet,
+    ...tubes.map(
+      (tube) => (x: number, y: number, z: number) =>
+        tube.distance(x, y, z) - COVER,
+    ),
+  );
+
+/** Dropout of a road bike, on the right even for the shape of the left one */
+function dropoutPlate(
+  shape: MetalShape,
+  g: BikeGeometry,
+  { eyelet, slot, z, half, ...sides }: Dropout,
+  side: "right" | "left",
+): THREE.BufferGeometry {
+  const { chain, seat, chainRear, chainDir, seatRear, seatDir } = stays(
+    shape,
+    g,
+    0,
+  );
+  const both = startOf(
+    [seat(1), chain(1)].map((s) => new Tube(s.curve, s.options)),
+    3,
+  );
+  const outline = sides[side];
+  const [ex, ey] = eyelet;
+  const [z0, z1] = [z - half, z + half];
+  const plate = melt(
+    2,
+    slab(polygonField(outline, 2), z0, z1, 1),
+    barrel([ex, ey, z0], [ex, ey, z1], 5.4, 1),
+  );
+  const [dx, dy] = slot;
+  const open = polygonField(
+    (
+      [
+        [0, SLOT],
+        [40, SLOT],
+        [40, -SLOT],
+        [0, -SLOT],
+      ] as const
+    ).map(([a, b]): Pair => [a * dx - b * dy, a * dy + b * dx]),
+    0.1,
+  );
+  const ys = outline.map(([, y]) => y);
+  return mouldTrackEnd({
+    solid: carve(
+      0.7,
+      melt(3, plate, both),
+      slab(open, 20, 100, 0.1),
+      barrel([0, 0, 20], [0, 0, 100], SLOT, 0.1),
+      barrel([ex, ey, 20], [ex, ey, 100], 2.4, 0.1),
+    ),
+    stays: both,
+    beyond: (x, y) =>
+      Math.max(
+        ahead(seatRear, seatDir, x, y),
+        ahead(chainRear, chainDir, x, y),
+      ) - JOINT,
+    bounds: [
+      ex - 9,
+      Math.min(...ys, chainRear.y - 20) - 4,
+      z - 16,
+      chainRear.x + JOINT + 16,
+      seatRear.y + 34,
+      z + 16,
+    ],
+  });
+}
 
 /** Right track end: a plate welded to the stays */
 function trackEnd(
@@ -183,14 +295,8 @@ function trackEnd(
     edge = 1.5,
     fillet = 3,
     windows = [],
-  } = shape.trackEnd;
-  const both = melt(
-    fillet,
-    ...tubes.map(
-      (tube) => (x: number, y: number, z: number) =>
-        tube.distance(x, y, z) - COVER,
-    ),
-  );
+  } = shape.trackEnd!;
+  const both = startOf(tubes, fillet);
   const rear = edge - SLOT_BEHIND;
   const field = polygonField(
     [
@@ -352,6 +458,12 @@ export function computeMetalSkins(
     z = 0,
   ): Cut => ({ center: at(p, z), normal, radius });
   const round = others.head.halfSize + 4;
+  const { dropout } = shape;
+  const [right, left] = dropout
+    ? (["right", "left"] as const).map((side) =>
+        dropoutPlate(shape, g, dropout, side),
+      )
+    : [trackEnd(shape, g, travel)];
   return {
     frame: withBothSides(
       blend(
@@ -364,7 +476,8 @@ export function computeMetalSkins(
           flat(g.bb, v3(0, 0, -1), shape.shell + 14, -SHELL_Z),
         ],
       ),
-      trackEnd(shape, g, travel),
+      right,
+      left,
     ),
     fork: blend(shape.fork(g), [flat(g.c, up, 50)]),
   };

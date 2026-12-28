@@ -214,6 +214,8 @@ interface BrakePlace {
   /** Away from the frame, and up from the pads to the bolt */
   out: THREE.Vector3;
   up: THREE.Vector3;
+  /** Towards the cable */
+  side: THREE.Vector3;
   /** Where the housing ends */
   cable: THREE.Vector3;
   reach: number;
@@ -224,6 +226,7 @@ function brakePlace(
   out: Point,
   up: Point,
   axle: Point,
+  turned: boolean,
 ): BrakePlace {
   const reach = Math.max(
     30,
@@ -231,24 +234,31 @@ function brakePlace(
   );
   const [o, u] = [v3(out.x, out.y), v3(up.x, up.y)];
   const side = u.clone().cross(o);
+  if (turned) side.negate();
   const cable = at(bolt)
     .addScaledVector(side, 37)
     .addScaledVector(u, 36)
     .addScaledVector(o, 8);
-  return { bolt: at(bolt), out: o, up: u, cable, reach };
+  return { bolt: at(bolt), out: o, up: u, side, cable, reach };
 }
 
 /** On the crown of the fork; ahead: its front face */
-function frontBrake(g: BikeGeometry, below: number, ahead: number): BrakePlace {
+function frontBrake(
+  g: BikeGeometry,
+  below: number,
+  ahead: number,
+  turned: boolean,
+): BrakePlace {
   const bolt = along(along(g.c, g.steerAxis, below), g.steerNormal, ahead);
   const up = { x: -g.steerAxis.x, y: -g.steerAxis.y };
-  return brakePlace(bolt, g.steerNormal, up, g.f);
+  return brakePlace(bolt, g.steerNormal, up, g.f, turned);
 }
 
 /** On a bridge between the seat stays, for an axle in its track ends */
 function rearBrake(
   [right, left]: Tube[],
   axle: Point,
+  turned: boolean,
 ): BrakePlace & { ends: [THREE.Vector3, THREE.Vector3] } {
   // Above the tire
   let [a, b] = [0, 1];
@@ -265,7 +275,7 @@ function rearBrake(
   const dir = right.point(1, 0).axis.sub(right.point(0, 0).axis).setZ(0);
   dir.normalize();
   const out = { x: -dir.y, y: dir.x };
-  const place = brakePlace(along(ends[0], out, 9), out, dir, axle);
+  const place = brakePlace(along(ends[0], out, 9), out, dir, axle, turned);
   return { ...place, ends };
 }
 
@@ -292,10 +302,27 @@ function addBridge(
   );
 }
 
+/** Triangles seen from outside once their group is a mirror image */
+function turnOver(group: THREE.Group): void {
+  for (const mesh of group.children) {
+    if (!(mesh instanceof THREE.Mesh)) continue;
+    const { attributes } = mesh.geometry as THREE.BufferGeometry;
+    for (const { array, itemSize } of Object.values(attributes)) {
+      const before = array.slice();
+      for (let i = 0; i < array.length; i += 3 * itemSize) {
+        for (let k = 0; k < itemSize; k++) {
+          array[i + itemSize + k] = before[i + 2 * itemSize + k];
+          array[i + 2 * itemSize + k] = before[i + itemSize + k];
+        }
+      }
+    }
+  }
+}
+
 function addBrake(
   group: THREE.Group,
   m: Materials,
-  { bolt, out, up, reach }: BrakePlace,
+  { bolt, out, up, side, reach }: BrakePlace,
   /** Length of the spacer between the frame and the brake */
   spacer = 0,
 ): void {
@@ -304,7 +331,7 @@ function addBrake(
     const ends = line(v3(0, 0, -spacer - 2), v3(0, 0, 4.5));
     addMesh(brake, sweep(ends, 6.4, { sides: 28 }), m.polished);
   }
-  const side = up.clone().cross(out);
+  if (up.clone().cross(out).dot(side) < 0) turnOver(brake);
   brake.applyMatrix4(
     new THREE.Matrix4().makeBasis(side, up, out).setPosition(bolt),
   );
@@ -320,9 +347,11 @@ export function addRimBrakes(
   seatStays: Tube[],
   /** Middle of the track ends */
   axle: Point,
+  /** With the cables on the other side */
+  turned = false,
 ): { front: BrakePlace; rear: BrakePlace } {
-  const front = frontBrake(g, crown.below, crown.fore + 13);
-  const { ends, ...rear } = rearBrake(seatStays, axle);
+  const front = frontBrake(g, crown.below, crown.fore + 13, turned);
+  const { ends, ...rear } = rearBrake(seatStays, axle, turned);
   addBridge(group, m, ends, rear.out);
   addBrake(group, m, front, 12);
   addBrake(group, m, rear);

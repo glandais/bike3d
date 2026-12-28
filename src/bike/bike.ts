@@ -330,26 +330,28 @@ export class Bike extends THREE.Group {
       this.saddle.build(["road"], () => only(createSaddle(m)));
       this.saddle.position.copy(at(saddlePosition(p, g)));
     }
-    this.frontWheel.build(["road", p.tireWidth], () =>
-      only(createRoadWheel(m, "front", p.tireWidth)),
+    const discs = !model?.rimBrakes;
+    this.frontWheel.build(["road", p.tireWidth, discs], () =>
+      only(createRoadWheel(m, "front", p.tireWidth, discs)),
     );
-    this.rearWheel.build(["road", p.tireWidth], () =>
-      only(createRoadWheel(m, "rear", p.tireWidth)),
+    this.rearWheel.build(["road", p.tireWidth, discs], () =>
+      only(createRoadWheel(m, "rear", p.tireWidth, discs)),
     );
     this.sprocket.build(["road", parts], () => only(createCassette(m, parts)));
     this.pedals.forEach((slot, i) =>
       slot.build(["road"], () => only(createRoadPedal(m, i ? -1 : 1))),
     );
-    this.rearDerailleur.build([parts, mechanism], () => {
-      const view = new RearDerailleurView(m, parts, mechanism);
+    const port = model?.port?.(g);
+    this.rearDerailleur.build([parts, mechanism, port], () => {
+      const view = new RearDerailleurView(m, parts, mechanism, port);
       return { objects: [view], extra: view };
     });
     const { seatAxis } = g;
     this.frontDerailleur.position.copy(at(g.bb));
-    const braze = !!model?.braze;
-    this.frontDerailleur.build([parts, seatAxis, braze], () => {
+    const held = { braze: model?.braze, tube: model?.seatTube };
+    this.frontDerailleur.build([parts, seatAxis, held], () => {
       if (parts.chainrings.length < 2) return { objects: [], extra: null };
-      const view = new FrontDerailleurView(m, parts, g, braze);
+      const view = new FrontDerailleurView(m, parts, g, held);
       return { objects: [view], extra: view };
     });
   }

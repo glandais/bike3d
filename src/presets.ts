@@ -267,6 +267,8 @@ export const PRESETS: readonly Preset[] = [
     size: "56",
     year: 2017,
     style: "road",
+    model: "pacer",
+    paint: "#a90f18",
     drivetrain: { groupset: "shimano-tiagra", rings: 0, cassette: "12-28" },
     params: {
       stack: 556,

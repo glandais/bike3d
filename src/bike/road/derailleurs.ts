@@ -52,6 +52,11 @@ const { smoothstep } = THREE.MathUtils;
 /** Where the housing leaves the dropout, behind and above the axle */
 const PORT_AXIS = v3(-0.766, 0.643, 0.12).normalize();
 const PORT = v3(-11.2, 9.4, 78.3);
+/** Start of the housing on a frame, from the rear axle */
+export interface Port {
+  point: THREE.Vector3;
+  axis: THREE.Vector3;
+}
 /** Straight part of the housing, in its ferrules */
 const HELD = 8;
 
@@ -88,6 +93,7 @@ export class RearDerailleurView extends Part {
   private readonly cage = new Part();
   private readonly pulleys: [THREE.Object3D, THREE.Object3D];
   private readonly mechanism: Mechanism;
+  private readonly port: Port;
   private readonly fixed: THREE.Vector3;
   private readonly stroke: THREE.Vector3;
   /** Axis of the pivots of the links */
@@ -97,8 +103,14 @@ export class RearDerailleurView extends Part {
   /** Bare cable, from the body to a point of the outer link */
   private cable?: { wire: THREE.Mesh; start: THREE.Vector3; to: THREE.Vector3 };
 
-  constructor(m: Materials, parts: RoadParts, mechanism: Mechanism) {
+  constructor(
+    m: Materials,
+    parts: RoadParts,
+    mechanism: Mechanism,
+    port: Port = { point: PORT, axis: PORT_AXIS },
+  ) {
     super();
+    this.port = port;
     this.mechanism = mechanism;
     this.fixed = v3(...mechanism.fixed);
     this.stroke = v3(...mechanism.stroke);
@@ -158,34 +170,35 @@ export class RearDerailleurView extends Part {
     radius: number,
     limits: Limits,
   ): void {
-    const port = PORT.clone().addScaledVector(PORT_AXIS, HELD);
+    const { point, axis } = this.port;
+    const port = point.clone().addScaledVector(axis, HELD);
     const held = end.clone().addScaledVector(out, HELD);
     const { points } = cutHousing(
-      { point: port.toArray(), direction: PORT_AXIS.toArray() },
+      { point: port.toArray(), direction: axis.toArray() },
       { point: held.toArray(), direction: out.clone().negate().toArray() },
       limits,
     );
     // Straight in the ferrules
-    const curve = curveThrough([PORT, ...points.map((p) => v3(...p)), end]);
+    const curve = curveThrough([point, ...points.map((p) => v3(...p)), end]);
     this.solid(
       sweep(curve, { section: ellipse(radius), segments: 96, radial: 12 }),
       m.rubber,
     );
     const sleeve = (
       p: THREE.Vector3,
-      axis: THREE.Vector3,
+      dir: THREE.Vector3,
       [a, b]: [number, number],
       r: number,
     ) =>
       rod(
-        p.clone().addScaledVector(axis, a),
-        p.clone().addScaledVector(axis, b),
+        p.clone().addScaledVector(dir, a),
+        p.clone().addScaledVector(dir, b),
         r,
       );
     this.solid(sleeve(end, out, [-3, HELD - 2], radius + 0.8), m.black);
-    this.solid(sleeve(PORT, PORT_AXIS, [-3, HELD - 2], 3.1), m.black);
+    this.solid(sleeve(point, axis, [-3, HELD - 2], 3.1), m.black);
     // Boss of the frame around it
-    this.solid(sleeve(PORT, PORT_AXIS, [-5, 2], 4.2), m.paint);
+    this.solid(sleeve(point, axis, [-5, 2], 4.2), m.paint);
   }
 
   /** Housing, then the bare cable */
@@ -296,11 +309,21 @@ export class FrontDerailleurView extends Part {
   private readonly start = v3(0, 0, 12);
 
   private readonly braze: boolean;
+  private readonly tube: number;
 
-  /** braze: held by a hanger of the frame, without a clamp */
-  constructor(m: Materials, parts: RoadParts, g: BikeGeometry, braze = false) {
+  /**
+   * braze: held by a hanger of the frame, without a clamp; tube: radius of the
+   * seat tube in this clamp
+   */
+  constructor(
+    m: Materials,
+    parts: RoadParts,
+    g: BikeGeometry,
+    { braze = false, tube = 16.6 }: { braze?: boolean; tube?: number } = {},
+  ) {
     super();
     this.braze = braze;
+    this.tube = tube;
     const { style, control, chainrings } = parts;
     const ring = chainrings[chainrings.length - 1];
     const radius = pitchRadius(ring.teeth) + 6;
@@ -578,7 +601,7 @@ export class FrontDerailleurView extends Part {
       .setPosition(x * height, y * height, 0);
     const held = body.clone().applyMatrix4(frame.clone().invert());
     const part = keep(
-      `clamp ${this.braze} ${held.toArray().map((c) => c.toFixed(2))}`,
+      `clamp ${this.braze} ${this.tube} ${held.toArray().map((c) => c.toFixed(2))}`,
       () => {
         const clamp = new Part();
         const out = v3(held.x, held.y, 0).normalize();
@@ -616,13 +639,13 @@ export class FrontDerailleurView extends Part {
           0.6,
           melt(
             2.5,
-            barrel([0, 0, -6], [0, 0, 6], 20.2, 1.4),
+            barrel([0, 0, -6], [0, 0, 6], this.tube + 3.6, 1.4),
             barrel(on(ear(23.5, -5)), on(ear(23.5, 5)), 5, 0.8),
             pill(on(out.clone().multiplyScalar(19)), held.toArray(), 5),
             // Behind the body
             plate,
           ),
-          barrel([0, 0, -20], [0, 0, 20], 16.6, 0.2),
+          barrel([0, 0, -20], [0, 0, 20], this.tube, 0.2),
           // Slot between the ears
           (px, py, pz) =>
             Math.max(

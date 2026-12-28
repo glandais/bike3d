@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import type { BikeGeometry, GeometryParams, Point } from "../geometry.ts";
 import type { Materials } from "./materials.ts";
 import type { Finish } from "./metal/model.ts";
+import type { Port } from "./road/derailleurs.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Skins } from "./road/skins.ts";
 
@@ -21,4 +22,10 @@ export interface RoadModel {
   saddlePosition: (p: GeometryParams, g: BikeGeometry) => Point;
   /** The front derailleur is on a hanger of the frame, not on a clamp */
   braze?: boolean;
+  /** Radius of the seat tube in this clamp, when it is not the usual one */
+  seatTube?: number;
+  /** Brakes on the rims: there are no discs on the wheels */
+  rimBrakes?: boolean;
+  /** Where the housing of the rear derailleur starts, from the rear axle */
+  port?: (g: BikeGeometry) => Port;
 }

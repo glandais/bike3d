@@ -123,7 +123,7 @@ export const MODELS: Record<BikeStyle, BikeModel[]> = {
     "big-block",
     "steamroller",
   ],
-  road: ["custom", "tarmac-sl8", "venge", "scultura", "teammachine"],
+  road: ["custom", "tarmac-sl8", "venge", "scultura", "teammachine", "pacer"],
 };
 
 /** Limits of the geometry, as wide as the sliders and the presets */

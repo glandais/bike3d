@@ -116,15 +116,16 @@ export function mouldTrackEnd({
   return geometry;
 }
 
-/** Adds a mesh and its mirror image on the left to a surface */
+/** Adds a mesh and the mirror image of another one, or its own, to a surface */
 export function withBothSides(
   { positions, normals, index }: Surface,
   geometry: THREE.BufferGeometry,
+  other = geometry,
 ): Surface {
   const count = positions.length / 3;
   const added = geometry.getAttribute("position").count;
   const mirrored = (name: string) =>
-    Array.from(geometry.getAttribute(name).array, (v, i) =>
+    Array.from(other.getAttribute(name).array, (v, i) =>
       i % 3 === 2 ? -v : v,
     );
   const join = (before: Float32Array, name: string) =>
@@ -134,10 +135,11 @@ export function withBothSides(
       ...mirrored(name),
     ]);
   const right = Array.from(geometry.index!.array, (i) => count + i);
-  const left = right.map((_, i) => {
+  const turned = other.index!.array;
+  const left = Array.from(turned, (_, i) => {
     // The other way around
     const k = i % 3;
-    return right[k === 0 ? i : k === 1 ? i + 1 : i - 1] + added;
+    return turned[k === 0 ? i : k === 1 ? i + 1 : i - 1] + count + added;
   });
   return {
     positions: join(positions, "position"),

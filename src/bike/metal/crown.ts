@@ -12,7 +12,24 @@ export interface CrownLugs {
   /** Points ahead and behind too */
   corners?: number;
   thickness?: number;
+  /** Outline of the flat ends of the blades around the axle, and its radii */
+  tip?: [x: number, y: number, r: number][];
 }
+
+const TIP: NonNullable<CrownLugs["tip"]> = [
+  [-7, 38, 3],
+  [6, 38, 3],
+  [8, 16, 6],
+  [10.5, 4, 4],
+  [10.5, -8, 3],
+  [5, -11, 1.4],
+  [4.8, 0, 4.4],
+  [-4.8, 0, 4.4],
+  [-5, -11, 1.4],
+  [-10.5, -8, 3],
+  [-10.5, 4, 4],
+  [-8, 16, 6],
+];
 
 /** Pointed sockets of the crown around the blades, and their flat ends */
 export function addCrown(
@@ -20,7 +37,7 @@ export function addCrown(
   g: BikeGeometry,
   { paint }: Materials,
   shape: CrownFork,
-  { length, point, corners = 0, thickness = 1.8 }: CrownLugs,
+  { length, point, corners = 0, thickness = 1.8, tip = TIP }: CrownLugs,
 ): void {
   const start = shape.top ? shape.top + 0.3 : shape.crown.below + 2;
   const size = (sizes: CrownFork["fore"]) => sizes[0][1];
@@ -43,20 +60,7 @@ export function addCrown(
     addMesh(group, body, paint);
 
     // Around the axle, seen from the side; the slot is open downwards
-    const tip = rounded([
-      [-7, 38, 3],
-      [6, 38, 3],
-      [8, 16, 6],
-      [10.5, 4, 4],
-      [10.5, -8, 3],
-      [5, -11, 1.4],
-      [4.8, 0, 4.4],
-      [-4.8, 0, 4.4],
-      [-5, -11, 1.4],
-      [-10.5, -8, 3],
-      [-10.5, 4, 4],
-      [-8, 16, 6],
-    ]);
+    const outline = rounded(tip);
     const [z0, z1] = [50, 56].map((z) => side * z).sort((a, b) => a - b);
     const end = blade
       .at(blade.length - 30)
@@ -66,6 +70,6 @@ export function addCrown(
     const place = new THREE.Matrix4()
       .makeBasis(v3(end.y, -end.x), end, v3(0, 0, 1))
       .setPosition(at(g.f));
-    addMesh(group, plate(tip, z0, z1, 0.8, 10).applyMatrix4(place), paint);
+    addMesh(group, plate(outline, z0, z1, 0.8, 10).applyMatrix4(place), paint);
   }
 }

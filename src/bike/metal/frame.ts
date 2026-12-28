@@ -30,6 +30,8 @@ export interface FrameParts {
   brakeHole?: [below: number, ahead: number];
   /** Length of the screws which pull the axle, ahead of the steel plates */
   puller?: number;
+  /** Instead of the front one with its track nuts */
+  axles?: (group: THREE.Group) => void;
   marks: (frame: Printer, fork: Printer, tubes: MetalTubes) => void;
   /** Anything else */
   more?: (group: THREE.Group, tubes: MetalTubes) => void;
@@ -59,7 +61,7 @@ export function createMetalFrame(
   );
 
   const details = new THREE.Group();
-  if (shape.trackEnd.insert) {
+  if (shape.trackEnd?.insert) {
     addTrackEnds(details, travel, materials, {
       puller: parts.puller ?? 0,
       plates: "brushed",
@@ -68,7 +70,8 @@ export function createMetalFrame(
   addShell(details, g, shape.shell, materials);
   addSeatClamp(details, g, post, materials);
   parts.headset(details, g, materials);
-  addAxle(details, at(g.f), FORK_INSIDE, FORK_TIP, materials);
+  if (parts.axles) parts.axles(details);
+  else addAxle(details, at(g.f), FORK_INSIDE, FORK_TIP, materials);
   const add = (tube: Tube, d: number, angle: number) => {
     if (d > tube.length - 90) return;
     const { axis, out } = tube.point(d / tube.length, angle);

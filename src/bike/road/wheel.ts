@@ -491,6 +491,7 @@ export function createRoadWheel(
   m: Materials,
   position: "front" | "rear",
   tireWidth: number,
+  rotor = true,
 ): Part {
   const hub = position === "front" ? FRONT_HUB : REAR_HUB;
   const part = new Part();
@@ -498,6 +499,6 @@ export function createRoadWheel(
   addRim(part, m);
   addSpokes(part, m, hub);
   addHub(part, m, hub);
-  addRotor(part, m, hub.rotorZ);
+  if (rotor) addRotor(part, m, hub.rotorZ);
   return part;
 }
