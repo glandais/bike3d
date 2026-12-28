@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { HIDDEN, receiveOcclusion, unbury } from "../src/bike/occlusion.ts";
+import {
+  HIDDEN,
+  receiveOcclusion,
+  unbury,
+  copyMaterial,
+} from "../src/bike/occlusion.ts";
 import { modelOf } from "../src/cad/model.ts";
 import { viewDirection } from "../src/view/occlusion.ts";
 
@@ -70,4 +75,14 @@ test("the exported file does not hold the shade", () => {
   assert.equal(copy.geometry.hasAttribute(HIDDEN), false);
   assert.equal(copy.geometry.attributes.position, geometry.attributes.position);
   assert.ok(geometry.hasAttribute(HIDDEN));
+});
+
+test("the copy of a material which is shaded is not changed twice", () => {
+  const material = new THREE.MeshStandardMaterial();
+  receiveOcclusion(material);
+  const copy = copyMaterial(material);
+  // Again, for the next bike
+  receiveOcclusion(copy);
+  assert.equal(copy.onBeforeCompile, material.onBeforeCompile);
+  assert.equal(copy.customProgramCacheKey(), material.customProgramCacheKey());
 });

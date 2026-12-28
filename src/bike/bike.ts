@@ -22,7 +22,7 @@ import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
 import { MotionBlur } from "./motion.ts";
-import { receiveOcclusion, type Shaded } from "./occlusion.ts";
+import { copyMaterial, receiveOcclusion, type Shaded } from "./occlusion.ts";
 import type { RoadModel } from "./road-model.ts";
 import {
   createHandlebar,
@@ -406,11 +406,7 @@ export class Bike extends THREE.Group {
     if ([...copies.values()].includes(material)) return material;
     let copy = copies.get(material);
     if (!copy) {
-      copy = material.clone();
-      copy.onBeforeCompile = material.onBeforeCompile;
-      copy.customProgramCacheKey = material.customProgramCacheKey;
-      // The same object: the paint may change
-      if ("color" in material) Object.assign(copy, { color: material.color });
+      copy = copyMaterial(material);
       copies.set(material, copy);
     }
     return copy;

@@ -49,6 +49,18 @@ varying float vHidden;
   material.customProgramCacheKey = () => `occlusion ${key}`;
 }
 
+/** Another material with the same look; it receives the same shade */
+export function copyMaterial(material: THREE.Material): THREE.Material {
+  const copy = material.clone();
+  copy.onBeforeCompile = material.onBeforeCompile;
+  copy.customProgramCacheKey = material.customProgramCacheKey;
+  // The same object: the paint may change
+  if ("color" in material) Object.assign(copy, { color: material.color });
+  // Its code was already changed: twice would not compile
+  if (ready.has(material)) ready.add(copy);
+  return copy;
+}
+
 /** Hidden more than this: inside another part */
 const BURIED = 250;
 /** Of triangles, from the surface to the inside of a part */
