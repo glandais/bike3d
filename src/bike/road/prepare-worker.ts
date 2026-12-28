@@ -4,7 +4,7 @@ import { RoadDrive } from "../../sim/road/drive.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import { createState } from "../../state.ts";
 import { Bike } from "../bike.ts";
-import { type Mould, moulds } from "../sculpt.ts";
+import { moulds } from "../sculpt.ts";
 import type { Prepared } from "./prepare.ts";
 import { computeSkins } from "./skins.ts";
 
@@ -19,6 +19,8 @@ const state = createState("road");
 const { params, paint } = state.bikes.road;
 const geometry = computeGeometry(params);
 const skins = computeSkins(geometry);
+// Already useful when the road bike is wanted before the end
+self.postMessage({ geometry, skins, moulds: new Map() } satisfies Prepared);
 const bike = new Bike();
 
 function build(parts: RoadParts): void {
@@ -38,26 +40,23 @@ function build(parts: RoadParts): void {
   });
 }
 
-const sent = new Set<string>();
-
-/** The shapes which the page does not have yet */
-function added(): Map<string, Mould> {
-  const fresh = new Map([...moulds].filter(([key]) => !sent.has(key)));
-  for (const key of fresh.keys()) sent.add(key);
-  return fresh;
-}
+// Each shape as soon as it is done, for a page which does not wait for the end
+const keep = moulds.set.bind(moulds);
+moulds.set = (key, mould) => {
+  self.postMessage({ moulds: new Map([[key, mould]]) } satisfies Prepared);
+  return keep(key, mould);
+};
 
 const first = roadParts(state.road);
 build(first);
-self.postMessage({ geometry, skins, moulds: added() } satisfies Prepared);
 
 // Then the other derailleurs, for when another groupset is chosen
-const done = new Set([first.derailleur]);
+const kind = ({ derailleur, control }: RoadParts) => derailleur + control;
+const done = new Set([kind(first)]);
 for (const { id, usual } of GROUPSETS) {
   const parts = roadParts({ groupset: id, ...usual });
-  if (done.has(parts.derailleur)) continue;
-  done.add(parts.derailleur);
+  if (done.has(kind(parts))) continue;
+  done.add(kind(parts));
   build(parts);
-  self.postMessage({ moulds: added() } satisfies Prepared);
 }
 self.postMessage("done");

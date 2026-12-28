@@ -285,11 +285,15 @@ export function channel(
 export function clevis(
   solid: Solid,
   length: number,
-  [low, high]: [number, number],
-  { eye = 5, arm = 12, half = 3.4 } = {},
+  pivot: [number, number],
+  { eye = 5, arm = 12, half = 3.4, far = pivot } = {},
 ): Solid {
-  const jaws = [low, high - EYE].flatMap((y) =>
-    [0, length].flatMap((x): Solid[] => [
+  const ends = [
+    { x: 0, away: -20, pins: pivot },
+    { x: length, away: length + 20, pins: far },
+  ];
+  const jaws = ends.flatMap(({ x, pins: [low, high] }) =>
+    [low, high - EYE].flatMap((y): Solid[] => [
       barrel([x, y, 0], [x, y + EYE, 0], eye, 0.5),
       box(
         [x ? length - arm / 2 : arm / 2, y + EYE / 2, 0],
@@ -298,9 +302,8 @@ export function clevis(
       ),
     ]),
   );
-  const open = (high - low) / 2 - EYE;
-  const gaps = [-20, length + 20].map((x) =>
-    box([x, (low + high) / 2, 0], [26.5, open, 20], 0.4),
+  const gaps = ends.map(({ away, pins: [low, high] }) =>
+    box([away, (low + high) / 2, 0], [26.5, (high - low) / 2 - EYE, 20], 0.4),
   );
   return carve(0.5, melt(1.5, solid, ...jaws), ...gaps);
 }
@@ -390,6 +393,14 @@ export class Linkage {
       .clone()
       .addScaledVector(this.stroke, this.sizes[link].gap)
       .addScaledVector(this.hinge, y);
+  }
+
+  /** Below the plane of a link in the middle of its travel, moved outwards */
+  beyond(link: number, end: 0 | 1, distance: number): Solid {
+    const { x, y, z } = this.pivot(link, end, 0);
+    const n = this.stroke.clone().negate();
+    const d = n.x * x + n.y * y + n.z * z + distance;
+    return (px, py, pz) => n.x * px + n.y * py + n.z * pz - d;
   }
 
   /** Block behind the pivots of both links, for a part which is too short */

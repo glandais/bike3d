@@ -1,10 +1,11 @@
 import type * as THREE from "three";
-import type { RearModel } from "../../sim/road/parts.ts";
+import type { RearModel, RoadParts } from "../../sim/road/parts.ts";
 import type { Materials } from "../materials.ts";
 import type { Part } from "../shapes.ts";
 import type { LinkSize, Linkage } from "./forging.ts";
 import type { CageLook, CageShape } from "./rear-cage.ts";
 import { EKAR, RECORD_12, RECORD_13 } from "./rear-campagnolo.ts";
+import { CABLE, MOTOR } from "./rear-shadow.ts";
 import { DURA } from "./rear-shimano.ts";
 import { RED, SRAM, XPLR } from "./rear-sram.ts";
 
@@ -28,9 +29,11 @@ export interface RearLook {
     back: THREE.Vector3;
     to: THREE.Vector3;
   };
+  /** Connector of the electric wire, and the direction of the wire */
+  plug?: { end: THREE.Vector3; out: THREE.Vector3 };
 }
 
-export const REAR_LOOKS: Partial<Record<RearModel, RearLook>> = {
+const LOOKS: Record<Exclude<RearModel, "shimano">, RearLook> = {
   classic: DURA,
   sram: SRAM,
   red: RED,
@@ -39,3 +42,10 @@ export const REAR_LOOKS: Partial<Record<RearModel, RearLook>> = {
   "record-13": RECORD_13,
   ekar: EKAR,
 };
+
+export const rearLook = ({ derailleur, control }: RoadParts): RearLook =>
+  derailleur !== "shimano"
+    ? LOOKS[derailleur]
+    : control === "cable"
+      ? CABLE
+      : MOTOR;

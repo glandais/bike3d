@@ -82,7 +82,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     offset: 0,
     side: 45,
     usual: -0.55,
-    slant: 0.5,
+    slant: 0.1,
     maxTilt: 0.2,
   },
   "record-12": {

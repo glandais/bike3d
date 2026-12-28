@@ -16,6 +16,8 @@ import {
   type LinkSize,
   above,
   addBolt,
+  addLinkPins,
+  clevis,
   common,
   outerFace,
   inlay,
@@ -286,13 +288,19 @@ export const XPLR: RearLook = {
     {
       gap: -7,
       pivot: [-9, 17],
+      far: [2, 16],
+      sweep: 6.2,
       rooms: [
-        { y: [-9, 17], z: [-5.4, 5.6] },
-        { x: [-4 * f, 63 * f], y: [-15 * f, 28 * f], z: [-3, 5] },
-        { x: [50 * f, 69 * f], y: [0, 24 * f], z: [-5.4, 5.4] },
+        { x: [-4 * f, 63 * f], y: [-15 * f, 28 * f], z: [-3, 4.4] },
+        { x: [46 * f, 59 * f + 6], y: [2, 18 * f], z: [-3.6, 4.4] },
       ],
     },
-    { gap: 7, pivot: [-18, -4], rooms: [{ y: [-18, -4], z: [-5.4, 5.4] }] },
+    {
+      gap: 7,
+      pivot: [-18, -4],
+      sweep: 6.2,
+      rooms: [{ y: [-18, -4], z: [-3.6, 3.6] }],
+    },
   ],
 
   body(m, k) {
@@ -303,10 +311,10 @@ export const XPLR: RearLook = {
       2,
       common(
         1,
-        slab(outline(arm, s, 1), 82.8, 93, 1.2),
-        under(-0.12 / s, 0, 93),
+        slab(outline(arm, s, 1), 83.8, 94, 1.2),
+        under(-0.12 / s, 0, 94),
       ),
-      barrel([0, 0, 82.8], [0, 0, 93], 15, 1.2),
+      barrel([0, 0, 83.8], [0, 0, 94], 15, 1.2),
     );
     const arm0 = k.clear(front, 0);
     body.solid(
@@ -327,7 +335,14 @@ export const XPLR: RearLook = {
     );
     body.solid(
       mould(
-        carve(1, k.fork(recessed, 0, 3), spaced(arm0)),
+        carve(
+          1,
+          k.hold(recessed, 0, [
+            { angle: 0.5, reach: 14 },
+            { angle: 0, reach: 14 },
+          ]),
+          spaced(arm0),
+        ),
         [-24 * s, -88 * s, 67, 37 * s, -12 * s, 99],
         1,
       ),
@@ -353,8 +368,7 @@ export const XPLR: RearLook = {
       inlay(scaled(button, s), (x, y) => outerFace(pack, x, y), 0.5),
       m.rubber,
     );
-    addBolt(body, m, { x: 0, y: 0 }, 93.6, 11, m.black);
-    k.addPins(body, m, 0);
+    addBolt(body, m, { x: 0, y: 0 }, 94.6, 11, m.black);
     return body;
   },
 
@@ -375,18 +389,16 @@ export const XPLR: RearLook = {
         [],
         1,
       );
-      const solid = melt(
-        2,
-        slab(face, -2.3, 2.3, 1),
-        barrel([0, -17.9, 0], [0, -4.1, 0], 5, 0.8),
-        barrel([l, -17.9, 0], [l, -4.1, 0], 5, 0.8),
-      );
+      const pins: [number, number] = [-18, -4];
+      const solid = clevis(slab(face, -2.3, 2.3, 1), l, pins);
       link.solid(sculpt(solid, [-8, -21, -7, l + 8, -1, 7], 0.8), m.crank);
+      addLinkPins(link, m, l, pins, { metal: m.black });
       return link;
     }
     const { link: shape, linkHoles, linkStripe } = SHAPES.xplr;
-    const solid = melt(
-      2,
+    const pins: [number, number] = [-9, 17];
+    const far: [number, number] = [2, 16];
+    const solid = clevis(
       slab(
         pierced(
           scaled(shape as Outline, f),
@@ -396,9 +408,11 @@ export const XPLR: RearLook = {
         3.2,
         1,
       ),
-      barrel([0, -8.9, 0], [0, 16.9, 0], 5, 0.8),
-      barrel([l, -8.9, 0], [l, 16.9, 0], 5, 0.8),
+      l,
+      pins,
+      { far },
     );
+    addLinkPins(link, m, l, pins, { far, metal: m.black });
     const bounds = [-9, -18, -7, l + 9, 30, 7] as const;
     link.solid(mould(solid, [...bounds], 0.8), m.crank);
     link.solid(
@@ -428,13 +442,18 @@ export const XPLR: RearLook = {
     const spring = barrel([0, 0, z0], [0, 0, z0 + 25], 15.5 * s, 2);
     part.solid(
       mould(
-        above(z0, k.fork(melt(3, shell, spring), 1)),
+        above(
+          z0,
+          k.hold(melt(3, shell, spring), 1, [
+            { angle: 0.2, reach: 14 },
+            { angle: 0, reach: 14 },
+          ]),
+        ),
         [-32 * s, -28 * s, z0 - 3, 22 * s, 32 * s, z0 + 33],
         1,
       ),
       m.crank,
     );
-    k.addPins(part, m, 1);
     return part;
   },
 
