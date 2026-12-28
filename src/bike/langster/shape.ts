@@ -1,0 +1,121 @@
+import { unibodyFork } from "../metal/forks.ts";
+import type { MetalShape } from "../metal/skins.ts";
+import { splined } from "../shapes.ts";
+
+/** Aluminium frame and carbon fork of the Specialized Langster of 2016 */
+export const LANGSTER: MetalShape = {
+  head: {
+    width: splined([0, 20.3], [0.5, 20.6], [1, 22]),
+    up: splined([0, 20.6], [0.5, 21], [1, 22.4]),
+    fillet: 9,
+  },
+  // Arched, thin at the seat tube and tall at the head tube
+  topTube: {
+    seat: 30,
+    head: 45,
+    arch: [
+      [0, 0],
+      [0.18, 5],
+      [0.36, 10.5],
+      [0.54, 15],
+      [0.72, 15.5],
+      [0.82, 13],
+      [0.91, 8.5],
+      [1, 2],
+    ],
+    width: splined([0, 13], [0.1, 15], [0.4, 18], [0.8, 19], [1, 15]),
+    up: splined(
+      [0, 9.8],
+      [0.2, 10],
+      [0.36, 12],
+      [0.54, 14.5],
+      [0.72, 17],
+      [0.82, 19],
+      [0.91, 22.5],
+      [1, 26],
+    ),
+    exponent: 2.9,
+    fillet: 9,
+  },
+  downTube: {
+    head: 0.38,
+    width: splined([0, 22], [0.3, 21.5], [0.9, 20.5], [1, 14]),
+    up: splined([0, 21], [0.2, 22], [0.4, 24], [0.7, 27], [0.95, 30], [1, 30]),
+    exponent: 2.9,
+    fillet: 10,
+  },
+  seatTube: {
+    width: splined([0, 17], [0.3, 15.6], [1, 16.2]),
+    up: 15.6,
+    exponent: 2.1,
+    fillet: 8,
+  },
+  shell: 21,
+  seatStay: {
+    rear: [17, 35],
+    seat: 32,
+    top: 10,
+    behind: 3,
+    width: splined([0, 5], [0.2, 6], [1, 6.5]),
+    up: splined([0, 10], [0.08, 9.4], [0.25, 8.5], [0.65, 6.5], [1, 5.6]),
+    exponent: 2.4,
+    fillet: 7,
+  },
+  chainStay: {
+    rear: [33, -4],
+    width: splined([0, 5.6], [0.12, 7], [0.4, 8], [0.85, 7.6], [1, 8.5]),
+    up: splined(
+      [0, 6.8],
+      [0.12, 7.6],
+      [0.3, 10],
+      [0.55, 14],
+      [0.8, 19],
+      [1, 20],
+    ),
+    exponent: 2.7,
+    fillet: 8,
+  },
+  trackEnd: {
+    open: [16, -15.2],
+    outline: [
+      [-6, 27],
+      [2, 34],
+      [18, 31],
+      [20, 23],
+      [24, 11],
+      [33, 4],
+      [33, -10],
+      [27, -13.7],
+    ],
+    half: 3.6,
+    insert: 13.7,
+    fillet: 5,
+  },
+  fork: (g) =>
+    unibodyFork(g, {
+      ahead: 3,
+      fore: (crown, length) => [
+        [crown, 13],
+        [28, 21],
+        [50, 22.4],
+        [85, 21.6],
+        [105, 20.6],
+        [150, 18],
+        [200, 16],
+        [260, 14],
+        [length - 50, 12.8],
+        [length, 12.4],
+      ],
+      lateral: (crown, length) => [
+        [crown, 10.5],
+        [50, 10],
+        [120, 8.6],
+        [260, 7],
+        [length, 5.4],
+      ],
+      race: [22, 22.4],
+      raceLength: 24,
+      exponent: 2.5,
+      fillet: 7,
+    }),
+};

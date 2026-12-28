@@ -5,23 +5,21 @@ import {
   along,
   distance,
 } from "../../geometry.ts";
-import {
-  type Cut,
-  type Surface,
-  Tube,
-  type TubeOptions,
-  blend,
-} from "../road/blend.ts";
+import { type UnibodyFork, unibodyFork } from "../metal/forks.ts";
+import { type Cut, Tube, blend } from "../road/blend.ts";
 import type { Skins } from "../road/skins.ts";
-import {
-  type Solid,
-  carve,
-  melt,
-  polygonField,
-  sculpt,
-  slab,
-} from "../sculpt.ts";
+import { carve, melt, polygonField, slab } from "../sculpt.ts";
 import { at, curveThrough, splined, v3 } from "../shapes.ts";
+import {
+  COVER,
+  PLATE,
+  SLOT,
+  SLOT_BEHIND,
+  type TubeShape,
+  mouldTrackEnd,
+  tubeFrom,
+  withBothSides,
+} from "../track-ends.ts";
 
 /*
  * Carbon frame and fork of the Look 875 Madison RS, measured on photos of its
@@ -66,14 +64,6 @@ export function downTubeLine(g: BikeGeometry) {
 
 /** Radius of the wheel, and what stays free around the tire */
 const tireRoom = (g: BikeGeometry) => g.wheelRadius + 10;
-
-interface TubeShape {
-  curve: THREE.Curve<THREE.Vector3>;
-  options: TubeOptions & {
-    width: (t: number) => number;
-    up: (t: number) => number;
-  };
-}
 
 /** Where the stays leave the track ends, from the front axle and along them */
 const CHAIN_STAY_JOINT = 46;
@@ -171,63 +161,6 @@ function stayLines(g: BikeGeometry, travel: number) {
   return { chain, seat, start, dir, length };
 }
 
-/** End of a curve */
-class CurveEnd extends THREE.Curve<THREE.Vector3> {
-  private readonly whole: THREE.Curve<THREE.Vector3>;
-  private readonly from: number;
-
-  constructor(whole: THREE.Curve<THREE.Vector3>, from: number) {
-    super();
-    this.whole = whole;
-    this.from = from;
-  }
-
-  override getPoint(t: number, target = v3()): THREE.Vector3 {
-    return this.whole.getPointAt(this.from + (1 - this.from) * t, target);
-  }
-}
-
-/** The tube without its start, up to where a condition becomes true */
-function tubeFrom(
-  { curve, options }: TubeShape,
-  isAfter: (p: THREE.Vector3) => boolean,
-): Tube {
-  let [from, after] = [0, 1];
-  for (let i = 0; i < 16; i++) {
-    const middle = (from + after) / 2;
-    if (isAfter(curve.getPointAt(middle))) after = middle;
-    else from = middle;
-  }
-  const whole = (t: number) => from + (1 - from) * t;
-  return new Tube(new CurveEnd(curve, from), {
-    ...options,
-    // Hidden in the track end
-    open: [true, false],
-    width: (t) => options.width(whole(t)),
-    up: (t) => options.up(whole(t)),
-  });
-}
-
-/** Track ends: from their front to the open end, behind the axle at the rear */
-export const SLOT_BEHIND = 8;
-/** Half heights of the slot, and of the steel plates around it */
-export const SLOT = 5.2;
-export const PLATE = 14.2;
-
-/** Slope of a distance, as wide as for the normals of blend.ts */
-function gradient(solid: Solid, x: number, y: number, z: number) {
-  const e = 2;
-  const a = solid(x + e, y - e, z - e);
-  const b = solid(x - e, y - e, z + e);
-  const c = solid(x - e, y + e, z - e);
-  const d = solid(x + e, y + e, z + e);
-  return v3(a - b - c + d, d + c - a - b, b + d - a - c).normalize();
-}
-
-/** The track ends go on that far over the start of the tubes, and above them */
-const OVERLAP = 8;
-const COVER = 0.05;
-
 /**
  * Right track end: a carbon plate around the steel ones, which the stays melt
  * into. It covers the start of their tubes.
@@ -281,67 +214,16 @@ function trackEnd(g: BikeGeometry, travel: number): THREE.BufferGeometry {
     ],
     round,
   );
-  const geometry = sculpt(
-    carve(0.8, melt(4, plate, stays), slab(steel, 20, 100, 0.1)),
-    [-SLOT_BEHIND - 3, -46, 46, travel + 86, 86, 76],
-    1,
-  );
-  // The tubes go on alone, with the same surface and the same normals
-  const position = geometry.getAttribute("position");
-  const normal = geometry.getAttribute("normal");
-  /** How far a vertex is beyond the start of the tubes */
-  const beyond = Array.from({ length: position.count }, (_, i) => {
-    const [x, y] = [position.getX(i), position.getY(i)];
-    const along = (x - start.x) * dir.x + (y - start.y) * dir.y;
-    return Math.max(along - SEAT_STAY_JOINT, x - travel - CHAIN_STAY_JOINT);
+  return mouldTrackEnd({
+    solid: carve(0.8, melt(4, plate, stays), slab(steel, 20, 100, 0.1)),
+    stays,
+    beyond: (x, y) =>
+      Math.max(
+        (x - start.x) * dir.x + (y - start.y) * dir.y - SEAT_STAY_JOINT,
+        x - travel - CHAIN_STAY_JOINT,
+      ),
+    bounds: [-SLOT_BEHIND - 3, -46, 46, travel + 86, 86, 76],
   });
-  const [tight, wide] = [v3(), v3()];
-  beyond.forEach((d, i) => {
-    const share = THREE.MathUtils.smoothstep(d, -14, OVERLAP - 3);
-    if (share === 0 || d > OVERLAP + 2) return;
-    wide.fromBufferAttribute(position, i);
-    wide.copy(gradient(stays, wide.x, wide.y, wide.z));
-    tight.fromBufferAttribute(normal, i).lerp(wide, share).normalize();
-    normal.setXYZ(i, tight.x, tight.y, tight.z);
-  });
-  const index = Array.from(geometry.index!.array);
-  geometry.setIndex(
-    index.filter((_, i) => {
-      const first = i - (i % 3);
-      return index.slice(first, first + 3).every((v) => beyond[v] < OVERLAP);
-    }),
-  );
-  return geometry;
-}
-
-/** Adds a mesh and its mirror image on the left to a surface */
-function withBothSides(
-  { positions, normals, index }: Surface,
-  geometry: THREE.BufferGeometry,
-): Surface {
-  const count = positions.length / 3;
-  const added = geometry.getAttribute("position").count;
-  const mirrored = (name: string) =>
-    Array.from(geometry.getAttribute(name).array, (v, i) =>
-      i % 3 === 2 ? -v : v,
-    );
-  const join = (before: Float32Array, name: string) =>
-    Float32Array.from([
-      ...before,
-      ...geometry.getAttribute(name).array,
-      ...mirrored(name),
-    ]);
-  const right = Array.from(geometry.index!.array, (i) => count + i);
-  const left = right.map((_, i) => {
-    // The other way around
-    const k = i % 3;
-    return right[k === 0 ? i : k === 1 ? i + 1 : i - 1] + added;
-  });
-  return {
-    positions: join(positions, "position"),
-    normals: join(normals, "normal"),
-    index: Uint32Array.from([...index, ...right, ...left]),
-  };
 }
 
 /**
@@ -443,86 +325,27 @@ function frameTubes(g: BikeGeometry, travel: number): Tube[] {
 }
 
 /** Straight blades behind the axis at the crown, up to the axle */
-function forkTubes(g: BikeGeometry): Tube[] {
-  const fromCrown = { x: g.f.x - g.c.x, y: g.f.y - g.c.y };
-  const length = fromCrown.x * g.steerAxis.x + fromCrown.y * g.steerAxis.y;
-  const offset = fromCrown.x * g.steerNormal.x + fromCrown.y * g.steerNormal.y;
-  const position = (d: number, z: number) => {
-    const forward = d < 45 ? 0 : (offset + 5) * ((d - 45) / (length - 45)) - 5;
-    const shift = d < 45 ? -5 * Math.max(0, (d - 15) / 30) : forward;
-    return at(along(along(g.c, g.steerAxis, d), g.steerNormal, shift), z);
-  };
-  const crown = Math.min(
-    15,
-    Math.max(6, distance(g.c, g.f) - g.wheelRadius - 19),
-  );
-  const half: [number, number][] = [
-    [length + 13, 55],
-    [length - 25, 54.6],
-    [length - 90, 51],
-    [length * 0.5, 44.6],
-    [105, 38.8],
-    [62, 35.2],
-    [38, 31],
-    [21, 21],
-  ];
-  const curve = curveThrough([
-    ...half.map(([d, z]) => position(d, z)),
-    position(crown, 0),
-    ...half.toReversed().map(([d, z]) => position(d, -z)),
-  ]);
-  /** A size known by its distance from the crown */
-  const sized = (size: (d: number) => number) => {
-    const point = v3();
-    return (t: number) => {
-      curve.getPointAt(Math.min(Math.max(t, 0), 1), point);
-      return size(
-        (point.x - g.c.x) * g.steerAxis.x + (point.y - g.c.y) * g.steerAxis.y,
-      );
-    };
-  };
-  const blades = new Tube(curve, {
-    side: v3(g.steerNormal.x, g.steerNormal.y, 0),
-    width: sized(
-      splined(
-        [crown, 21],
-        [50, 25.6],
-        [85, 25],
-        [141, 23],
-        [198, 20.7],
-        [254, 18.2],
-        [length - 50, 15.8],
-        [length, 13.4],
-        // Round end
-        [length + 6, 12],
-        [length + 10, 9],
-        [length + 13, 4],
-      ),
-    ),
-    up: sized(
-      splined([crown, 10], [50, 9.4], [120, 8], [260, 6.6], [length, 5]),
-    ),
-    exponent: 2.6,
-    fillet: 12,
-    segments: 110,
-    radial: 32,
-    // Enough for smooth reflections around the tight curve of the crown
-    samples: 220,
-  });
-  const race = new Tube(
-    curveThrough([at(g.c), at(along(g.c, g.steerAxis, 15))]),
-    {
-      side: LATERAL,
-      width: 22.3,
-      up: 22.8,
-      fillet: 16,
-      open: [true, false],
-      segments: 10,
-      radial: 44,
-    },
-  );
-  return [race, blades];
-}
+const FORK: UnibodyFork = {
+  ahead: -5,
+  fore: (crown, length) => [
+    [crown, 21],
+    [50, 25.6],
+    [85, 25],
+    [141, 23],
+    [198, 20.7],
+    [254, 18.2],
+    [length - 50, 15.8],
+    [length, 13.4],
+  ],
+  lateral: (crown, length) => [
+    [crown, 10],
+    [50, 9.4],
+    [120, 8],
+    [260, 6.6],
+    [length, 5],
+  ],
+  race: [22.3, 22.8],
+};
 
 export function computeLookSkins(g: BikeGeometry, travel: number): Skins {
   const up = { x: -g.steerAxis.x, y: -g.steerAxis.y };
@@ -548,6 +371,6 @@ export function computeLookSkins(g: BikeGeometry, travel: number): Skins {
       ]),
       trackEnd(g, travel),
     ),
-    fork: blend(forkTubes(g), [flat(at(g.c), upwards, 50)]),
+    fork: blend(unibodyFork(g, FORK), [flat(at(g.c), upwards, 50)]),
   };
 }

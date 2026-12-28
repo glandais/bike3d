@@ -67,6 +67,9 @@ export const PRESETS: readonly Preset[] = [
     size: "54",
     year: 2016,
     style: "track",
+    model: "langster",
+    paint: "#c4121a",
+    slot: { min: 391, max: 413 },
     chainring: 48,
     sprocket: 17,
     params: {

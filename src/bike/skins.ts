@@ -1,21 +1,32 @@
 import type { BikeGeometry } from "../geometry.ts";
+import type { BikeModel } from "../state.ts";
+import { LANGSTER } from "./langster/shape.ts";
 import { computeLookSkins } from "./look/skins.ts";
+import { type MetalShape, computeMetalSkins } from "./metal/skins.ts";
 import { type Skins, computeSkins } from "./road/skins.ts";
 
 export type { Skins } from "./road/skins.ts";
 
-/** What the painted surfaces of a carbon bike depend on */
+/** What the painted surfaces of a bike depend on */
 export interface SkinRequest {
-  model: "road" | "look-875";
+  model: "road" | Exclude<BikeModel, "custom">;
   geometry: BikeGeometry;
   /** Length of the track ends, on a track bike */
   travel: number;
 }
 
-export const skinsOf = ({ model, geometry, travel }: SkinRequest): Skins =>
-  model === "road"
-    ? computeSkins(geometry)
-    : computeLookSkins(geometry, travel);
+const METAL: Record<
+  Exclude<SkinRequest["model"], "road" | "look-875">,
+  MetalShape
+> = {
+  langster: LANGSTER,
+};
+
+export function skinsOf({ model, geometry, travel }: SkinRequest): Skins {
+  if (model === "road") return computeSkins(geometry);
+  if (model === "look-875") return computeLookSkins(geometry, travel);
+  return computeMetalSkins(METAL[model], geometry, travel);
+}
 
 export const sameSkins = (a: SkinRequest, b: SkinRequest): boolean =>
   JSON.stringify(a) === JSON.stringify(b);

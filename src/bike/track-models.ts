@@ -1,0 +1,24 @@
+import type { BikeModel } from "../state.ts";
+import { LANGSTER_MODEL } from "./langster/model.ts";
+import { createLookCockpit } from "./look/cockpit.ts";
+import { createLookFrame } from "./look/frame.ts";
+import {
+  createLookSaddle,
+  createLookSeatpost,
+  lookSaddlePosition,
+} from "./look/seat.ts";
+import { lookGeometry } from "./look/skins.ts";
+import type { TrackModel } from "./metal/model.ts";
+
+/** Real track bikes, whose frame, seatpost and cockpit are drawn like theirs */
+export const TRACK_MODELS: Record<Exclude<BikeModel, "custom">, TrackModel> = {
+  "look-875": {
+    geometry: lookGeometry,
+    frame: createLookFrame,
+    seatpost: createLookSeatpost,
+    cockpit: createLookCockpit,
+    saddle: createLookSaddle,
+    saddlePosition: lookSaddlePosition,
+  },
+  langster: LANGSTER_MODEL,
+};

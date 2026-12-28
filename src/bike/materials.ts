@@ -149,6 +149,7 @@ export function createMaterials() {
     nickel: standard("#a49d90", 0.34),
     leather: standard("#5b2f17", 0.5, 0),
     tape: standard("#1b1b1d", 0.8, 0),
+    whiteTape: standard("#dcdcd9", 0.75, 0),
     /** Shinier tape, as smooth leather */
     corkTape: standard("#17181a", 0.46, 0.1),
     saddle: standard("#18181a", 0.6, 0),

@@ -1,0 +1,21 @@
+import type * as THREE from "three";
+import type { BikeGeometry, GeometryParams, Point } from "../../geometry.ts";
+import type { Materials } from "../materials.ts";
+import type { Skins } from "../road/skins.ts";
+
+/** Parts of a real track bike, for the wheel at the rear of the track ends */
+export interface TrackModel {
+  /** When the frame differs from the one of the published chart */
+  geometry?: (params: GeometryParams, g: BikeGeometry) => BikeGeometry;
+  /** travel: how far the axle can go forward, in mm */
+  frame: (
+    m: Materials,
+    g: BikeGeometry,
+    skins: Skins,
+    travel: number,
+  ) => THREE.Group;
+  seatpost: (m: Materials, p: GeometryParams, g: BikeGeometry) => THREE.Group;
+  cockpit: (m: Materials, g: BikeGeometry) => THREE.Group;
+  saddle: (m: Materials) => THREE.Group;
+  saddlePosition: (p: GeometryParams, g: BikeGeometry) => Point;
+}
