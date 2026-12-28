@@ -42,6 +42,7 @@ export interface DrawingJob extends DrawingOptions {
   params: GeometryParams;
   bike: BikeGeometry;
   cockpit: Cockpit;
+  saddleHeight: number;
   /** Of the track bike */
   slot?: AxleSlot;
   /** From the middle of the bike to the chain, or between both chainrings */
@@ -354,6 +355,7 @@ export function createDrawing(job: DrawingJob): string {
       t.dimensions[key as keyof GeometryParams],
       mm(v),
     ]),
+    [t.saddle.height, mm(job.saddleHeight)],
     [t.cockpit.spacers, mm(fitted.spacers)],
     [t.cockpit.stemLength, mm(fitted.stemLength)],
     [t.cockpit.stemAngle, `${written(fitted.stemAngle)}°`],

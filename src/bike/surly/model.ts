@@ -43,8 +43,6 @@ import { FORK, STEAMROLLER } from "./shape.ts";
 
 const POST: PostShape = {
   radius: 13.6,
-  height: 695,
-  least: 95,
   setback: 2,
   head: [
     [-22, -2],
@@ -233,7 +231,7 @@ export const STEAMROLLER_MODEL: TrackModel = {
       TRACK_BRAKE_RIM,
       { x: axle, y: 0 },
     ),
-  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, cockpit) => {
     const { stem, bar } = createStem(m, g, fitStem(STEM, cockpit));
     const { half, levers, drops } = barsOf(cockpit);
@@ -254,5 +252,5 @@ export const STEAMROLLER_MODEL: TrackModel = {
     return new THREE.Group().add(stem, mergeMeshes(parts));
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
 };

@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { Cockpit } from "../cockpit.ts";
-import type { BikeGeometry, GeometryParams, Point } from "../geometry.ts";
+import type { BikeGeometry, Point } from "../geometry.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import type { Materials } from "./materials.ts";
 import type { Finish } from "./metal/model.ts";
@@ -16,11 +16,8 @@ export interface RoadModel {
   finish?: Finish;
   /** With its fork */
   frame: (m: Materials, g: BikeGeometry, skins: Skins) => THREE.Object3D;
-  seatpost: (
-    m: Materials,
-    p: GeometryParams,
-    g: BikeGeometry,
-  ) => THREE.Object3D;
+  /** rails: height of the ones of the saddle, along the seat tube */
+  seatpost: (m: Materials, rails: number, g: BikeGeometry) => THREE.Object3D;
   cockpit: (
     m: Materials,
     g: BikeGeometry,
@@ -38,7 +35,7 @@ export interface RoadModel {
     cockpit: Cockpit,
   ) => THREE.Object3D;
   saddle: (m: Materials) => THREE.Object3D;
-  saddlePosition: (p: GeometryParams, g: BikeGeometry) => Point;
+  saddlePosition: (rails: number, g: BikeGeometry) => Point;
   /** The front derailleur is on a hanger of the frame, not on a clamp */
   braze?: boolean;
   /** Radius of the seat tube in this clamp, when it is not the usual one */

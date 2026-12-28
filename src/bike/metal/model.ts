@@ -34,7 +34,8 @@ export interface TrackModel {
     travel: number,
     axle: number,
   ) => THREE.Group;
-  seatpost: (m: Materials, p: GeometryParams, g: BikeGeometry) => THREE.Group;
+  /** rails: height of the ones of the saddle, along the seat tube */
+  seatpost: (m: Materials, rails: number, g: BikeGeometry) => THREE.Group;
   cockpit: (m: Materials, g: BikeGeometry, cockpit: Cockpit) => THREE.Group;
   /** Brakes and their housings, which go to the bar */
   cables?: (
@@ -44,5 +45,5 @@ export interface TrackModel {
     cockpit: Cockpit,
   ) => THREE.Group;
   saddle: (m: Materials) => THREE.Group;
-  saddlePosition: (p: GeometryParams, g: BikeGeometry) => Point;
+  saddlePosition: (rails: number, g: BikeGeometry) => Point;
 }

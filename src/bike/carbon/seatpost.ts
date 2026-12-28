@@ -1,8 +1,4 @@
-import {
-  along,
-  type BikeGeometry,
-  type GeometryParams,
-} from "../../geometry.ts";
+import { along, type BikeGeometry } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { type PostShape, clampPosition } from "../metal/seat.ts";
 import {
@@ -19,8 +15,7 @@ import {
 import { Part, addSocketHead, at, rod, splined, v3 } from "../shapes.ts";
 
 /** Seatpost whose section follows its edges, up to its clamp */
-export interface AeroPost
-  extends Pick<PostShape, "height" | "least" | "setback"> {
+export interface AeroPost extends Pick<PostShape, "setback"> {
   /**
    * Distance along the seat tube above the rails, then behind its axis, in
    * front of it, and half width
@@ -44,7 +39,7 @@ const RAILS = 22;
 
 export function createAeroPost(
   m: Materials,
-  p: GeometryParams,
+  railHeight: number,
   g: BikeGeometry,
   shape: AeroPost,
 ): Part {
@@ -54,7 +49,7 @@ export function createAeroPost(
   const [rear, front, half] = [1, 2, 3].map((k) =>
     splined(...edges.map((e): [number, number] => [e[0], e[k]])),
   );
-  const clamp = at(clampPosition(p, g, shape));
+  const clamp = at(clampPosition(railHeight, g, shape));
   const { x: ax, y: ay } = g.seatAxis;
   const bottom = at(along(g.j, g.seatAxis, -40)).sub(clamp);
   const start = (bottom.x - setback) * ax + bottom.y * ay;

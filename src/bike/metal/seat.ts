@@ -1,10 +1,5 @@
 import * as THREE from "three";
-import {
-  along,
-  type BikeGeometry,
-  type GeometryParams,
-  type Point,
-} from "../../geometry.ts";
+import { along, type BikeGeometry, type Point } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import {
   barrel,
@@ -32,9 +27,6 @@ type Pair = [number, number];
 
 export interface PostShape {
   radius: number;
-  /** Height of the rails along the seat tube, and what they need above it */
-  height: number;
-  least: number;
   /** From the axis of the seat tube backwards to the clamp */
   setback: number;
   /** Side view of the head below the rails, from the middle of the clamp */
@@ -49,14 +41,13 @@ export interface PostShape {
   bolt: keyof Materials;
 }
 
-/** Middle of the rails, on the clamp */
+/** Middle of the rails, on the clamp; rails: their height along the seat tube */
 export function clampPosition(
-  p: GeometryParams,
+  rails: number,
   g: BikeGeometry,
-  { height, least, setback }: Pick<PostShape, "height" | "least" | "setback">,
+  { setback }: Pick<PostShape, "setback">,
 ): Point {
-  const d = Math.max(height, p.seattubeCT + least);
-  const { x, y } = along(g.bb, g.seatAxis, d);
+  const { x, y } = along(g.bb, g.seatAxis, rails);
   return { x: x - setback, y };
 }
 
@@ -66,14 +57,14 @@ const RAILS = 22;
 
 export function createPost(
   m: Materials,
-  p: GeometryParams,
+  height: number,
   g: BikeGeometry,
   shape: PostShape,
 ): THREE.Group {
   const { radius, setback, hinge } = shape;
   const material = m[shape.material];
   const group = new THREE.Group();
-  const clamp = at(clampPosition(p, g, shape));
+  const clamp = at(clampPosition(height, g, shape));
   const lean = g.seatAxis.x / g.seatAxis.y;
   /** On the axis of the seat tube, at a height from the rails */
   const onAxis = (y: number): [number, number, number] => [

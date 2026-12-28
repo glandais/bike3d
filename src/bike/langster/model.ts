@@ -19,8 +19,6 @@ import { LANGSTER } from "./shape.ts";
 
 const POST: PostShape = {
   radius: 13.6,
-  height: 657,
-  least: 95,
   setback: 20,
   head: [
     [-22, -4],
@@ -139,7 +137,7 @@ export const LANGSTER_MODEL: TrackModel = {
         frame.sides(NAME, seat, [top - 88, top - 232], 11.8);
       },
     }),
-  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, cockpit) =>
     createTrackCockpit(m, g, cockpit, STEM, (group, bar) => {
       const half = BAR.map(barFit(BAR, USUAL, cockpit));
@@ -166,5 +164,5 @@ export const LANGSTER_MODEL: TrackModel = {
       group.add(mergeMeshes(parts));
     }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
 };

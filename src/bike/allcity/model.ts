@@ -43,8 +43,6 @@ type Pair = [number, number];
 
 const POST: PostShape = {
   radius: 13.6,
-  height: 672,
-  least: 95,
   setback: 0,
   head: [
     [-20, -2],
@@ -240,7 +238,7 @@ export const BIG_BLOCK_MODEL: TrackModel = {
       TRACK_BRAKE_RIM,
       { x: axle, y: 0 },
     ),
-  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, cockpit) => {
     const { stem, bar } = createStem(m, g, fitStem(STEM, cockpit));
     const { half, levers, drops } = barsOf(cockpit);
@@ -261,5 +259,5 @@ export const BIG_BLOCK_MODEL: TrackModel = {
     return new THREE.Group().add(stem, mergeMeshes(parts));
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
 };

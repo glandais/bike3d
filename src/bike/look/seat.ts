@@ -1,10 +1,5 @@
 import * as THREE from "three";
-import {
-  along,
-  type BikeGeometry,
-  type GeometryParams,
-  type Point,
-} from "../../geometry.ts";
+import { along, type BikeGeometry, type Point } from "../../geometry.ts";
 import { artwork } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import { createSaddle } from "../road/cockpit.ts";
@@ -13,25 +8,22 @@ import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 import { LABEL } from "./artwork.ts";
 import { POST_RADIUS } from "./frame.ts";
 
-/** Clamp of the saddle: along the seat tube, and behind its axis */
-const CLAMP_HEIGHT = 720;
+/** Clamp of the saddle, behind the axis of the seat tube */
 const SETBACK = 20;
-/** Lowest height of the clamp above the seat tube */
-const MIN_POST = 110;
 /** From the rails to the top of the saddle */
 const SADDLE_HEIGHT = 49;
 /** The satin head starts that far below the rails */
 const HEAD = 52;
 
-function clampPosition(p: GeometryParams, g: BikeGeometry): Point {
-  const height = Math.max(CLAMP_HEIGHT, p.seattubeCT + MIN_POST);
-  const { x, y } = along(g.bb, g.seatAxis, height);
+/** rails: their height along the seat tube */
+function clampPosition(rails: number, g: BikeGeometry): Point {
+  const { x, y } = along(g.bb, g.seatAxis, rails);
   return { x: x - SETBACK, y };
 }
 
 /** Top of the saddle, above its clamp */
-export function lookSaddlePosition(p: GeometryParams, g: BikeGeometry): Point {
-  const { x, y } = clampPosition(p, g);
+export function lookSaddlePosition(rails: number, g: BikeGeometry): Point {
+  const { x, y } = clampPosition(rails, g);
   return { x, y: y + SADDLE_HEIGHT };
 }
 
@@ -78,11 +70,11 @@ export function createLookSaddle(m: Materials): THREE.Group {
 /** Round post, whose head is bent backwards under the rails */
 export function createLookSeatpost(
   { crank, bareCarbon, black }: Materials,
-  p: GeometryParams,
+  rails: number,
   g: BikeGeometry,
 ): THREE.Group {
   const group = new THREE.Group();
-  const clamp = clampPosition(p, g);
+  const clamp = clampPosition(rails, g);
   /** On the axis of the seat tube, at a height from the rails */
   const onAxis = (y: number) =>
     v3(clamp.x + SETBACK + (y * g.seatAxis.x) / g.seatAxis.y, clamp.y + y);

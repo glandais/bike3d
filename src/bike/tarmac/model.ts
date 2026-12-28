@@ -30,8 +30,6 @@ const BLACK = "#0b0b0c";
 const { usual: USUAL } = COCKPITS["tarmac-sl8"];
 
 const POST: AeroPost = {
-  height: 700,
-  least: 95,
   setback: 20,
   edges: [
     [-500, 26.2, 11, 10.5],
@@ -194,7 +192,7 @@ export const TARMAC_MODEL: RoadModel = {
         fork.sides(brand(BLACK), blades, [end - 208, end - 34], 14);
       },
     }),
-  seatpost: (m, p, g) => createAeroPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
   cockpit: (m, g, gps, cockpit) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
@@ -210,7 +208,7 @@ export const TARMAC_MODEL: RoadModel = {
     });
   },
   saddle: (m) => createMetalSaddle(m, POWER),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   braze: true,
   cables: (m, g, _, cockpit) => {
     const fit = stemFit(STEM, USUAL, cockpit);

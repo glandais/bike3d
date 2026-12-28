@@ -6,7 +6,6 @@ import {
   deg2rad,
   headTubeTop,
   type BikeGeometry,
-  type GeometryParams,
   type Point,
 } from "../../geometry.ts";
 import { barFit } from "../bar-fit.ts";
@@ -962,25 +961,26 @@ export function createSaddle(m: Materials): Part {
   return part;
 }
 
-const SADDLE_HEIGHT = 745;
+/** From the rails to the origin of the saddle */
 const RAIL_CLAMP = 49;
 
-/** Top of the saddle, above its clamp which is on the seat tube axis */
-export function saddlePosition(p: GeometryParams, g: BikeGeometry): Point {
-  const height = Math.max(SADDLE_HEIGHT, p.seattubeCT + 110);
-  const top = along(g.bb, g.seatAxis, height);
-  const x = top.x - (RAIL_CLAMP * g.seatAxis.x) / g.seatAxis.y;
-  return { x, y: top.y };
+/**
+ * Top of the saddle, above its clamp which is on the seat tube axis; rails:
+ * their height along it
+ */
+export function saddlePosition(rails: number, g: BikeGeometry): Point {
+  const { x, y } = along(g.bb, g.seatAxis, rails);
+  return { x, y: y + RAIL_CLAMP };
 }
 
 /** Aero seatpost, in the shape of the seat tube, with a narrow head */
 export function createSeatpost(
   m: Materials,
-  p: GeometryParams,
+  rails: number,
   g: BikeGeometry,
 ): Part {
   const part = new Part();
-  const saddle = saddlePosition(p, g);
+  const saddle = saddlePosition(rails, g);
   const base = at(along(g.j, g.seatAxis, -40));
   const head = at({ x: saddle.x, y: saddle.y - RAIL_CLAMP - 5 });
   const length = base.distanceTo(head);

@@ -2,6 +2,7 @@ import { usualCockpit } from "../../cockpit.ts";
 import { computeGeometry } from "../../geometry.ts";
 import { GROUPSETS, roadParts } from "../../groupsets.ts";
 import { PRESETS } from "../../presets.ts";
+import { usualSaddleHeight } from "../../saddle.ts";
 import { RoadDrive } from "../../sim/road/drive.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import { createState } from "../../state.ts";
@@ -31,6 +32,7 @@ function specOf(parts: RoadParts): BikeSpec {
     params,
     geometry,
     cockpit: state.bikes.road.cockpit,
+    saddleHeight: state.bikes.road.saddleHeight,
     chainring: state.chainring,
     slot: state.slot,
     sprocket: state.sprocket,
@@ -72,6 +74,7 @@ for (const preset of PRESETS) {
     params: { ...preset.params },
     geometry: computeGeometry(preset.params),
     cockpit: usualCockpit(style, model),
+    saddleHeight: usualSaddleHeight(style, model),
   };
   bike.update({ ...spec, skins: sendSkins(spec) });
 }

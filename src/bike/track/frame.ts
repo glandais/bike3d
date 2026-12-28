@@ -40,8 +40,6 @@ const TUBE_RADIUS = 14.3;
 const HEAD_TUBE_RADIUS = 16;
 const SHELL_RADIUS = 20;
 const LUG = 1.4;
-/** Height of the saddle clamp on the seat tube axis */
-const SADDLE_CLAMP = 684;
 /** Sideways position of the top of the fork blades and of the seat stays */
 const BLADE_Z = 29;
 const SEAT_STAY_Z = 16.5;
@@ -58,7 +56,6 @@ interface Rig {
   headBottom: number;
   headTop: number;
   seatTube: number;
-  saddleClamp: number;
   wheelRadius: number;
   steer(s: number, forward?: number, z?: number): THREE.Vector3;
   /** Distance from the bottom bracket along the seat tube */
@@ -79,7 +76,6 @@ function createRig(p: GeometryParams, g: BikeGeometry): Rig {
     headBottom: distance(foot, g.h),
     headTop: distance(foot, headTubeTop(g)),
     seatTube: p.seattubeCT,
-    saddleClamp: Math.max(SADDLE_CLAMP, p.seattubeCT + 60),
     wheelRadius: g.wheelRadius,
     steer: (s, forward = 0, z = 0) =>
       to3d(along(along(foot, g.steerAxis, -s), g.steerNormal, forward), z),
@@ -656,12 +652,14 @@ function addMainTriangle(
 /**
  * The frame, with its fork and saddle. The rear axle, at the origin,
  * is at the rear of the track ends; it can go forward by the travel, in mm.
+ * rails: height of the ones of the saddle, along the seat tube.
  */
 export function createTrackFrame(
   materials: Materials,
   p: GeometryParams,
   g: BikeGeometry,
   travel: number,
+  rails: number,
 ): THREE.Group {
   const rig = createRig(p, g);
   const frame = new THREE.Group();
@@ -669,7 +667,7 @@ export function createTrackFrame(
   addBottomBracket(frame, rig, materials);
   addFork(frame, rig, materials);
   addHeadset(frame, rig, materials);
-  addSeat(frame, rig.seat(rig.seatTube), rig.seat(rig.saddleClamp), materials);
+  addSeat(frame, rig.seat(rig.seatTube), rig.seat(rails), materials);
   addAxle(frame, rig.frontHub, 50, 5, materials);
   addRearTriangle(frame, rig, travel, materials);
   return mergeMeshes(frame);

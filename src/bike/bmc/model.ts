@@ -19,8 +19,6 @@ import { TEAMMACHINE } from "./shape.ts";
 
 /** D-shaped, with its head behind it */
 const POST: AeroPost = {
-  height: 700,
-  least: 95,
   setback: 19.5,
   edges: [
     [-500, 10, 15.5, 13],
@@ -137,7 +135,7 @@ export const TEAMMACHINE_MODEL: RoadModel = {
         );
       },
     }),
-  seatpost: (m, p, g) => createAeroPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
   cockpit: (m, g, gps, cockpit) =>
     createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
@@ -147,7 +145,7 @@ export const TEAMMACHINE_MODEL: RoadModel = {
       base: STEM.base,
     }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   braze: true,
   cables: createHoses,
 };

@@ -8,6 +8,7 @@ import {
   type RoadState,
   type State,
 } from "./state.ts";
+import { usualSaddleHeight } from "./saddle.ts";
 import { calculateChainstay } from "./finder/finder.ts";
 import type { Texts } from "./i18n/i18n.ts";
 
@@ -413,6 +414,7 @@ export function putPreset(state: State, preset: Preset): void {
     paint,
     params: { ...params },
     cockpit: usualCockpit(preset.style, model),
+    saddleHeight: usualSaddleHeight(preset.style, model),
     preset: preset.name,
   });
   if (preset.chainring && preset.sprocket) {

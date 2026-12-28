@@ -35,6 +35,7 @@ import {
   tightenChain,
   type ChainFit,
 } from "./presets.ts";
+import { fitSaddle, saddleLimits } from "./saddle.ts";
 import { decode, encode, type Shared } from "./share/share.ts";
 import { computeSkidPatches, TRACK_CHAIN_LINE } from "./sim/chain.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
@@ -124,10 +125,15 @@ const changes = new History(state, (s) =>
 
 const bike = () => state.bikes[state.style];
 const drive = () => simulation[state.style];
+/** The one which is drawn */
+const saddleHeight = () => {
+  const { model, params, saddleHeight } = bike();
+  return fitSaddle(state.style, model, params, saddleHeight);
+};
 
 /** To call after each change of the dimensions */
 function update(): void {
-  const { params, paint, model, cockpit } = bike();
+  const { params, paint, model, cockpit, saddleHeight } = bike();
   const { chainring } = state;
   parts = roadParts(state.road);
   geometry = computeGeometry(params);
@@ -150,6 +156,7 @@ function update(): void {
     params: { ...params },
     geometry,
     cockpit: { ...cockpit },
+    saddleHeight,
     chainring,
     slot: { ...state.slot },
     sprocket: state.sprocket,
@@ -446,12 +453,31 @@ async function exportedBike(): Promise<ExportedBike> {
     params: { ...bike().params },
     bike: geometry,
     cockpit: { ...bike().cockpit },
+    saddleHeight: saddleHeight(),
     slot: style === "track" ? { ...state.slot } : undefined,
     chainLine: style === "track" ? TRACK_CHAIN_LINE : middle,
     crank: drive().pose.crank,
     solids,
     axis: { x: 0, y: geometry.bbHeight, dx: seatAxis.x, dy: seatAxis.y },
   };
+}
+
+function setupSaddle(): Refresh {
+  const limits = () => saddleLimits(state.style, bike().model, bike().params);
+  return slider(byId("geometry-saddle"), {
+    label: () => t.saddle.height,
+    help: () => t.about.saddle.height,
+    min: () => limits()[0],
+    max: () => limits()[1],
+    format: (v) => `${v} mm`,
+    get: saddleHeight,
+    set: (v) => {
+      bike().saddleHeight = v;
+      bike().preset = "";
+      showPresets();
+      update();
+    },
+  });
 }
 
 function setupCockpit(): void {
@@ -682,6 +708,8 @@ function setupControls(): void {
     );
   slotEnd("slotFront", "min");
   slotEnd("slotRear", "max");
+  const showSaddle = setupSaddle();
+  refreshers.push(showSaddle);
   const setupGeometry = (
     group: "frame" | "rear" | "fork" | "parts",
     key: keyof GeometryParams,
@@ -702,6 +730,8 @@ function setupControls(): void {
         bike().params[key] = v;
         bike().preset = "";
         showPresets();
+        // The seat tube limits it
+        showSaddle();
         update();
       },
     });

@@ -87,6 +87,7 @@ export const en = {
     frame: "Frame",
     rear: "Rear end",
     fork: "Fork",
+    saddle: "Saddle",
     cockpit: "Cockpit",
     parts: "Tires and cranks",
     values: "Resulting values",
@@ -209,6 +210,8 @@ export const en = {
     tireWidth: "Mounted tire width",
     crankLength: "Crank length",
   },
+
+  saddle: { height: "Saddle height" },
 
   /** Stem and handlebar */
   cockpit: {
@@ -552,6 +555,14 @@ export const en = {
           "165 to 175 mm, depending on the length of the legs; often 165 mm on the track",
       },
     } satisfies Record<keyof GeometryParams, Effect>,
+    saddle: {
+      height: {
+        text: "Distance from the center of the bottom bracket to the top of the saddle, along the seat tube. It is set for the legs of the rider, not for the bike: with the pedal at its lowest, the knee stays slightly bent. The seat tube limits how low the saddle can go.",
+        more: "legs more stretched: less load on the front of the knees, but too high, the hips rock and the back of the knees suffers; the saddle also moves back, and the handlebar seems lower",
+        less: "knees more bent: easier to put a foot on the ground, but the thighs get tired sooner, and too low, the front of the knees suffers",
+        usual: "about 0.88 × the inseam, so 700 to 760 mm for 80 to 86 cm",
+      },
+    } satisfies Record<string, Effect>,
     cockpit: {
       kind: {
         text: "A drop bar gives several positions for the hands, a flat bar a single upright one with the brakes always at hand. In one piece of carbon, the stem and the bar are lighter and more aerodynamic, but nothing can be adjusted without changing the whole part. Each bike only offers what its frame accepts.",

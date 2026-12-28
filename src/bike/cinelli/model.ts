@@ -28,8 +28,6 @@ import { TIPO_PISTA } from "./shape.ts";
 
 const POST: PostShape = {
   radius: 13.6,
-  height: 696,
-  least: 95,
   setback: 30,
   head: [
     [-17, -2],
@@ -188,7 +186,7 @@ export const TIPO_PISTA_MODEL: TrackModel = {
         });
       },
     }),
-  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, cockpit) =>
     createTrackCockpit(m, g, cockpit, STEM, (group, bar) => {
       const { usual } = COCKPITS["tipo-pista"];
@@ -217,5 +215,5 @@ export const TIPO_PISTA_MODEL: TrackModel = {
       });
     }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
 };

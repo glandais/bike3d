@@ -14,6 +14,7 @@ import {
 import type { BikeStyle, GeometryParams } from "../geometry.ts";
 import { GROUPSETS, findGroupset } from "../groupsets.ts";
 import { PRESETS, defaultState, startState } from "../presets.ts";
+import { usualSaddleHeight } from "../saddle.ts";
 import { createState, type BikeModel, type State } from "../state.ts";
 import type { FreeView, SharedView, ViewName } from "../view/camera.ts";
 import { Reader, Writer, fromText, toText, type Coder } from "./code.ts";
@@ -332,6 +333,14 @@ function codeCockpit(io: Coder, state: State, style: BikeStyle): void {
   }
 }
 
+/** What differs from the saddle height of the bike */
+function codeSaddle(io: Coder, state: State, style: BikeStyle): void {
+  const bike = state.bikes[style];
+  const usual = () => usualSaddleHeight(style, bike.model);
+  // Wider than the slider, which may change
+  codeFields(io, [field(bike, "saddleHeight", usual, numeric(300, 1100))]);
+}
+
 interface Origin {
   index: number;
   misses: number;
@@ -498,6 +507,9 @@ function codeShared(
   // After the first links, which end there: these zeros are not written
   codeCockpit(io, state, state.style);
   codeCockpit(io, state, hidden);
+  // Added later, in the same way
+  codeSaddle(io, state, state.style);
+  codeSaddle(io, state, hidden);
 }
 
 /** Letters and digits; empty for the default state */

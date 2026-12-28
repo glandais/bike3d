@@ -27,8 +27,6 @@ import { FORK, PACER } from "./shape.ts";
 /** Bent backwards below its clamp */
 const POST: PostShape = {
   radius: 13.6,
-  height: 723,
-  least: 95,
   setback: 21,
   head: [
     [-22, -6],
@@ -249,7 +247,7 @@ export const PACER_MODEL: RoadModel = {
       },
       more: (group, tubes) => addDetails(group, m, g, tubes),
     }),
-  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, gps, cockpit) =>
     createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
@@ -259,7 +257,7 @@ export const PACER_MODEL: RoadModel = {
       base: STEM.base,
     }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   seatTube: PACER.seatTube.width as number,
   rimBrakes: true,
   cables: createCables,

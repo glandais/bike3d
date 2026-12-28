@@ -15,6 +15,7 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 
 - The bike is rebuilt live from its stack, reach, angles, chainstay, fork,
   tires and cranks
+- Saddle height, from the bottom bracket to the top of the saddle
 - Cockpit: spacers, length and angle of the stem, width, reach and flare of the
   bar; a drop bar, a flat bar, or a stem and a bar in one piece of carbon. Each
   bike only offers what its frame accepts
@@ -131,7 +132,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 
 - `src/geometry.ts`: 2D geometry of the bike, without any rendering
 - `src/presets.ts`: real bikes
-- `src/cockpit.ts`: stems and bars, and what each bike accepts
+- `src/cockpit.ts`: stems and bars, and what each bike accepts; `src/saddle.ts`:
+  saddle height
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
   bike, `road/` the one of the road bike, with the derailleurs and the shifts;

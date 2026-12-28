@@ -35,8 +35,6 @@ const { usual: USUAL } = COCKPITS.scultura;
 
 const POST: PostShape = {
   radius: 13.6,
-  height: 700,
-  least: 95,
   setback: 4,
   head: [
     [-34, -3],
@@ -259,7 +257,7 @@ export const SCULTURA_MODEL: RoadModel = {
         frame.front(LOGO, head, 0.56 * head.length, [24]);
       },
     }),
-  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, gps, cockpit) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
@@ -275,7 +273,7 @@ export const SCULTURA_MODEL: RoadModel = {
     });
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   cables: (m, g, _, cockpit) => createHoses(m, g, cockpit),
   braze: true,
 };

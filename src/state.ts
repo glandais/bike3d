@@ -1,4 +1,5 @@
 import { usualCockpit, type Cockpit } from "./cockpit.ts";
+import { usualSaddleHeight } from "./saddle.ts";
 import type { RoadDrivetrain } from "./groupsets.ts";
 import {
   DEFAULT_PARAMS,
@@ -33,8 +34,10 @@ export interface BikeState {
   model: BikeModel;
   params: GeometryParams;
   cockpit: Cockpit;
+  /** The wanted one, mm: a long seat tube may keep the saddle higher */
+  saddleHeight: number;
   paint: string;
-  /** Name of the preset, empty once its geometry or its cockpit is changed */
+  /** Name of the preset, empty once one of its dimensions is changed */
   preset: string;
 }
 
@@ -74,6 +77,7 @@ export const createState = (style: BikeStyle = "track"): State => ({
       model: "custom",
       params: { ...DEFAULT_PARAMS.track },
       cockpit: usualCockpit("track", "custom"),
+      saddleHeight: usualSaddleHeight("track", "custom"),
       paint: "#0b5563",
       preset: "",
     },
@@ -81,6 +85,7 @@ export const createState = (style: BikeStyle = "track"): State => ({
       model: "custom",
       params: { ...DEFAULT_PARAMS.road },
       cockpit: usualCockpit("road", "custom"),
+      saddleHeight: usualSaddleHeight("road", "custom"),
       paint: "#8a1c1c",
       preset: "",
     },

@@ -104,6 +104,12 @@ function randomState(seed: number, probability: number): Shared {
       });
     }
   }
+  for (const bike of Object.values(state.bikes)) {
+    maybe(() => {
+      bike.saddleHeight = slide(500, 950);
+      bike.preset = "";
+    });
+  }
   const { track, road } = state.bikes;
   maybe(() => {
     road.params.chainStay = slide(350, 450);

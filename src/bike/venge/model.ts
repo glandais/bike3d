@@ -26,8 +26,6 @@ const BLACK = "#101114";
 const { usual: USUAL } = COCKPITS.venge;
 
 const POST: AeroPost = {
-  height: 700,
-  least: 95,
   setback: 21,
   edges: [
     [-500, 39.5, 10.5, 10],
@@ -220,7 +218,7 @@ export const VENGE_MODEL: RoadModel = {
         fork.both(headLogo(BLACK), at(place), at(g.steerNormal), [32]);
       },
     }),
-  seatpost: (m, p, g) => createAeroPost(m, p, g, POST),
+  seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
   cockpit: (m, g, gps, cockpit) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
@@ -236,6 +234,6 @@ export const VENGE_MODEL: RoadModel = {
     });
   },
   saddle: (m) => createMetalSaddle(m, POWER),
-  saddlePosition: (p, g) => clampPosition(p, g, POST),
+  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   braze: true,
 };

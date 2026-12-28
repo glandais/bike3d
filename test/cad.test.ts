@@ -134,6 +134,7 @@ const drawing = (options: Partial<DrawingOptions>, outlines: Outlines = {}) =>
     params: { ...TRACK_PARAMS },
     bike: computeGeometry(TRACK_PARAMS),
     cockpit: usualCockpit("track", "custom"),
+    saddleHeight: 754,
     slot: { min: 392, max: 412 },
     chainLine: 42,
     crank: 0,

@@ -72,6 +72,7 @@ export const fr: Texts = {
     frame: "Cadre",
     rear: "Arrière",
     fork: "Fourche",
+    saddle: "Selle",
     cockpit: "Cockpit",
     parts: "Pneus et manivelles",
     values: "Valeurs obtenues",
@@ -195,6 +196,8 @@ export const fr: Texts = {
     tireWidth: "Largeur du pneu monté",
     crankLength: "Longueur des manivelles",
   },
+
+  saddle: { height: "Hauteur de selle" },
 
   cockpit: {
     kind: "Type",
@@ -536,6 +539,14 @@ export const fr: Texts = {
         less: "plus facile de tourner vite les jambes et de rester couché, plus de garde au sol en virage, mais il faut appuyer plus fort pour le même couple",
         usual:
           "165 à 175 mm, selon la longueur des jambes\xa0; souvent 165 mm sur piste",
+      },
+    },
+    saddle: {
+      height: {
+        text: "Distance du centre du boîtier de pédalier au sommet de la selle, le long du tube de selle. Elle se règle selon les jambes du cycliste, pas selon le vélo\xa0: pédale au plus bas, le genou reste légèrement plié. Le tube de selle limite la hauteur la plus basse.",
+        more: "jambes plus tendues\xa0: moins de charge sur l’avant des genoux, mais trop haut, le bassin se balance et l’arrière des genoux souffre\xa0; la selle recule aussi, et le guidon paraît plus bas",
+        less: "genoux plus pliés\xa0: plus facile de poser le pied au sol, mais les cuisses fatiguent plus vite, et trop bas, l’avant des genoux souffre",
+        usual: "environ 0,88 × l’entrejambe, soit 700 à 760 mm pour 80 à 86 cm",
       },
     },
     cockpit: {
