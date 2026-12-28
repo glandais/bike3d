@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { ROAD_PARAMS, computeGeometry } from "../src/geometry.ts";
 import { GROUPSETS, roadParts } from "../src/groupsets.ts";
 import { RoadDrive } from "../src/sim/road/drive.ts";
-import { Ride, flatPower } from "../src/sim/road/ride.ts";
+import { Ride } from "../src/sim/road/ride.ts";
 
 const geometry = computeGeometry(ROAD_PARAMS);
 const { wheelRadius } = geometry;
@@ -25,12 +25,10 @@ function start(rpm: number) {
   return { ride, go };
 }
 
-test("power on the flat is the one of a road rider", () => {
-  assert.equal(flatPower(0), 0);
-  const at = (kmh: number) => flatPower(kmh / 3.6);
-  assert.ok(at(30) > 130 && at(30) < 165, `30 km/h: ${at(30)} W`);
-  assert.ok(at(40) > 290 && at(40) < 350, `40 km/h: ${at(40)} W`);
-});
+/** Rolling and air of a rider of 75 kg on a bike of 8 kg, W; m/s */
+function flatPower(speed: number): number {
+  return (0.004 * 83 * 9.81 + (1.225 * 0.32 * speed * speed) / 2) * speed;
+}
 
 test("speed, cadence and distance come from the drivetrain", () => {
   const { ride, go } = start(80);
@@ -38,7 +36,9 @@ test("speed, cadence and distance come from the drivetrain", () => {
   const wanted = (80 * 60 * (50 / 17) * 2 * Math.PI * wheelRadius) / 1e6;
   assert.ok(Math.abs(speed - wanted) < 0.5, `${speed}, not ${wanted} km/h`);
   assert.ok(Math.abs(cadence - 80) < 1.5, `${cadence} rpm`);
-  assert.ok(Math.abs(power - flatPower(speed / 3.6)) < 1e-9);
+  // The legs also pay for the friction of the chain
+  const loss = power / flatPower(speed / 3.6);
+  assert.ok(loss > 1 && loss < 1.08, `${power} W, ${loss}`);
   assert.ok(Math.abs(distance - (wanted * 20) / 3600) < 0.004);
   ride.reset();
   assert.equal(go(0, 80).distance, 0);

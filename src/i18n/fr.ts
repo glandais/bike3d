@@ -531,7 +531,7 @@ export const fr: Texts = {
         less: "quelques points s’usent vite\xa0: jusqu’à 3, les skids dévorent le pneu",
       },
       tensions: {
-        text: "Force dans les brins supérieur et inférieur de la chaîne, en newtons\xa0: 10 N correspondent au poids d’environ 1 kg. Pédaler tire sur le brin supérieur\xa0; retenir un pignon fixe tire sur le brin inférieur. L’autre brin doit rester presque libre.",
+        text: "Force dans les brins supérieur et inférieur de la chaîne, en newtons\xa0: 10 N correspondent au poids d’environ 1 kg. Pédaler tire sur le brin supérieur\xa0; retenir un pignon fixe tire sur le brin inférieur. L’autre brin doit rester presque libre\xa0; sur un vélo de route, le ressort du dérailleur arrière garde le brin inférieur tendu.",
       },
     },
     finder: {

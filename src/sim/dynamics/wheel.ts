@@ -28,12 +28,20 @@ export interface ToothedWheel {
   tip: number;
   /** Limit between two gaps: tangent of half a step */
   tanHalfStep: number;
+  /** A pulley: its teeth follow the chain, only its circle holds the rollers */
+  smooth: boolean;
+  /** Direction of the first seat, when the rotor is at 0 */
+  phase: number;
   /** Direction of each seat */
   cos: Float64Array;
   sin: Float64Array;
 }
 
-export function createWheel(teeth: number, p: Params): ToothedWheel {
+export function createWheel(
+  teeth: number,
+  p: Params,
+  { phase = 0, smooth = false } = {},
+): ToothedWheel {
   const radius = p.pitch / (2 * Math.sin(Math.PI / teeth));
   const step = (2 * Math.PI) / teeth;
   // The standard goes from 120 to 140 degrees, minus 90 / teeth
@@ -59,8 +67,14 @@ export function createWheel(teeth: number, p: Params): ToothedWheel {
     flank: flank + p.rollerRadius,
     tip: radius + p.toothHeight + p.rollerRadius,
     tanHalfStep: Math.tan(step / 2),
-    cos: Float64Array.from({ length: teeth }, (_, k) => Math.cos(k * step)),
-    sin: Float64Array.from({ length: teeth }, (_, k) => Math.sin(k * step)),
+    smooth,
+    phase,
+    cos: Float64Array.from({ length: teeth }, (_, k) =>
+      Math.cos(phase + k * step),
+    ),
+    sin: Float64Array.from({ length: teeth }, (_, k) =>
+      Math.sin(phase + k * step),
+    ),
   };
 }
 

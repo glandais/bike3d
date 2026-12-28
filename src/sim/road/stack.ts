@@ -4,10 +4,9 @@ import { PITCH, pitchRadius } from "../chain.ts";
 /*
  * Sprockets turning together: a cassette, or the chainrings.
  *
- * Each pin of the chain has a number, growing in the direction of its motion.
- * A pin on a tooth does not move relative to the sprocket, so an angle of the
- * sprocket is a position along the chain as well. All these wheels turn
- * clockwise: the chain arrives at the biggest angle and leaves at the smallest.
+ * The pins of the chain have numbers which grow in the direction of its motion.
+ * All these wheels turn clockwise: the chain arrives at the biggest angle and
+ * leaves at the smallest.
  *
  * To shift, the arriving links get on another sprocket while the previous ones
  * stay on their teeth until they leave: for a while the chain is on both.
@@ -18,10 +17,8 @@ const FULL_TURN = 2 * Math.PI;
 const MAX_GATES = 4;
 /** Between a tooth and its roller at the other end of a ramp, mm */
 const MAX_MISFIT = 0.4;
-/** Sideways, for each link between two sprockets, mm */
-const MAX_SLANT = 4.2;
-/** Links added to bend less, at most: with more, they would sag into the teeth */
-const MAX_EXTRA = 1;
+/** Slack left to the links which fall on a smaller sprocket, mm */
+const SLACK = 0.2;
 
 interface Wheel {
   teeth: number;
@@ -46,23 +43,16 @@ export interface Gate {
 
 /**
  * Between two sprockets, the chain is tangent to the small one. The ramps are
- * where this is a whole number of links.
+ * where this is a whole number of links. The chain stays beside the big one, and
+ * only the link next to it is slanted: it is shorter, seen from the side.
  */
-function crossing(
-  a: Wheel,
-  b: Wheel,
-): { links: number; extra: number; angle: number } {
+function crossing(a: Wheel, b: Wheel): { links: number; angle: number } {
   const [ra, rb] = [pitchRadius(a.teeth), pitchRadius(b.teeth)];
   const tangent = Math.sqrt(Math.abs(ra * ra - rb * rb));
-  const shortest = Math.max(1, Math.round(tangent / PITCH));
-  // Sprockets which are far from each other need more links, to bend less
-  const links = Math.max(
-    shortest,
-    Math.ceil(Math.abs(b.z - a.z) / MAX_SLANT - 1e-9),
-  );
-  const chord = links * PITCH;
+  const links = Math.max(1, Math.round(tangent / PITCH));
+  const chord = (links - 1) * PITCH + Math.sqrt(PITCH ** 2 - (b.z - a.z) ** 2);
   const cos = (ra * ra + rb * rb - chord * chord) / (2 * ra * rb);
-  return { links, extra: links - shortest, angle: Math.acos(cos) };
+  return { links, angle: Math.acos(cos) };
 }
 
 /** Turns each sprocket so that the climbs to the bigger one are perfect */
@@ -80,17 +70,22 @@ export function align(
 /**
  * The best places to go from a sprocket to another one, spread on the turn. As on
  * a real cassette, there are as many as the difference of teeth, and only where
- * the teeth match.
+ * the teeth match. The links which fall keep some slack: stretched between two
+ * teeth, they would not leave the big sprocket, and go around with it.
  */
 export function findGates(from: Sprocket, to: Sprocket): Gate[] {
   const count = Math.min(Math.abs(from.teeth - to.teeth), MAX_GATES);
   const { links, angle } = crossing(from, to);
   const step = FULL_TURN / to.teeth;
+  const falls = to.teeth < from.teeth;
+  const slack = falls ? SLACK / pitchRadius(to.teeth) : 0;
   const candidates = Array.from({ length: from.teeth }, (_, i) => {
     const ahead = from.offset + (i * FULL_TURN) / from.teeth;
-    const seat = Math.round((ahead + angle - to.offset) / step);
+    const wanted = (ahead + angle - to.offset) / step;
+    const seat = falls ? Math.floor(wanted + 1e-9) : Math.round(wanted);
     const behind = to.offset + seat * step;
-    return { ahead, behind, links, error: Math.abs(behind - ahead - angle) };
+    const error = Math.abs(behind - ahead - angle + slack);
+    return { ahead, behind, links, error };
   });
   candidates.sort((a, b) => a.error - b.error || a.ahead - b.ahead);
   const gates: Gate[] = [];
@@ -106,231 +101,146 @@ export function findGates(from: Sprocket, to: Sprocket): Gate[] {
   return gates;
 }
 
-/** The chain on one of the sprockets */
-interface Layer {
-  wheel: number;
-  /** The pin of this number is at this angle of the sprocket */
+/** The chain goes from a sprocket to another one there */
+export interface Passage {
+  /** The last pin on the first sprocket */
   pin: number;
-  angle: number;
+  /** Until the first pin on the next one, which arrives after it */
+  links: number;
+  from: number;
 }
 
-/** What the chain touches first or last: a circle, or a pin on its tooth */
-export interface Contact extends Point {
-  radius: number;
-  layer: number;
-  /** Not turned with the stack */
-  angle: number;
-}
+/** A pin between two sprockets: it touches no tooth */
+export const BETWEEN = -2;
 
-/** Lateral position at a fraction of a run */
-export interface Knot {
-  t: number;
-  z: number;
-}
-
-export const straight = (from: number, to: number): Knot[] => [
-  { t: 0, z: from },
-  { t: 1, z: to },
-];
-
-export type Segment =
-  | {
-      kind: "arc";
-      center: Point;
-      radius: number;
-      from: number;
-      to: number;
-      z: number;
-      start: number;
-      end: number;
-    }
-  | {
-      kind: "line";
-      a: Point;
-      b: Point;
-      path: Knot[];
-      /** Drop in the middle, mm */
-      sag: number;
-      start: number;
-      end: number;
-    };
-
-export const onCircle = (c: Point, radius: number, angle: number): Point => ({
-  x: c.x + radius * Math.cos(angle),
-  y: c.y + radius * Math.sin(angle),
-});
-
+/** Which sprocket holds each pin */
 export class Stack {
   center: Point = { x: 0, y: 0 };
-  /** Decreases when going forward */
-  rotation = 0;
   sprockets: Sprocket[] = [];
-  private radii: number[] = [];
-  /** From the oldest links, the first to leave, to the newest ones */
-  private layers: Layer[] = [];
-  /** gates[i] is between the layers i and i + 1 */
-  private gates: Gate[] = [];
+  /** Sprocket of the arriving links */
+  newest = 0;
+  /** From the oldest one, the first to leave */
+  readonly passages: Passage[] = [];
+  /** Of the chain */
+  private links = 0;
+  private readonly gates = new Map<number, Gate[]>();
+  /** The next pin to climb on a bigger sprocket, still above its teeth */
+  climbing = -1;
+  /** This sprocket */
+  target = 0;
 
-  setup(center: Point, sprockets: Sprocket[]): void {
+  setup(center: Point, sprockets: Sprocket[], links: number): void {
     this.center = center;
     this.sprockets = sprockets;
-    this.radii = sprockets.map((s) => pitchRadius(s.teeth));
+    this.links = links;
+    this.gates.clear();
+    this.put(0);
   }
 
-  /** Puts all the chain on a sprocket; the pin is on the seat at its offset */
-  put(wheel: number, pin: number): void {
-    this.layers = [{ wheel, pin, angle: this.sprockets[wheel].offset }];
-    this.gates = [];
-  }
-
-  /** Sprocket of the arriving links */
-  get newest(): number {
-    return this.layers[this.layers.length - 1].wheel;
+  /** Puts all the chain on a sprocket */
+  put(sprocket: number): void {
+    this.newest = sprocket;
+    this.passages.length = 0;
+    this.climbing = -1;
   }
 
   get shifting(): boolean {
-    return this.layers.length > 1;
+    return this.passages.length > 0;
   }
 
-  wheel(contact: Contact): number {
-    return this.layers[contact.layer].wheel;
+  /** Sprocket of the links which leave */
+  get oldest(): number {
+    return this.shifting ? this.passages[0].from : this.newest;
   }
 
-  teeth(contact: Contact): number {
-    return this.sprockets[this.layers[contact.layer].wheel].teeth;
+  /** How many links a pin is ahead of another one, by the shortest way */
+  ahead(pin: number, of: number): number {
+    const { links } = this;
+    const by = (((pin - of) % links) + links) % links;
+    return 2 * by >= links ? by - links : by;
   }
 
-  z(contact: Contact): number {
-    return this.sprockets[this.layers[contact.layer].wheel].z;
+  /** The sprocket which may hold a pin, or BETWEEN */
+  sprocketOf(pin: number): number {
+    const { passages } = this;
+    for (let i = 0; i < passages.length; i++) {
+      const { pin: last, links, from } = passages[i];
+      const by = this.ahead(pin, last);
+      if (by >= 0) return from;
+      if (by > -links) return BETWEEN;
+    }
+    return this.newest;
   }
 
-  private pinAt(layer: number, angle: number): number {
-    const l = this.layers[layer];
-    const { teeth } = this.sprockets[l.wheel];
-    return l.pin - ((angle - this.rotation - l.angle) * teeth) / FULL_TURN;
+  /** The same, or the smaller one of both: the chain is beside the bigger one */
+  besideOf(pin: number): number {
+    const { passages, newest } = this;
+    for (let i = 0; i < passages.length; i++) {
+      const { pin: last, links, from } = passages[i];
+      const by = this.ahead(pin, last);
+      if (by >= 0) return from;
+      if (by <= -links) continue;
+      return Math.min(from, passages[i + 1]?.from ?? newest);
+    }
+    return newest;
   }
 
-  /** Position along the chain, in links */
-  pin(contact: Contact): number {
-    return this.pinAt(contact.layer, contact.angle);
-  }
-
-  /** The farthest point of the chain in a direction */
-  contact(direction: number): Contact {
-    let best: Contact | null = null;
-    let reach = -Infinity;
-    this.layers.forEach((l, i) => {
-      const radius = this.radii[l.wheel];
-      const low = i > 0 ? this.gates[i - 1].behind + this.rotation : -Infinity;
-      const high =
-        i < this.gates.length ? this.gates[i].ahead + this.rotation : Infinity;
-      const angle = Math.min(Math.max(direction, low), high);
-      const away = Math.abs(direction - angle);
-      if (away > Math.PI / 2) return;
-      const distance = radius * Math.cos(away);
-      if (distance <= reach) return;
-      reach = distance;
-      best =
-        away === 0
-          ? { ...this.center, radius, layer: i, angle }
-          : {
-              ...onCircle(this.center, radius, angle),
-              radius: 0,
-              layer: i,
-              angle,
-            };
-    });
-    return best!;
-  }
-
-  /** The chain bends enough to go there without the sprockets in between */
-  canSkipTo(wheel: number): boolean {
-    const from = this.sprockets[this.newest];
-    const to = this.sprockets[wheel];
-    return crossing(from, to).extra <= MAX_EXTRA;
+  gatesTo(sprocket: number): Gate[] {
+    const { sprockets, newest, gates } = this;
+    const key = newest * sprockets.length + sprocket;
+    let found = gates.get(key);
+    if (!found) {
+      found = findGates(sprockets[newest], sprockets[sprocket]);
+      gates.set(key, found);
+    }
+    return found;
   }
 
   /**
-   * Takes the chain to another sprocket if a gate has just come in front of the
-   * arriving links. entry: angle where they arrive; before: previous rotation.
+   * The gate to another sprocket which has just come in front of the arriving
+   * links, or which is about to. entry: angle where they arrive; now, before:
+   * rotations of the stack.
    */
-  engage(wheel: number, entry: number, before: number): boolean {
-    const last = this.layers.length - 1;
-    const layer = this.layers[last];
-    const from = this.sprockets[layer.wheel];
-    const to = this.sprockets[wheel];
-    const [ra, rb] = [this.radii[layer.wheel], this.radii[wheel]];
-    const tangent = Math.acos(Math.min(ra, rb) / Math.max(ra, rb));
-    for (const gate of findGates(from, to)) {
-      const late = Math.max(tangent - (gate.behind - gate.ahead), 0);
-      // The turn which puts the gate closest to the entry
-      const now = gate.ahead + this.rotation - entry - late;
-      const turns = Math.round(now / FULL_TURN) * FULL_TURN;
-      const position = now - turns;
-      const previous = position + before - this.rotation;
-      if (!(previous > 0 && position <= 0)) continue;
-      const ahead = gate.ahead - turns;
-      const behind = gate.behind - turns;
-      if (last > 0 && ahead <= this.gates[last - 1].behind) continue;
-      const pin = Math.round(this.pinAt(last, ahead + this.rotation));
-      this.gates.push({ ahead, behind, links: gate.links });
-      this.layers.push({ wheel, pin: pin - gate.links, angle: behind });
-      return true;
+  gateAt(
+    sprocket: number,
+    entry: number,
+    now: number,
+    before: number,
+  ): Gate | null {
+    const { sprockets, newest } = this;
+    const from = pitchRadius(sprockets[newest].teeth);
+    const to = pitchRadius(sprockets[sprocket].teeth);
+    const tangent = Math.acos(Math.min(from, to) / Math.max(from, to));
+    for (const gate of this.gatesTo(sprocket)) {
+      const early = tangent - (gate.behind - gate.ahead);
+      const late = to > from ? early : Math.max(early, 0);
+      const position = gate.ahead + now - entry - late;
+      const turns = Math.round(position / FULL_TURN) * FULL_TURN;
+      if (position - turns + before - now > 0 && position - turns <= 0) {
+        return gate;
+      }
     }
-    return false;
+    return null;
   }
 
-  /** Forgets the sprockets that the chain has left */
-  release(entry: number, exit: Contact): void {
-    // The first pin on a sprocket stays its limit until it leaves
-    const left = exit.radius > 0 ? exit.layer : exit.layer - 1;
-    if (left > 0) {
-      this.layers.splice(0, left);
-      this.gates.splice(0, left);
-    }
-    // Pedaling backwards takes the chain back to the previous sprocket
-    while (this.gates.length) {
-      const gate = this.gates[this.gates.length - 1];
-      if (gate.ahead + this.rotation <= entry + 0.2) break;
-      this.gates.pop();
-      this.layers.pop();
-    }
+  /** The links after a pin go to another sprocket. Returns false if too early */
+  pass(sprocket: number, pin: number, links: number): boolean {
+    const { passages, newest } = this;
+    const last = passages[passages.length - 1];
+    if (last && this.ahead(pin, last.pin) >= -last.links) return false;
+    passages.push({ pin, links, from: newest });
+    this.newest = sprocket;
+    return true;
   }
 
-  /** The chain on the teeth, from where it arrives to where it leaves */
-  segments(entry: Contact, exit: Contact): Segment[] {
-    const result: Segment[] = [];
-    let from = entry.angle;
-    for (let i = entry.layer; i >= exit.layer; i--) {
-      const { wheel } = this.layers[i];
-      const radius = this.radii[wheel];
-      const { z } = this.sprockets[wheel];
-      const gate = this.gates[i - 1];
-      const to = i === exit.layer ? exit.angle : gate.behind + this.rotation;
-      const end = this.pinAt(i, to);
-      result.push({
-        kind: "arc",
-        center: this.center,
-        radius,
-        from,
-        to,
-        z,
-        start: this.pinAt(i, from),
-        end,
-      });
-      if (i === exit.layer) break;
-      const next = this.layers[i - 1].wheel;
-      from = gate.ahead + this.rotation;
-      result.push({
-        kind: "line",
-        a: onCircle(this.center, radius, to),
-        b: onCircle(this.center, this.radii[next], from),
-        path: straight(z, this.sprockets[next].z),
-        sag: 0,
-        start: end,
-        end: end + gate.links,
-      });
-    }
-    return result;
+  /** All the links have left the oldest sprocket */
+  leaveOldest(): void {
+    this.passages.shift();
+  }
+
+  /** Pedaling backwards takes the chain back to the previous sprocket */
+  goBack(): void {
+    const last = this.passages.pop();
+    if (last) this.newest = last.from;
   }
 }

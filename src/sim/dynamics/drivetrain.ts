@@ -10,18 +10,21 @@ export const NOWHERE = -1;
 export const FAR = 0.002;
 
 /**
- * Dimensions and state of the chain and of the wheels, in SI units. Origin on
- * the rear hub, bottom bracket along +x, y up. The pin i is at 2i (x) and
- * 2i + 1 (y); the link i goes from the pin i to the next one. The pins follow
- * each other from the front to the top, then to the rear and to the bottom.
+ * State of a chain and of the wheels it goes around, in SI units. Origin on the
+ * rear hub, y up. The pin i is at 2i (x) and 2i + 1 (y); the link i goes from
+ * the pin i to the next one. The rotors are what turns: each wheel is on one.
  * Names in 1 and 2: same value one and two substeps before.
  */
-export class Drivetrain {
+export abstract class ChainState {
   readonly n: number;
-  /** Chainring, then sprocket */
-  wheels: [ToothedWheel, ToothedWheel];
-  chainstay = 0;
-  /** Gravity: the plane is tilted on the bike, m/s² */
+  readonly wheels: ToothedWheel[];
+  /** Of each wheel */
+  readonly rotor: Int8Array;
+  /** Centre of each wheel: x, y, m */
+  readonly hub: Float64Array;
+  /** Its move when its rotor turns, for a pulley: x, y, m/rad */
+  readonly hubTurn: Float64Array;
+  /** Gravity, m/s² */
   gx = 0;
   gy = 0;
   /** Lengths of each link when it pulls, and when it is squeezed, m */
@@ -35,13 +38,13 @@ export class Drivetrain {
   v: Float64Array;
   v1: Float64Array;
   v2: Float64Array;
-  /** Crank and rear wheel, rad and rad/s */
-  a: Float64Array = new Float64Array(2);
-  a1: Float64Array = new Float64Array(2);
-  a2: Float64Array = new Float64Array(2);
-  w: Float64Array = new Float64Array(2);
-  w1: Float64Array = new Float64Array(2);
-  w2: Float64Array = new Float64Array(2);
+  /** Rotors, rad and rad/s */
+  a: Float64Array;
+  a1: Float64Array;
+  a2: Float64Array;
+  w: Float64Array;
+  w1: Float64Array;
+  w2: Float64Array;
   /** Lengths of the links, m */
   length: Float64Array;
   length1: Float64Array;
@@ -51,7 +54,7 @@ export class Drivetrain {
   gap1: Float64Array;
   gap2: Float64Array;
 
-  /** Wheel near each pin (RING, COG or NOWHERE), and its nearest seat */
+  /** Wheel near each pin, or NOWHERE, and its nearest seat */
   readonly wheel: Int8Array;
   readonly seat: Int32Array;
 
@@ -66,9 +69,21 @@ export class Drivetrain {
   readonly jointFriction: Float64Array;
   readonly rollerFriction: Float64Array;
 
-  constructor(n: number, wheels: [ToothedWheel, ToothedWheel]) {
+  /** rotor: the one of each wheel; rotors: how many there are */
+  constructor(
+    n: number,
+    wheels: ToothedWheel[],
+    rotor: readonly number[],
+    rotors: number,
+  ) {
     this.n = n;
     this.wheels = wheels;
+    this.rotor = Int8Array.from(rotor);
+    this.hub = new Float64Array(2 * wheels.length);
+    this.hubTurn = new Float64Array(2 * wheels.length);
+    const turns = () => new Float64Array(rotors);
+    [this.a, this.a1, this.a2] = [turns(), turns(), turns()];
+    [this.w, this.w1, this.w2] = [turns(), turns(), turns()];
     const links = () => new Float64Array(n);
     const pins = () => new Float64Array(2 * n);
     [this.q, this.q1, this.q2] = [pins(), pins(), pins()];
@@ -111,7 +126,33 @@ export class Drivetrain {
     this.gap = t;
   }
 
-  /** Nearest seat of each roller which may touch the teeth */
+  /** Wheel of each roller which may touch the teeth, and its nearest seat */
+  abstract findSeats(): void;
+
+  /** Puts the wheels which move with a rotor where they are now */
+  placeHubs(): void {}
+}
+
+/**
+ * Chain of a fixed gear: a chainring and a sprocket, each on its rotor. The
+ * bottom bracket is along +x: the plane is tilted on the bike. The pins follow
+ * each other from the front to the top, then to the rear and to the bottom.
+ */
+export class Drivetrain extends ChainState {
+  declare readonly wheels: [ToothedWheel, ToothedWheel];
+
+  constructor(n: number, wheels: [ToothedWheel, ToothedWheel]) {
+    super(n, wheels, [RING, COG], 2);
+  }
+
+  get chainstay(): number {
+    return this.hub[2 * RING];
+  }
+
+  set chainstay(length: number) {
+    this.hub[2 * RING] = length;
+  }
+
   findSeats(): void {
     const { n, q, a, chainstay, wheel, seat, wheels } = this;
     const ring = wheels[RING];
@@ -135,7 +176,7 @@ export class Drivetrain {
   }
 }
 
-function nearestSeat({ teeth, step }: ToothedWheel, angle: number): number {
+export function nearestSeat({ teeth, step }: ToothedWheel, angle: number): number {
   const k = Math.round(angle / step) % teeth;
   return k < 0 ? k + teeth : k;
 }

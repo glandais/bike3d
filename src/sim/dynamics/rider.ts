@@ -35,6 +35,11 @@ export class Rider {
     this.missing = this.torque / cadenceIntegral;
   }
 
+  /** The legs already turn at this speed of the crank */
+  start(crankSpeed: number): void {
+    this.target = crankSpeed;
+  }
+
   /** The legs do not change of speed at once, nor run away from the crank */
   follow(rpm: number, speeds: Float64Array): void {
     const { h } = this;

@@ -540,7 +540,7 @@ export const en = {
         less: "a few spots wear quickly: up to 3, skids eat the tire",
       },
       tensions: {
-        text: "Force in the upper and lower runs of the chain, in newtons: 10 N is the weight of about 1 kg. Pedalling pulls the upper run; holding back a fixed gear pulls the lower one. The other run should be almost free.",
+        text: "Force in the upper and lower runs of the chain, in newtons: 10 N is the weight of about 1 kg. Pedalling pulls the upper run; holding back a fixed gear pulls the lower one. The other run should be almost free; on a road bike, the spring of the rear derailleur keeps the lower one tight.",
       },
     },
     finder: {

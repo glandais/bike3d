@@ -29,9 +29,13 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 
 - 15 groupsets of Shimano, SRAM and Campagnolo, from 2×8 to 2×13 and 1×13, with
   their chainrings and cassettes
-- Shifts simulated link by link: derailleurs, chain, speed, development
+- Physical simulation of the chain, like the one of the track bike: mass,
+  stiffness, friction, contact with the teeth, sprung cage of the rear
+  derailleur, freewheel; tension of both runs
+- Shifts simulated link by link: the derailleurs push the chain sideways, and it
+  climbs or falls where the teeth match, without going through the others
 - GPS computer on the handlebar with the speed, the cadence, the distance and
-  the power needed on the flat without wind
+  the power of the legs, on the flat without wind
 - Rear derailleurs shaped after the real ones, with their cable, wire or battery
 
 ![Rear derailleurs](docs/derailleurs.jpg)
@@ -114,8 +118,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/presets.ts`: real bikes
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
-  bike, `road/` has the derailleurs, and the chain which goes from a sprocket to
-  another
+  bike, `road/` the one of the road bike, with the derailleurs and the shifts;
+  both have the same solver
 - `src/finder/`: chainring finder
 - `src/bike/`: procedural 3D parts, `track/` and `road/`, then the real bikes:
   each one has its own directory, `metal/` and `carbon/` have what they share;

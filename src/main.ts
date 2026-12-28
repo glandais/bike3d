@@ -770,12 +770,13 @@ const shifter = new Shifter(byId("gears"), ({ ring, cog }) => {
 
 const hud = new Hud(byId("hud"));
 
-/** Tensions of the runs of the track chain, N, smoothed to be readable */
+/** Tensions of the runs of the chain, N, smoothed to be readable */
 const tensions = [0, 0];
 
 function smoothTensions(elapsed: number): number[] {
   const blend = 1 - Math.exp(-elapsed / 250);
-  [fixed.upperTension, fixed.lowerTension].forEach((tension, i) => {
+  const { upperTension, lowerTension } = drive();
+  [upperTension, lowerTension].forEach((tension, i) => {
     tensions[i] += (tension - tensions[i]) * blend;
   });
   return tensions.map((tension) => Math.round(tension));
@@ -811,7 +812,9 @@ function showHud(elapsed: number): void {
     if (state.debug) debug.push(...fixed.debugLines());
   } else {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
+    const [upper, lower] = smoothTensions(elapsed);
     values.cadence = `${rpm.toFixed(0)} ${t.units.rpm}`;
+    values.tensions = `${upper} / ${lower} N`;
     if (road.rubbing) alerts.push(t.hud.rubbing);
     if (road.slack > 0) alerts.push(t.hud.gearLoose);
     if (road.slack < 0) alerts.push(t.hud.gearShort);
@@ -880,8 +883,7 @@ let previous = performance.now();
 function frame(now: number): void {
   const elapsed = now - previous;
   previous = now;
-  const coasting =
-    state.style === "road" ? road.pose.wheelSpeed > 0.01 : fixed.moving;
+  const coasting = drive().moving;
   const moving =
     !state.paused && state.timeScale > 0 && (state.rpm !== 0 || coasting);
   if (moving && elapsed > 0) {

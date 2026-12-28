@@ -13,28 +13,31 @@ export class CyclicSystem {
   /** Rows of the rotors: x, y for the first one, then for the second one */
   readonly border: Float64Array;
   /** Diagonal of the rotors */
-  readonly rotorDiagonal: Float64Array = new Float64Array(2);
+  readonly rotorDiagonal: Float64Array;
   /** Right hand side of the pins, then their solution */
   readonly pins: Float64Array;
   /** Right hand side of the rotors, then their solution */
-  readonly rotors: Float64Array = new Float64Array(2);
+  readonly rotors: Float64Array;
 
   /** Inverses of the pivots, and the factors under them */
-  private readonly inverse: Float64Array;
-  private readonly nextFactor: Float64Array;
-  private readonly skipFactor: Float64Array;
+  protected readonly inverse: Float64Array;
+  protected readonly nextFactor: Float64Array;
+  protected readonly skipFactor: Float64Array;
   /** 6 rows for each pin: x, y of pin n - 2, x, y of pin n - 1, the rotors */
-  private readonly far: Float64Array;
+  protected readonly far: Float64Array;
   private readonly farFactor: Float64Array;
-  private readonly dense: Float64Array = new Float64Array(36);
-  private readonly denseSide: Float64Array = new Float64Array(6);
+  protected readonly dense: Float64Array = new Float64Array(36);
+  protected readonly denseSide: Float64Array = new Float64Array(6);
 
-  constructor(n: number) {
+  /** More rotors, and more rows of the border, are for the class below */
+  constructor(n: number, rotors = 2, rows = 2) {
     this.n = n;
+    this.rotorDiagonal = new Float64Array(rotors);
+    this.rotors = new Float64Array(rotors);
     this.diagonal = new Float64Array(3 * n);
     this.next = new Float64Array(4 * n);
     this.skip = new Float64Array(4 * n);
-    this.border = new Float64Array(4 * n);
+    this.border = new Float64Array(2 * rows * n);
     this.pins = new Float64Array(2 * n);
     this.inverse = new Float64Array(3 * n);
     this.nextFactor = new Float64Array(4 * n);
@@ -50,12 +53,12 @@ export class CyclicSystem {
   solve(): void {
     this.moveFarCouplings();
     this.eliminate();
-    this.solveDense();
+    solveSymmetric(this.dense, this.denseSide, 6);
     this.substitute();
   }
 
   /** The couplings with the last 2 pins, which close the loop, go in far */
-  private moveFarCouplings(): void {
+  protected moveFarCouplings(): void {
     const { n, diagonal, next, skip, border, far, dense, denseSide } = this;
     const { rotorDiagonal, pins, rotors } = this;
     const last = n - 1;
@@ -99,7 +102,7 @@ export class CyclicSystem {
     for (let k = 0; k < 4; k++) denseSide[k] = pins[2 * m + k];
   }
 
-  private eliminate(): void {
+  protected eliminate(): void {
     const { n, diagonal, next, skip, pins, inverse } = this;
     const { nextFactor, skipFactor, far, farFactor, dense, denseSide } = this;
     let t0 = denseSide[0];
@@ -302,27 +305,7 @@ export class CyclicSystem {
     dense[35] = s55;
   }
 
-  /** LDLt of the 6 last unknowns */
-  private solveDense(): void {
-    const { dense, denseSide } = this;
-    for (let j = 0; j < 6; j++) {
-      const pivot = dense[7 * j];
-      for (let i = j + 1; i < 6; i++) {
-        const l = dense[6 * i + j] / pivot;
-        for (let k = j + 1; k <= i; k++) {
-          dense[6 * i + k] -= l * dense[6 * k + j];
-        }
-        denseSide[i] -= l * denseSide[j];
-      }
-    }
-    for (let j = 5; j >= 0; j--) {
-      let sum = denseSide[j];
-      for (let i = j + 1; i < 6; i++) sum -= dense[6 * i + j] * denseSide[i];
-      denseSide[j] = sum / dense[7 * j];
-    }
-  }
-
-  private substitute(): void {
+  protected substitute(): void {
     const { n, pins, rotors, inverse, nextFactor, skipFactor, farFactor } =
       this;
     const { denseSide } = this;
@@ -377,5 +360,28 @@ export class CyclicSystem {
           farFactor[b + 9] * u4 +
           farFactor[b + 11] * u5);
     }
+  }
+}
+
+/** LDLt of the lower half of a dense system, by rows; both are destroyed */
+export function solveSymmetric(
+  dense: Float64Array,
+  side: Float64Array,
+  size: number,
+): void {
+  for (let j = 0; j < size; j++) {
+    const pivot = dense[(size + 1) * j];
+    for (let i = j + 1; i < size; i++) {
+      const l = dense[size * i + j] / pivot;
+      for (let k = j + 1; k <= i; k++) {
+        dense[size * i + k] -= l * dense[size * k + j];
+      }
+      side[i] -= l * side[j];
+    }
+  }
+  for (let j = size - 1; j >= 0; j--) {
+    let sum = side[j];
+    for (let i = j + 1; i < size; i++) sum -= dense[size * i + j] * side[i];
+    side[j] = sum / dense[(size + 1) * j];
   }
 }

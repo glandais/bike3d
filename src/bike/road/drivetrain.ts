@@ -46,10 +46,32 @@ const seatAt = ({ teeth, offset }: Sprocket, angle: number): number => {
 };
 
 /**
- * Outline of a sprocket. Its teeth are lower where the chain climbs from the
- * smaller one, and where it falls to it.
+ * Lowers the tooth of a sprocket under the link which goes to a bigger one, when
+ * its plates are not above it. seat, bigSeat: angles of both ends of the run.
  */
-function shiftingSprocket(
+function lowerUnder(
+  lowered: Set<number>,
+  own: Sprocket,
+  seat: number,
+  big: Sprocket,
+  bigSeat: number,
+  links: number,
+): void {
+  const [r, R] = [pitchRadius(own.teeth), pitchRadius(big.teeth)];
+  const t = (links - 0.5) / links;
+  const x = r * Math.cos(seat) * (1 - t) + R * Math.cos(bigSeat) * t;
+  const y = r * Math.sin(seat) * (1 - t) + R * Math.sin(bigSeat) * t;
+  // Half height of a plate, and height of a tooth
+  if (Math.hypot(x, y) - 2.9 > r + 3.3) return;
+  const at = ((Math.atan2(y, x) - own.offset) * own.teeth) / FULL_TURN;
+  lowered.add(((Math.floor(at) % own.teeth) + own.teeth) % own.teeth);
+}
+
+/**
+ * Outline of a sprocket. Its teeth are lower where the chain climbs from the
+ * smaller one, where it falls to it, and under the links which leave it.
+ */
+export function shiftingSprocket(
   stack: Sprocket[],
   i: number,
   kind: "cog" | "chainring",
@@ -63,6 +85,15 @@ function shiftingSprocket(
     }
     for (const { ahead } of findGates(own, stack[i - 1])) {
       lowered.add(seatAt(own, ahead));
+    }
+  }
+  if (i < stack.length - 1) {
+    const big = stack[i + 1];
+    for (const gate of findGates(own, big)) {
+      lowerUnder(lowered, own, gate.ahead, big, gate.behind, gate.links);
+    }
+    for (const gate of findGates(big, own)) {
+      lowerUnder(lowered, own, gate.behind, big, gate.ahead, gate.links);
     }
   }
   const shape = teethShape(own.teeth, lowered, kind);

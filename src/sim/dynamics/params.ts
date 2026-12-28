@@ -35,6 +35,8 @@ export interface Params {
   jointSlip: number;
   /** Friction of a roller on a tooth: of its bushing, by the radii (estimate) */
   rollerFriction: number;
+  /** Drag of the bearing of a pulley, by the force on it (estimate) */
+  pulleyFriction: number;
   /** Below this speed the Coulomb friction of a roller fades, m/s */
   rollerSlip: number;
   /** Drag of the air, for each pin, N s/m (estimate) */
@@ -86,6 +88,7 @@ export const DEFAULT_PARAMS: Readonly<Params> = {
   jointViscosity: 2e-6,
   jointSlip: 0.1,
   rollerFriction: 0.065,
+  pulleyFriction: 0.01,
   rollerSlip: 5e-4,
   airDrag: 1e-4,
   crankInertia: 0.2,

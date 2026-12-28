@@ -1,4 +1,4 @@
-import type { Drivetrain } from "./drivetrain.ts";
+import type { ChainState } from "./drivetrain.ts";
 import type { Params } from "./params.ts";
 import type { Scheme } from "./scheme.ts";
 import type { CyclicSystem } from "./solver.ts";
@@ -32,7 +32,7 @@ export class Links {
 
   /** extra: right hand side known to the direction, not to the residual */
   add(
-    d: Drivetrain,
+    d: ChainState,
     system: CyclicSystem,
     scheme: Scheme,
     p: Params,
@@ -111,7 +111,7 @@ export class Links {
    * Tensions after the linear system. Returns the number of links which start
    * or stop working.
    */
-  accept(d: Drivetrain, move: Float64Array): number {
+  accept(d: ChainState, move: Float64Array): number {
     const { n, length, tension } = d;
     const { along, solved, stiffness } = this;
     let changes = 0;
@@ -138,17 +138,17 @@ export class Links {
   }
 
   /** The unknowns become the tensions */
-  publish(d: Drivetrain): void {
+  publish(d: ChainState): void {
     d.tension.set(this.solved);
   }
 
   /** The tensions become the unknowns */
-  adopt(d: Drivetrain): void {
+  adopt(d: ChainState): void {
     this.solved.set(d.tension);
   }
 
   /** The links which work now are expected to, further back on the line */
-  expectWorking(d: Drivetrain): void {
+  expectWorking(d: ChainState): void {
     const { n, tension } = d;
     for (let i = 0; i < n; i++) {
       if (tension[i] !== 0) this.expected[i] = tension[i] > 0 ? 1 : -1;

@@ -1,4 +1,4 @@
-import type { Drivetrain } from "./drivetrain.ts";
+import type { ChainState } from "./drivetrain.ts";
 import type { Params } from "./params.ts";
 import type { Scheme } from "./scheme.ts";
 import type { CyclicSystem } from "./solver.ts";
@@ -19,7 +19,7 @@ export class Joints {
 
   /** along: see Links */
   add(
-    d: Drivetrain,
+    d: ChainState,
     system: CyclicSystem,
     { now }: Scheme,
     p: Params,
@@ -100,7 +100,7 @@ export class Joints {
   }
 
   /** Friction after the linear system */
-  accept(d: Drivetrain, move: Float64Array, along: Float64Array): void {
+  accept(d: ChainState, move: Float64Array, along: Float64Array): void {
     const { n, jointFriction } = d;
     for (let b = 0; b < n; b++) {
       const A = b === 0 ? 2 * n - 2 : 2 * b - 2;
