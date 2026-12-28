@@ -12,7 +12,7 @@ import type { Mechanism } from "../sim/road/mechanism.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
-import type { TrackModel } from "./metal/model.ts";
+import type { Finish, TrackModel } from "./metal/model.ts";
 import {
   createHandlebar,
   createSaddle,
@@ -76,6 +76,9 @@ export interface Display {
   /** Highlights the first pin of the chain */
   marked: boolean;
 }
+
+/** Usual look of the paint, which a model may change */
+const PAINT: Finish = { metalness: 0.4, roughness: 0.4 };
 
 function free(object: THREE.Object3D) {
   object.traverse((o) => {
@@ -196,6 +199,9 @@ export class Bike extends THREE.Group {
     const { params: p, geometry: g, style, chainring } = spec;
     const m = this.materials;
     m.paint.color.set(spec.paint);
+    const { model } = spec;
+    const real = style === "track" && model !== "custom" && TRACK_MODELS[model];
+    Object.assign(m.paint, PAINT, real ? real.finish : null);
 
     this.crankset.position.copy(at(g.bb));
     this.frontWheel.position.copy(at(g.f));

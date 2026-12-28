@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { type Drawing, artwork } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import { v3 } from "../shapes.ts";
 import { addMesh, aligned, curve, lathe, sweep } from "../tubes.ts";
@@ -131,5 +133,54 @@ export function addTape(
       aligned(cap, end, end.clone().sub(last).normalize()),
       m[plug],
     );
+  }
+}
+
+/** White logos all over a tape, two on each turn, as one mesh */
+export function printTape(
+  group: THREE.Group,
+  bar: THREE.Vector3,
+  half: HalfBar,
+  drawing: Drawing,
+  {
+    from,
+    radius,
+    height,
+    pitch,
+  }: { from: number; radius: number; height: number; pitch: number },
+): void {
+  // Never quite on the same side as two prints before
+  const turn = Math.PI + 0.3;
+  for (const side of [1, -1]) {
+    const path = barPath(bar, half, side);
+    const step = path[0].distanceTo(path[1]);
+    const prints: THREE.Mesh[] = [];
+    for (let s = from; s < step * (path.length - 1) - height; s += pitch / 2) {
+      const start = prints.length * turn;
+      prints.push(
+        artwork(
+          drawing,
+          (x, y) => {
+            // Along the edge of the tape, which goes forward on each turn
+            const d = (s + y + (x * pitch) / (2 * Math.PI * radius)) / step;
+            const i = Math.min(Math.max(Math.floor(d), 0), path.length - 2);
+            const axis = path[i].clone().lerp(path[i + 1], d - i);
+            const dir = path[i + 1].clone().sub(path[i]).normalize();
+            const u = v3(-dir.y, dir.x);
+            if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
+            const n = u.normalize().clone().cross(dir);
+            const a = start - (side * x) / radius;
+            return axis
+              .addScaledVector(u, radius * Math.cos(a))
+              .addScaledVector(n, side * radius * Math.sin(a));
+          },
+          height,
+        ),
+      );
+    }
+    const [{ material }] = prints;
+    const geometry = mergeGeometries(prints.map((print) => print.geometry));
+    for (const print of prints) print.geometry.dispose();
+    addMesh(group, geometry, material as THREE.Material);
   }
 }

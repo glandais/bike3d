@@ -74,6 +74,7 @@ diffuseColor.rgb *= mix(0.55, 2.6, chipShine * chipShine);`,
 export function createMaterials() {
   return {
     paint: new THREE.MeshPhysicalMaterial({
+      // See the finish of the models
       metalness: 0.4,
       roughness: 0.4,
       clearcoat: 1,

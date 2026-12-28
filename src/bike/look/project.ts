@@ -5,8 +5,15 @@ const CELL = 8;
 /** Of the drawings above the surface, mm */
 const LIFT = 0.25;
 
-/** Point of a surface at two distances along the directions of a projection */
-export type Projection = (a: number, b: number) => THREE.Vector3;
+/**
+ * Point of a surface at two distances along the directions of a projection.
+ * Beside the surface: its edge on the way to another point, when it is given.
+ */
+export type Projection = (
+  a: number,
+  b: number,
+  towards?: [a: number, b: number],
+) => THREE.Vector3;
 
 /**
  * Projects flat drawings on a surface, whatever its shape: on the side that
@@ -45,8 +52,7 @@ export function projector(
       }
     }
   }
-  let last = 0;
-  return (x, y) => {
+  const heightAt = (x: number, y: number) => {
     const cell =
       cells.get(`${Math.floor(x / CELL)},${Math.floor(y / CELL)}`) ?? [];
     let height = -Infinity;
@@ -65,6 +71,27 @@ export function projector(
         s * (flat[b + 2] - flat[a + 2]) +
         t * (flat[c + 2] - flat[a + 2]);
       if (h <= limit) height = Math.max(height, h);
+    }
+    return height;
+  };
+  let last = 0;
+  return (x, y, towards) => {
+    let height = heightAt(x, y);
+    if (height === -Infinity && towards) {
+      // Halves the way between a point on the surface and one beside it
+      let [on, beside] = [1, 0];
+      const between = (t: number) => [
+        x + t * (towards[0] - x),
+        y + t * (towards[1] - y),
+      ];
+      for (let i = 0; i < 12; i++) {
+        const t = (on + beside) / 2;
+        const [a, b] = between(t);
+        if (heightAt(a, b) > -Infinity) on = t;
+        else beside = t;
+      }
+      [x, y] = between(on);
+      height = heightAt(x, y);
     }
     // Beside the surface: as high as the last point which was on it
     if (height === -Infinity) height = last;

@@ -93,6 +93,9 @@ export const PRESETS: readonly Preset[] = [
     size: "M",
     year: 2018,
     style: "track",
+    model: "tipo-pista",
+    paint: "#bcc1c5",
+    slot: { min: 391, max: 413 },
     chainring: 48,
     sprocket: 17,
     params: {

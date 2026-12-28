@@ -3,8 +3,16 @@ import type { BikeGeometry, GeometryParams, Point } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import type { Skins } from "../road/skins.ts";
 
+/** Look of a paint: metalness from a solid colour, 0, to a metallic one, 1 */
+export interface Finish {
+  metalness: number;
+  roughness: number;
+}
+
 /** Parts of a real track bike, for the wheel at the rear of the track ends */
 export interface TrackModel {
+  /** Of the paint, when it is not the usual one */
+  finish?: Finish;
   /** When the frame differs from the one of the published chart */
   geometry?: (params: GeometryParams, g: BikeGeometry) => BikeGeometry;
   /** travel: how far the axle can go forward, in mm */

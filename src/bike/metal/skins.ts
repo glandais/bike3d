@@ -87,7 +87,7 @@ export interface MetalShape {
 /** The stays leave the track ends that far from the point beside them */
 const JOINT = 16;
 /** They start that far inside of the track ends */
-const INSIDE = 14;
+export const INSIDE = 14;
 
 const between = (a: Point, b: Point): Point => {
   const d = distance(a, b);
@@ -145,6 +145,16 @@ function stays(shape: MetalShape, g: BikeGeometry, travel: number) {
     options: options(chainStay),
   });
   return { chain, seat, chainRear, chainDir, seatRear, seatDir };
+}
+
+/** The stays with their start, which is in the track ends */
+export function wholeStays(shape: MetalShape, g: BikeGeometry, travel: number) {
+  const { chain, seat } = stays(shape, g, travel);
+  const whole = ({ curve, options }: TubeShape) => new Tube(curve, options);
+  return {
+    chainStays: [1, -1].map((side) => whole(chain(side))),
+    seatStays: [1, -1].map((side) => whole(seat(side))),
+  };
 }
 
 /** How far a point is from another one along a direction */

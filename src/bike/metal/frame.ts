@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { BikeGeometry } from "../../geometry.ts";
+import { along, type BikeGeometry } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { type Tube, toGeometry } from "../road/blend.ts";
 import type { Skins } from "../road/skins.ts";
@@ -7,8 +7,9 @@ import { addSocketHead, at, v3 } from "../shapes.ts";
 import { addAxle } from "../track/frame.ts";
 import { addSeatClamp, addShell, addTrackEnds } from "../track-parts.ts";
 import { addMesh, aligned, lathe, mergeMeshes } from "../tubes.ts";
+import { type BeadShape, addBead, addRing } from "./beads.ts";
 import { Printer } from "./printer.ts";
-import { type MetalShape, metalTubes } from "./skins.ts";
+import { INSIDE, type MetalShape, metalTubes, wholeStays } from "./skins.ts";
 
 /** Half width of the fork inside, and thickness of its tips */
 const FORK_INSIDE = 50;
@@ -23,6 +24,10 @@ export interface FrameParts {
   headset: (group: THREE.Group, g: BikeGeometry, m: Materials) => void;
   /** Bolts for the bottle cages, from the bottom bracket */
   bolts: { seat: number[]; down: number[]; material: keyof Materials };
+  /** Visible weld beads, and the ones around the stays at the track ends */
+  beads?: { shape: BeadShape; ends?: [chain: number, seat: number] };
+  /** Hole for a brake in the crown: how far it is below, and ahead */
+  brakeHole?: [below: number, ahead: number];
   marks: (frame: Printer, fork: Printer, tubes: MetalTubes) => void;
   /** Anything else */
   more?: (group: THREE.Group, tubes: MetalTubes) => void;
@@ -55,7 +60,7 @@ export function createMetalFrame(
   if (shape.trackEnd.insert) {
     addTrackEnds(details, travel, materials, {
       puller: false,
-      plates: "silver",
+      plates: "brushed",
     });
   }
   addShell(details, g, shape.shell, materials);
@@ -73,9 +78,50 @@ export function createMetalFrame(
   };
   for (const d of bolts.seat) add(tubes.seat, d, -Math.PI / 2);
   for (const d of bolts.down) add(tubes.down, d, Math.PI / 2);
+  if (parts.beads) addBeads(details, g, travel, materials, parts, tubes);
+  if (parts.brakeHole) {
+    const [below, ahead] = parts.brakeHole;
+    addSocketHead(
+      details,
+      at(along(along(g.c, g.steerAxis, below), g.steerNormal, ahead)),
+      v3(g.steerNormal.x, g.steerNormal.y),
+      [4.6, 0.6],
+      [materials.black, materials.pit],
+    );
+  }
   parts.more?.(details, tubes);
   group.add(mergeMeshes(details));
   return group;
+}
+
+function addBeads(
+  group: THREE.Group,
+  g: BikeGeometry,
+  travel: number,
+  { paint }: Materials,
+  { shape, beads }: FrameParts,
+  { head, seat, top, down, shell, chainStays, seatStays }: MetalTubes,
+): void {
+  const { shape: bead, ends } = beads!;
+  for (const [tube, other, end] of [
+    [top, head, 1],
+    [top, seat, 0],
+    [down, head, 1],
+    [down, shell, 0],
+    [seat, shell, 0],
+    ...chainStays.map((stay) => [stay, shell, 1] as const),
+    ...seatStays.map((stay) => [stay, seat, 1] as const),
+  ] as const) {
+    addBead(group, paint, tube, other, end, bead);
+  }
+  if (!ends) return;
+  const whole = wholeStays(shape, g, travel);
+  for (const [stays, d] of [
+    [whole.chainStays, ends[0]],
+    [whole.seatStays, ends[1]],
+  ] as const) {
+    for (const stay of stays) addRing(group, paint, stay, INSIDE + d, bead);
+  }
 }
 
 function addBolt(
@@ -110,6 +156,8 @@ export function addHeadsetCap(
   g: BikeGeometry,
   { black, anodized }: Materials,
   profile: [number, number][],
+  /** Radius of the joint above the fork */
+  joint = 22.6,
 ): void {
   const up = v3(-g.steerAxis.x, -g.steerAxis.y);
   const top = profile[profile.length - 1][1];
@@ -118,11 +166,11 @@ export function addHeadsetCap(
     aligned(lathe([[0, 0], ...profile, [0, top]], 48), at(g.s), up),
     anodized,
   );
-  const joint: [number, number][] = [
+  const ring: [number, number][] = [
     [0, -0.6],
-    [22.8, -0.6],
-    [22.8, 0.6],
+    [joint, -0.6],
+    [joint, 0.6],
     [0, 0.6],
   ];
-  addMesh(group, aligned(lathe(joint, 48), at(g.c), up), black);
+  addMesh(group, aligned(lathe(ring, 48), at(g.c), up), black);
 }
