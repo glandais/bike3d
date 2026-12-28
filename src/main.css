@@ -99,7 +99,7 @@ button.wide {
 }
 
 button.primary,
-#fit:not([data-quality="good"]) button:enabled {
+#fit:not([data-quality="good"]) #fit-button:enabled {
   border-color: transparent;
   background: var(--accent);
   color: #fff;
@@ -111,7 +111,7 @@ button.primary {
 }
 
 button.primary:hover,
-#fit:not([data-quality="good"]) button:enabled:hover {
+#fit:not([data-quality="good"]) #fit-button:enabled:hover {
   background: color-mix(in srgb, var(--accent), #000 15%);
 }
 
