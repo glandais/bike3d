@@ -60,6 +60,11 @@ camera, display and finder. **Share** copies it. Only what differs from the
 closest known bike is written, so a link is short: `#A` is a Specialized Tarmac,
 and the default bike needs nothing.
 
+### Languages
+
+English and French: the one of the browser at first, then the one chosen with
+**Language**, at the bottom of the settings. It is not in the shared links.
+
 ## Controls
 
 | Action                    | Control                                           |
@@ -99,6 +104,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/view/`: studio, camera
 - `src/share/`: state of the site in a link; the links already shared have to stay
   valid
+- `src/i18n/`: texts of the site, a file for each language; a missing text does not
+  compile
 - `src/main.ts`, `src/state.ts`, `src/ui/`: state and controls
 
 Pushes to `main` are tested, then deployed on GitHub Pages by

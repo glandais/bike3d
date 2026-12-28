@@ -1,3 +1,4 @@
+import { decimal, t } from "../../i18n/i18n.ts";
 import type { ChainSetup, ChainSimulator, ChainStatus } from "../chain.ts";
 import { COG, Drivetrain, RING } from "./drivetrain.ts";
 import { BREAKING_LOAD, Dynamics } from "./dynamics.ts";
@@ -191,14 +192,14 @@ export class DynamicChain implements ChainSimulator {
   }
 
   debugLines(): string[] {
-    const force = (v: number) => `${v.toFixed(0)} N`;
+    const force = (v: number) => v.toFixed(0);
     const rpm = (-this.dynamics.drivetrain.w[RING] * 30) / Math.PI;
     return [
-      `Chain: ${this.status}, slack ${this.slack.toFixed(2)} mm`,
-      `Upper run: ${force(this.upperTension)}`,
-      `Lower run: ${force(this.lowerTension)}`,
-      `Crank: ${rpm.toFixed(1)} rpm, ${(-this.rider.torque).toFixed(1)} N m`,
-      `Simulated: ${this.time.toFixed(1)} s`,
+      t.debug.chain(this.status, decimal(this.slack, 2)),
+      t.debug.upperRun(force(this.upperTension)),
+      t.debug.lowerRun(force(this.lowerTension)),
+      t.debug.crank(decimal(rpm, 1), decimal(-this.rider.torque, 1)),
+      t.debug.simulated(decimal(this.time, 1)),
     ];
   }
 

@@ -7,10 +7,11 @@ import {
   type State,
 } from "./state.ts";
 import { calculateChainstay } from "./finder/finder.ts";
+import type { Texts } from "./i18n/i18n.ts";
 
 export interface Preset {
   name: string;
-  kind: string;
+  kind: keyof Texts["presets"]["kinds"];
   size: string;
   year: number;
   style: BikeStyle;
@@ -141,7 +142,7 @@ export const PRESETS: readonly Preset[] = [
   },
   {
     name: "Surly Steamroller",
-    kind: "all-round",
+    kind: "allRound",
     size: "56",
     year: 2018,
     style: "track",
@@ -323,10 +324,12 @@ export function tightChainstay(
  * the track ends are too short for that. Null when nothing fits.
  */
 export function tightenChain(
-  { chainring, sprocket, links, wear }: Record<
-    "chainring" | "sprocket" | "links" | "wear",
-    number
-  >,
+  {
+    chainring,
+    sprocket,
+    links,
+    wear,
+  }: Record<"chainring" | "sprocket" | "links" | "wear", number>,
   slot: Readonly<AxleSlot>,
   chainstay: number,
 ): ChainFit | null {

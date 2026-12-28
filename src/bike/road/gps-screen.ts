@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { decimal, t } from "../../i18n/i18n.ts";
 import type { RideValues } from "../../sim/road/ride.ts";
 
 /** mm, across and along the bike */
@@ -47,12 +48,12 @@ export class GpsScreen {
   /** Returns whether something has changed */
   show({ speed, cadence, power, distance }: RideValues): boolean {
     const texts = [
-      speed.toFixed(1),
+      decimal(speed, 1),
       power.toFixed(0),
       cadence.toFixed(0),
-      distance.toFixed(distance < 100 ? 2 : 1),
+      decimal(distance, distance < 100 ? 2 : 1),
     ];
-    const shown = texts.join("|");
+    const shown = [...texts, t.units.rpm].join("|");
     if (shown === this.shown) return false;
     this.shown = shown;
     this.draw(texts);
@@ -78,7 +79,7 @@ export class GpsScreen {
     write(distance, middle, 56, 8.5);
     write("km/h", middle, 21.8, 4.6);
     write("W", left, 42.3, 4.6);
-    write("rpm", right, 42.3, 4.6);
+    write(t.units.rpm, right, 42.3, 4.6);
     write("km", middle, 61.3, 4.6);
     ctx.fillStyle = "#9aa3a6";
     for (const y of [25.5, 45.5])

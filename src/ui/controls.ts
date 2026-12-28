@@ -1,4 +1,5 @@
 import type { BikeStyle } from "../geometry.ts";
+import { live } from "./texts.ts";
 
 export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -20,7 +21,8 @@ export function create<K extends keyof HTMLElementTagNameMap>(
 export type Refresh = () => void;
 
 interface Control<T> {
-  label: string;
+  /** In the current language */
+  label: () => string;
   get: () => T;
   set: (value: T) => void;
   /** Kind of bike with this control, both by default */
@@ -45,7 +47,13 @@ export function slider(
   const value = (limit: Limit) =>
     typeof limit === "function" ? limit() : limit;
   Object.assign(input, { step });
-  const row = create("label", { className: "slider" }, label, output, input);
+  const row = create(
+    "label",
+    { className: "slider" },
+    live(label),
+    output,
+    input,
+  );
   if (only) row.dataset.only = only;
   parent.append(row);
   const refresh = () => {
@@ -65,7 +73,7 @@ export function checkbox(
   { label, get, set, only }: Control<boolean>,
 ): Refresh {
   const input = create("input", { type: "checkbox" });
-  const row = create("label", { className: "check" }, input, label);
+  const row = create("label", { className: "check" }, input, live(label));
   if (only) row.dataset.only = only;
   parent.append(row);
   input.addEventListener("change", () => set(input.checked));
@@ -77,7 +85,7 @@ export function color(
   { label, get, set }: Control<string>,
 ): Refresh {
   const input = create("input", { type: "color" });
-  parent.append(create("label", { className: "check" }, input, label));
+  parent.append(create("label", { className: "check" }, input, live(label)));
   input.addEventListener("input", () => set(input.value));
   return () => (input.value = get());
 }
@@ -92,7 +100,7 @@ export function select(
   { label, options, get, set, only }: SelectOptions,
 ): Refresh {
   const input = create("select");
-  const row = create("label", { className: "select" }, label, input);
+  const row = create("label", { className: "select" }, live(label), input);
   if (only) row.dataset.only = only;
   parent.append(row);
   input.addEventListener("change", () => set(input.value));

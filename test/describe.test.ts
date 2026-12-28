@@ -7,7 +7,6 @@ import {
   remarksOn,
   sortCombos,
   sprocketsOf,
-  type Order,
 } from "../src/finder/describe.ts";
 
 const INPUTS = {
@@ -34,7 +33,7 @@ test("every set of parts gets remarks", () => {
 });
 
 test("sorts without losing results", () => {
-  for (const order of Object.keys(ORDERS) as Order[]) {
+  for (const order of ORDERS) {
     assert.equal(sortCombos(combos, order).length, combos.length);
   }
   const [first] = sortCombos(combos, "gears");

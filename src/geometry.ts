@@ -1,3 +1,5 @@
+import { t } from "./i18n/i18n.ts";
+
 /**
  * Pure bike geometry: no rendering here.
  * Side view, in millimetres. Origin: rear axle, x: forward, y: up.
@@ -187,16 +189,16 @@ export function geometryWarnings(p: GeometryParams, g: BikeGeometry): string[] {
   const warnings: string[] = [];
   if (g.headTubeLength < MIN_HEAD_TUBE) {
     warnings.push(
-      `Head tube too short (${Math.round(g.headTubeLength)}mm), drawn with ${MIN_HEAD_TUBE}mm`,
+      t.warnings.headTube(Math.round(g.headTubeLength), MIN_HEAD_TUBE),
     );
   }
   if (distance(g.c, g.f) < g.wheelRadius + CROWN_CLEARANCE) {
-    warnings.push("Fork too short: the front tire hits the crown");
+    warnings.push(t.warnings.fork);
   }
   // Distance from the rear axle to the seat tube axis
   const toSeatTube = Math.abs(g.bb.x * g.seatAxis.y - g.bb.y * g.seatAxis.x);
   if (toSeatTube < g.wheelRadius + SEAT_TUBE_RADIUS) {
-    warnings.push("Rear tire would hit a straight seat tube");
+    warnings.push(t.warnings.seatTube);
   }
   // The down tube joins the head tube a bit above its bottom
   const toFrontAxle = distanceToSegment(
@@ -205,16 +207,16 @@ export function geometryWarnings(p: GeometryParams, g: BikeGeometry): string[] {
     along(g.h, g.steerAxis, -30),
   );
   if (toFrontAxle < g.wheelRadius + DOWN_TUBE_CLEARANCE) {
-    warnings.push("Front tire hits the down tube");
+    warnings.push(t.warnings.downTube);
   }
   if (g.trail < 0) {
-    warnings.push("Negative trail: the steering is unstable");
+    warnings.push(t.warnings.trail);
   }
   if (g.bbHeight - p.crankLength < MIN_PEDAL_HEIGHT) {
-    warnings.push("Low pedals: they may hit the ground in corners");
+    warnings.push(t.warnings.pedals);
   }
   if (p.seattubeCT > p.stack / g.seatAxis.y + 60) {
-    warnings.push("Seat tube much higher than the head tube");
+    warnings.push(t.warnings.seatTubeHeight);
   }
   return warnings;
 }

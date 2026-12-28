@@ -1,5 +1,7 @@
+import { onLanguage, t } from "../i18n/i18n.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { create } from "./controls.ts";
+import { live } from "./texts.ts";
 
 export interface Gear {
   /** Indexes from the smallest sprocket */
@@ -21,19 +23,45 @@ export class Shifter {
 
   constructor(element: HTMLElement, select: (gear: Gear) => void) {
     this.select = select;
-    const step = (text: string, label: string, ring: number, cog: number) => {
-      const button = create("button", { type: "button", title: label }, text);
-      button.setAttribute("aria-label", label);
+    const step = (
+      text: () => string,
+      label: () => string,
+      ring: number,
+      cog: number,
+    ) => {
+      const button = create("button", { type: "button" }, live(text));
+      onLanguage(() => {
+        button.title = label();
+        button.setAttribute("aria-label", label());
+      });
       button.addEventListener("click", () => this.shift(ring, cog));
       return button;
     };
     element.append(
-      create("span", {}, "Front"),
+      create(
+        "span",
+        {},
+        live(() => t.gears.front),
+      ),
       this.rings,
-      create("span", {}, "Rear"),
-      step("Easier", "Easier gear (down arrow)", 0, 1),
+      create(
+        "span",
+        {},
+        live(() => t.gears.rear),
+      ),
+      step(
+        () => t.gears.easier,
+        () => t.gears.easierTitle,
+        0,
+        1,
+      ),
       this.cogs,
-      step("Harder", "Harder gear (up arrow)", 0, -1),
+      step(
+        () => t.gears.harder,
+        () => t.gears.harderTitle,
+        0,
+        -1,
+      ),
     );
     const keys: Record<string, [number, number]> = {
       ArrowUp: [0, -1],

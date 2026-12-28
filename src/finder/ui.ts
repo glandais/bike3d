@@ -1,4 +1,6 @@
+import { decimal, onLanguage, t } from "../i18n/i18n.ts";
 import { create } from "../ui/controls.ts";
+import { live } from "../ui/texts.ts";
 import { findChainringCombos } from "./finder.ts";
 import {
   ORDERS,
@@ -22,7 +24,6 @@ type RangeName = "cs" | "ratio" | "cog" | "chainring" | "chainLinks";
 
 interface RangeConfig {
   name: RangeName;
-  label: string;
   /** Limits of the inputs */
   min: number;
   max: number;
@@ -32,35 +33,30 @@ interface RangeConfig {
 const RANGES: RangeConfig[] = [
   {
     name: "cs",
-    label: "Chainstay, both ends of the slot (mm)",
     min: 350,
     max: 450,
     step: 1,
   },
   {
     name: "ratio",
-    label: "Gear ratios you want",
     min: 1.5,
     max: 5,
     step: 0.1,
   },
   {
     name: "cog",
-    label: "Sprocket teeth",
     min: 10,
     max: 25,
     step: 1,
   },
   {
     name: "chainring",
-    label: "Chainring teeth",
     min: 28,
     max: 70,
     step: 1,
   },
   {
     name: "chainLinks",
-    label: "Chain length (links)",
     min: 80,
     max: 130,
     step: 1,
@@ -94,6 +90,8 @@ export class FinderUi {
   private readonly wheelRadius: () => number;
   private inputs: FinderInputs | null = null;
   private combos: ChainringsCombo[] = [];
+  /** Shows the results again, in another language */
+  private render = () => {};
 
   constructor(
     element: HTMLElement,
@@ -108,11 +106,16 @@ export class FinderUi {
     this.apply = apply;
 
     const form = create("form");
-    for (const { name, label, min, max, step } of RANGES) {
-      const input = (end: string) => {
+    for (const { name, min, max, step } of RANGES) {
+      const input = (end: "min" | "max") => {
         const field = create("input", { type: "number", required: true });
         Object.assign(field, { min, max, step });
-        field.setAttribute("aria-label", `${label}, ${end}`);
+        onLanguage(() =>
+          field.setAttribute(
+            "aria-label",
+            `${t.finder.ranges[name]}, ${t.finder[end]}`,
+          ),
+        );
         return field;
       };
       const inputs: [HTMLInputElement, HTMLInputElement] = [
@@ -121,19 +124,33 @@ export class FinderUi {
       ];
       this.ranges.set(name, inputs);
       form.append(
-        create("span", {}, label),
-        create("span", {}, inputs[0], " to ", inputs[1]),
+        create(
+          "span",
+          {},
+          live(() => t.finder.ranges[name]),
+        ),
+        create(
+          "span",
+          {},
+          inputs[0],
+          live(() => ` ${t.finder.to} `),
+          inputs[1],
+        ),
       );
     }
     Object.assign(this.wear, { min: 0, max: 2, step: 0.05, required: true });
     for (const n of [1, 2, 3]) this.count.add(new Option(String(n)));
-    const row = (label: string, field: HTMLElement) =>
-      form.append(create("label", { className: "row" }, label, field));
-    row("Chain changed at a wear of (%)", this.wear);
-    row("Chainrings, at most", this.count);
-    row("Accept a half link", this.halfLink);
+    const row = (label: () => string, field: HTMLElement) =>
+      form.append(create("label", { className: "row" }, live(label), field));
+    row(() => t.finder.wear, this.wear);
+    row(() => t.finder.count, this.count);
+    row(() => t.finder.halfLink, this.halfLink);
     form.append(
-      create("button", { type: "submit", className: "primary" }, "Find"),
+      create(
+        "button",
+        { type: "submit", className: "primary" },
+        live(() => t.finder.find),
+      ),
     );
     for (const input of this.ranges.get("cs")!) {
       input.addEventListener("change", () => {
@@ -149,28 +166,49 @@ export class FinderUi {
     });
 
     const close = create("button", { type: "button", textContent: "×" });
-    close.setAttribute("aria-label", "Close");
+    onLanguage(() => close.setAttribute("aria-label", t.close));
     close.addEventListener("click", () => this.toggle(false));
     element.append(
-      create("header", {}, create("h2", {}, "Chainring finder"), close),
+      create(
+        "header",
+        {},
+        create(
+          "h2",
+          {},
+          live(() => t.finder.title),
+        ),
+        close,
+      ),
       create(
         "p",
         { className: "intro" },
-        "Several gears with a single chain: change the chainring or the " +
-          "sprocket, slide the wheel in its slot, and ride.",
+        live(() => t.finder.intro),
       ),
       this.criteria,
       this.results,
     );
     this.criteria.append(
-      create("summary", {}, "Your bike and your wishes"),
+      create(
+        "summary",
+        {},
+        live(() => t.finder.criteria),
+      ),
       form,
     );
-    for (const [value, text] of Object.entries(ORDERS)) {
-      this.order.add(new Option(text, value));
+    for (const value of ORDERS) {
+      this.order.append(
+        create(
+          "option",
+          { value },
+          live(() => t.finder.orders[value]),
+        ),
+      );
     }
     this.wishes = createFinderState().wishes;
     this.order.addEventListener("change", () => this.show(PAGE));
+    onLanguage(() => {
+      if (this.results.hasChildNodes()) this.render();
+    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") this.toggle(false);
     });
@@ -263,33 +301,43 @@ export class FinderUi {
       return from.valueAsNumber > to.valueAsNumber;
     });
     if (reversed.length) {
-      const names = reversed.map(({ label }) => label).join(", ");
-      this.message(`The minimum is above the maximum: ${names}`);
+      this.message(() =>
+        t.finder.reversed(
+          reversed.map(({ name }) => t.finder.ranges[name]).join(", "),
+        ),
+      );
       return;
     }
     this.inputs = this.getInputs();
     this.combos = findChainringCombos(this.inputs);
     if (!this.combos.length) {
-      this.message("Nothing fits. Try wider ranges.");
+      this.message(() => t.finder.nothing);
       return;
     }
     this.criteria.open = false;
     this.show(PAGE);
   }
 
-  private message(text: string): void {
-    this.results.replaceChildren(create("p", {}, text));
+  private message(text: () => string): void {
+    this.render = () => this.message(text);
+    this.results.replaceChildren(create("p", {}, text()));
   }
 
   private show(count: number): void {
+    this.render = () => this.show(count);
     const combos = sortCombos(this.combos, this.order.value as Order);
-    const sort = create("label", { className: "sort" }, "Sort by", this.order);
+    const sort = create(
+      "label",
+      { className: "sort" },
+      t.finder.sortBy,
+      this.order,
+    );
     this.results.replaceChildren(
-      create("p", { className: "row" }, `${combos.length} sets of parts`, sort),
+      create("p", { className: "row" }, t.finder.sets(combos.length), sort),
       ...combos.slice(0, count).map((c, i) => this.card(c, i === 0)),
     );
     if (combos.length > count) {
-      const more = create("button", { type: "button" }, "Show more");
+      const more = create("button", { type: "button" }, t.finder.more);
       more.addEventListener("click", () => this.show(count + PAGE));
       this.results.append(more);
     }
@@ -302,12 +350,12 @@ export class FinderUi {
     const [lightest, biggest] = [gears[0], gears[gears.length - 1]];
     const range =
       gears.length === 1
-        ? `1 gear: ${lightest.ratio.toFixed(2)}`
-        : `${gears.length} gears, from ${lightest.ratio.toFixed(2)} to ${biggest.ratio.toFixed(2)}`;
-    const plural = (n: number) => (n > 1 ? "s" : "");
-    const sprockets = sprocketsOf(combo);
-    const rings = combo.chainrings;
-    const half = combo.chainLinks % 2 ? " (with a half link)" : "";
+        ? t.finder.oneGear(decimal(lightest.ratio, 2))
+        : t.finder.gears(
+            gears.length,
+            decimal(lightest.ratio, 2),
+            decimal(biggest.ratio, 2),
+          );
 
     const card = create("details", { className: "combo", open });
     card.append(
@@ -319,9 +367,11 @@ export class FinderUi {
         create(
           "span",
           { className: "parts" },
-          `Chainring${plural(rings.length)} ${rings.join(" + ")} · ` +
-            `sprocket${plural(sprockets.length)} ${sprockets.join(", ")} · ` +
-            `chain of ${combo.chainLinks} links${half}`,
+          t.finder.parts(
+            combo.chainrings,
+            sprocketsOf(combo),
+            combo.chainLinks,
+          ),
         ),
       ),
       create(
@@ -336,7 +386,7 @@ export class FinderUi {
     const others = combo.allCogs.filter((c) => !c.ratioValid);
     if (others.length) {
       card.append(
-        create("p", {}, "These also fit, outside the ratios you want:"),
+        create("p", {}, t.finder.others),
         ...others.map((c) => this.gearRow(c, combo.chainLinks)),
       );
     }
@@ -367,7 +417,7 @@ export class FinderUi {
     const skids = rateSkids(both);
     const row = create(
       "button",
-      { type: "button", className: "gear", title: "Put it on the bike" },
+      { type: "button", className: "gear", title: t.finder.apply },
       create("strong", {}, `${chainring}×${cog}`),
       create(
         "span",
@@ -376,7 +426,12 @@ export class FinderUi {
         create(
           "small",
           {},
-          `${ratio.toFixed(2)} · ${development.toFixed(1)} m per turn · ${speed.toFixed(0)} km/h at ${CADENCE} rpm`,
+          t.finder.gear(
+            decimal(ratio, 2),
+            decimal(development, 1),
+            speed.toFixed(0),
+            CADENCE,
+          ),
         ),
       ),
       create("span", { className: `skids ${skids.rating}` }, skids.text),
@@ -384,11 +439,7 @@ export class FinderUi {
     );
     if (gear.skidPatchesSingleLegged !== both) {
       row.children[2].append(
-        create(
-          "small",
-          {},
-          `${gear.skidPatchesSingleLegged} with the same foot forward`,
-        ),
+        create("small", {}, t.finder.sameFoot(gear.skidPatchesSingleLegged)),
       );
     }
     row.addEventListener("click", () => {
@@ -419,7 +470,10 @@ export class FinderUi {
       create(
         "small",
         {},
-        `Axle ${(chainstay - csMin).toFixed(0)} mm from the front, ${(worn - csMin).toFixed(0)} with a worn chain`,
+        t.finder.axle(
+          (chainstay - csMin).toFixed(0),
+          (worn - csMin).toFixed(0),
+        ),
       ),
     );
   }

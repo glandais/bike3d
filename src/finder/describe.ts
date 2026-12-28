@@ -1,24 +1,25 @@
+import { decimal, t } from "../i18n/i18n.ts";
 import type { ChainringsCombo, FinderInputs, ValidCog } from "./types.ts";
 
 /* Puts the numbers of the finder in the words of a fixed gear rider */
 
 export function describeRatio(ratio: number): string {
-  if (ratio < 2.3) return "Very light";
-  if (ratio < 2.65) return "Light, hills";
-  if (ratio < 2.95) return "All-round";
-  if (ratio < 3.25) return "Fast, flat roads";
-  if (ratio < 3.6) return "Big, track";
-  return "Huge";
+  if (ratio < 2.3) return t.ratios.veryLight;
+  if (ratio < 2.65) return t.ratios.light;
+  if (ratio < 2.95) return t.ratios.allRound;
+  if (ratio < 3.25) return t.ratios.fast;
+  if (ratio < 3.6) return t.ratios.big;
+  return t.ratios.huge;
 }
 
 export type Rating = "good" | "fair" | "bad";
 
 /** A skid always wears the same spots of the tire: the more, the better */
 export function rateSkids(patches: number): { rating: Rating; text: string } {
-  const spots = patches === 1 ? "1 skid spot" : `${patches} skid spots`;
-  if (patches <= 3) return { rating: "bad", text: `${spots}: eats tires` };
+  const spots = t.skids.spots(patches);
+  if (patches <= 3) return { rating: "bad", text: t.skids.bad(spots) };
   if (patches <= 8) return { rating: "fair", text: spots };
-  return { rating: "good", text: `${spots}: kind to tires` };
+  return { rating: "good", text: t.skids.good(spots) };
 }
 
 /** Sprockets of the wanted gears, smallest first */
@@ -46,15 +47,15 @@ export function remarksOn(
   const gears = wantedGears(combo);
 
   if (gears.length === 1) {
-    bad("A single gear");
+    bad(t.remarks.single);
   } else if (combo.coverageScore >= 0.85) {
-    good("Covers all the gears you asked for");
+    good(t.remarks.covers);
   } else {
     const [first, last] = [gears[0].ratio, gears[gears.length - 1].ratio];
     if (first - inputs.ratioMin > inputs.ratioMax - last) {
-      bad(`Nothing lighter than ${first.toFixed(2)}`);
+      bad(t.remarks.noLighter(decimal(first, 2)));
     } else {
-      bad(`Nothing bigger than ${last.toFixed(2)}`);
+      bad(t.remarks.noBigger(decimal(last, 2)));
     }
   }
 
@@ -68,38 +69,33 @@ export function remarksOn(
   }
   const name = (c: ValidCog) => `${c.chainring}×${c.cog}`;
   if (step > 0.1) {
-    bad(`Big jump between ${name(from)} and ${name(to)}`);
+    bad(t.remarks.jump(name(from), name(to)));
   } else if (gears.length > 2 && combo.evennessScore >= 0.7) {
-    good("Regular steps between the gears");
+    good(t.remarks.regular);
   }
 
   const twins = gears.filter((c, i) =>
     gears.some((other, j) => j < i && c.ratio / other.ratio < 1.015),
   ).length;
   if (twins) {
-    bad(twins === 1 ? "Two gears are the same" : "Several gears are the same");
+    bad(twins === 1 ? t.remarks.twins : t.remarks.severalTwins);
   }
 
   if (combo.chainrings.length > 1 && combo.reusabilityScore >= 0.5) {
-    good("Few sprockets to buy: they work with several chainrings");
+    good(t.remarks.reusable);
   }
   const kind = gears.filter((c) => c.skidPatchesAmbidextrous > 8).length;
-  if (kind === gears.length) good("Every gear is kind to tires when skidding");
+  if (kind === gears.length) good(t.remarks.kind);
   const harsh = gears.filter((c) => c.skidPatchesAmbidextrous <= 3);
   if (harsh.length) {
-    bad(`Skidding eats tires with ${harsh.map(name).join(", ")}`);
+    bad(t.remarks.harsh(harsh.map(name).join(", ")));
   }
   return remarks;
 }
 
 export type Order = "best" | "gears" | "parts" | "skids";
 
-export const ORDERS: Record<Order, string> = {
-  best: "Best overall",
-  gears: "Most gears",
-  parts: "Fewest parts to buy",
-  skids: "Kindest to tires",
-};
+export const ORDERS: readonly Order[] = ["best", "gears", "parts", "skids"];
 
 const parts = (combo: ChainringsCombo) =>
   combo.chainrings.length + sprocketsOf(combo).length;

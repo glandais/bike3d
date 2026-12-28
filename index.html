@@ -18,30 +18,56 @@
   <body>
     <div id="scene"></div>
 
-    <aside id="panel" aria-label="Settings">
+    <aside id="panel" data-label="settings" aria-label="Settings">
       <header>
         <h1>bike3d</h1>
-        <div id="styles" class="segmented" role="group" aria-label="Bike">
-          <button type="button" data-style="track">Track</button>
-          <button type="button" data-style="road">Road</button>
+        <div
+          id="styles"
+          class="segmented"
+          role="group"
+          data-label="bike"
+          aria-label="Bike"
+        >
+          <button type="button" data-style="track" data-text="track">
+            Track
+          </button>
+          <button type="button" data-style="road" data-text="road">Road</button>
         </div>
-        <button type="button" id="share" title="Copy a link to this bike">
+        <button
+          type="button"
+          id="share"
+          data-text="share"
+          data-title="shareTitle"
+          title="Copy a link to this bike"
+        >
           Share
         </button>
-        <button type="button" id="fold" aria-label="Toggle settings"></button>
+        <button
+          type="button"
+          id="fold"
+          data-label="toggleSettings"
+          aria-label="Toggle settings"
+        ></button>
       </header>
       <div id="panel-content">
-        <select id="preset" aria-label="Bike model"></select>
+        <select
+          id="preset"
+          data-label="bikeModel"
+          aria-label="Bike model"
+        ></select>
         <details open>
-          <summary>Drivetrain</summary>
+          <summary data-text="drivetrain">Drivetrain</summary>
           <div id="drivetrain"></div>
           <p id="fit" data-only="track">
             <span id="fit-text"></span>
-            <button type="button" id="fit-button">Tighten</button>
+            <button type="button" id="fit-button" data-text="tighten">
+              Tighten
+            </button>
           </p>
           <button
             type="button"
             id="open-finder"
+            data-text="finder.title"
             class="primary"
             data-only="track"
           >
@@ -49,16 +75,17 @@
           </button>
         </details>
         <details open>
-          <summary>Geometry</summary>
+          <summary data-text="geometry">Geometry</summary>
           <div id="geometry"></div>
           <dl id="values"></dl>
           <ul id="warnings" role="status"></ul>
         </details>
         <details>
-          <summary>Display</summary>
+          <summary data-text="display">Display</summary>
           <div id="display"></div>
         </details>
-        <button type="button" id="reset">Reset</button>
+        <div id="language"></div>
+        <button type="button" id="reset" data-text="reset">Reset</button>
       </div>
     </aside>
 
@@ -66,20 +93,46 @@
 
     <div id="hud"></div>
 
-    <div id="gears" data-only="road" role="group" aria-label="Gears"></div>
+    <div
+      id="gears"
+      data-only="road"
+      role="group"
+      data-label="gears.title"
+      aria-label="Gears"
+    ></div>
 
-    <nav id="views" aria-label="Views">
-      <button type="button" data-view="bike">3/4</button>
-      <button type="button" data-view="side">Side</button>
-      <button type="button" data-view="front">Front</button>
-      <button type="button" data-view="rear">Rear</button>
-      <button type="button" data-view="drivetrain">Drivetrain</button>
-      <button type="button" data-view="sprocket">Sprocket</button>
-      <button type="button" data-view="derailleur" data-only="road">
+    <nav id="views" data-label="views.title" aria-label="Views">
+      <button type="button" data-view="bike" data-text="views.bike">3/4</button>
+      <button type="button" data-view="side" data-text="views.side">
+        Side
+      </button>
+      <button type="button" data-view="front" data-text="views.front">
+        Front
+      </button>
+      <button type="button" data-view="rear" data-text="views.rear">
+        Rear
+      </button>
+      <button type="button" data-view="drivetrain" data-text="views.drivetrain">
+        Drivetrain
+      </button>
+      <button type="button" data-view="sprocket" data-text="views.sprocket">
+        Sprocket
+      </button>
+      <button
+        type="button"
+        data-view="derailleur"
+        data-text="views.derailleur"
+        data-only="road"
+      >
         Derailleur
       </button>
     </nav>
 
-    <aside id="finder" aria-label="Chainring finder" hidden></aside>
+    <aside
+      id="finder"
+      data-label="finder.title"
+      aria-label="Chainring finder"
+      hidden
+    ></aside>
   </body>
 </html>

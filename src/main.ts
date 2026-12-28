@@ -7,6 +7,16 @@ import {
   type BikeStyle,
   type GeometryParams,
 } from "./geometry.ts";
+import {
+  LANGUAGES,
+  chooseLanguage,
+  currentLanguage,
+  decimal,
+  onLanguage,
+  startLanguage,
+  t,
+  type Language,
+} from "./i18n/i18n.ts";
 import { prepareCarbon } from "./bike/road/prepare.ts";
 import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
 import {
@@ -37,6 +47,7 @@ import {
 } from "./ui/controls.ts";
 import { setupPanels } from "./ui/panel.ts";
 import { Shifter } from "./ui/shifter.ts";
+import { translatePage } from "./ui/texts.ts";
 import type { ViewName } from "./view/camera.ts";
 import { Viewer } from "./view/viewer.ts";
 
@@ -58,6 +69,9 @@ interface GeometryOptions {
   unit?: string;
   only?: BikeStyle;
 }
+
+// Before anything is written on the page
+startLanguage();
 
 const readAddress = () => decode(location.hash.slice(1));
 
@@ -109,12 +123,12 @@ function update(): void {
 function showGeometry(params: GeometryParams): void {
   const mm = (v: number) => `${Math.round(v)} mm`;
   const values: [string, string][] = [
-    ["Wheelbase", mm(geometry.wheelbase)],
-    ["Front center", mm(geometry.frontCenter)],
-    ["Trail", mm(geometry.trail)],
-    ["Head tube", mm(geometry.headTubeLength)],
-    ["Effective top tube", mm(geometry.effectiveTopTube)],
-    ["Bottom bracket height", mm(geometry.bbHeight)],
+    [t.values.wheelbase, mm(geometry.wheelbase)],
+    [t.values.frontCenter, mm(geometry.frontCenter)],
+    [t.values.trail, mm(geometry.trail)],
+    [t.values.headTube, mm(geometry.headTubeLength)],
+    [t.values.effectiveTopTube, mm(geometry.effectiveTopTube)],
+    [t.values.bbHeight, mm(geometry.bbHeight)],
   ];
   byId("values").replaceChildren(
     ...values.flatMap(([label, value]) => [
@@ -144,15 +158,13 @@ function showFit(): void {
   const ideal = tightChainstay(chainring, sprocket, links, wear / 100);
   const slack = ideal === null ? -Infinity : ideal - chainStay;
   const fit = findTightChain();
-  let text = "Chain well tensioned";
-  if (slack < -0.15) text = "Chain too short";
-  else if (slack > 0.3) text = "Chain loose";
+  let text = t.fit.good;
+  if (slack < -0.15) text = t.fit.short;
+  else if (slack > 0.3) text = t.fit.loose;
   if (fit && fit.links !== links) {
-    text += `, tight with ${fit.links} links at ${fit.chainstay} mm`;
+    text += t.fit.withLinks(fit.links, decimal(fit.chainstay));
   } else if (Math.abs(slack) > 0.05 && ideal) {
-    text += fit
-      ? `, tight at ${ideal} mm`
-      : `: needs ${ideal} mm, out of the track ends`;
+    text += fit ? t.fit.at(decimal(ideal)) : t.fit.outside(decimal(ideal));
   }
   byId("fit-text").textContent = text;
   byId<HTMLButtonElement>("fit-button").disabled =
@@ -169,11 +181,14 @@ function showPresets(): void {
   // It is not the custom bike, which can still be chosen
   const changed = !preset && origin;
   byId("preset").replaceChildren(
-    new Option(`Custom ${state.style} bike`, ""),
-    ...(changed ? [new Option(`${origin.name}, modified`, CHANGED)] : []),
+    new Option(t.presets.custom[state.style], ""),
+    ...(changed ? [new Option(t.presets.modified(origin.name), CHANGED)] : []),
     ...PRESETS.filter(({ style }) => style === state.style).map(
       ({ name, size, year, kind }) =>
-        new Option(`${name}, ${size} (${year}, ${kind})`, name),
+        new Option(
+          `${name}, ${size} (${year}, ${t.presets.kinds[kind]})`,
+          name,
+        ),
     ),
   );
   byId<HTMLSelectElement>("preset").value = changed ? CHANGED : preset;
@@ -265,9 +280,9 @@ async function share(): Promise<void> {
   const notice = byId("notice");
   try {
     await navigator.clipboard.writeText(location.href);
-    notice.textContent = "Link copied";
+    notice.textContent = t.linkCopied;
   } catch {
-    notice.textContent = "Copy the address of this page to share it";
+    notice.textContent = t.copyAddress;
   }
   notice.hidden = false;
   clearTimeout(noticeTimer);
@@ -288,43 +303,43 @@ function setupControls(): void {
     );
   refreshers.push(
     slider(drivetrain, {
-      label: "Cadence",
+      label: () => t.controls.cadence,
       min: -120,
       max: 120,
-      format: (v) => `${v} rpm`,
+      format: (v) => `${v} ${t.units.rpm}`,
       get: () => state.rpm,
       set: (v) => (state.rpm = v),
     }),
     slider(drivetrain, {
-      label: "Time",
+      label: () => t.controls.time,
       min: 0,
       max: 200,
       step: 2,
-      format: (v) => `${v}%`,
+      format: (v) => t.units.percent(String(v)),
       get: () => state.timeScale,
       set: (v) => (state.timeScale = v),
     }),
   );
   dimension({
-    label: "Chainring",
+    label: () => t.controls.chainring,
     min: 28,
     max: 70,
     only: "track",
-    format: (v) => `${v}T`,
+    format: (v) => t.units.teeth(v),
     get: () => state.chainring,
     set: (v) => (state.chainring = v),
   });
   dimension({
-    label: "Sprocket",
+    label: () => t.controls.sprocket,
     min: 10,
     max: 25,
-    format: (v) => `${v}T`,
+    format: (v) => t.units.teeth(v),
     only: "track",
     get: () => state.sprocket,
     set: (v) => (state.sprocket = v),
   });
   const choice = (
-    label: string,
+    label: () => string,
     options: () => [string, string][],
     get: () => string,
     set: (value: string) => void,
@@ -343,7 +358,7 @@ function setupControls(): void {
       }),
     );
   choice(
-    "Groupset",
+    () => t.controls.groupset,
     () => GROUPSETS.map(({ id, name }) => [id, name]),
     () => state.road.groupset,
     (groupset) => {
@@ -353,7 +368,7 @@ function setupControls(): void {
     },
   );
   choice(
-    "Chainrings",
+    () => t.controls.chainrings,
     () =>
       findGroupset(state.road.groupset).chainrings.map((rings, i) => [
         String(i),
@@ -363,16 +378,19 @@ function setupControls(): void {
     (rings) => (state.road.rings = Number(rings)),
   );
   choice(
-    "Cassette",
+    () => t.controls.cassette,
     () =>
       Object.entries(findGroupset(state.road.groupset).cassettes).map(
-        ([name, teeth]) => [name, `${name} (${teeth.length} cogs)`],
+        ([name, teeth]) => [
+          name,
+          t.controls.cassetteOption(name, teeth.length),
+        ],
       ),
     () => state.road.cassette,
     (cassette) => (state.road.cassette = cassette),
   );
   dimension({
-    label: "Chain links",
+    label: () => t.controls.links,
     min: MIN_LINKS,
     max: MAX_LINKS,
     only: "track",
@@ -380,11 +398,11 @@ function setupControls(): void {
     set: (v) => (state.links = v),
   });
   dimension({
-    label: "Chain wear",
+    label: () => t.controls.wear,
     min: 0,
     max: 2,
     step: 0.05,
-    format: (v) => `${v.toFixed(2)}%`,
+    format: (v) => t.units.percent(decimal(v, 2)),
     only: "track",
     get: () => state.wear,
     set: (v) => (state.wear = v),
@@ -392,12 +410,12 @@ function setupControls(): void {
 
   // It needs 1/100 mm on a fixed gear, as it sets the tension of the chain
   const showWheel = slider(drivetrain, {
-    label: "Wheel in the track ends",
+    label: () => t.controls.wheel,
     min: () => state.slot.min,
     max: () => state.slot.max,
     step: 0.01,
     only: "track",
-    format: (v) => `${v.toFixed(2)} mm`,
+    format: (v) => `${decimal(v, 2)} mm`,
     get: () => bike().params.chainStay,
     set: (v) => {
       bike().params.chainStay = v;
@@ -413,7 +431,7 @@ function setupControls(): void {
     state.bikes.track.preset = "";
     restart();
   };
-  const slotEnd = (label: string, end: "min" | "max") =>
+  const slotEnd = (label: () => string, end: "min" | "max") =>
     refreshers.push(
       slider(byId("geometry"), {
         label,
@@ -432,22 +450,21 @@ function setupControls(): void {
         },
       }),
     );
-  slotEnd("Chainstay, front of the track ends", "min");
-  slotEnd("Chainstay, rear of the track ends", "max");
+  slotEnd(() => t.controls.slotFront, "min");
+  slotEnd(() => t.controls.slotRear, "max");
   const setupGeometry = (
     key: keyof GeometryParams,
-    label: string,
     min: number,
     max: number,
     { step = 1, unit = " mm", only }: GeometryOptions = {},
   ) =>
     slider(byId("geometry"), {
-      label,
+      label: () => t.dimensions[key],
       min,
       max,
       step,
       only,
-      format: (v) => `${Math.round(v * 100) / 100}${unit}`,
+      format: (v) => `${decimal(Math.round(v * 100) / 100)}${unit}`,
       get: () => bike().params[key],
       set: (v) => {
         bike().params[key] = v;
@@ -458,29 +475,26 @@ function setupControls(): void {
     });
   const angle = { step: 0.1, unit: "°" };
   refreshers.push(
-    setupGeometry("chainStay", "Chainstay", MIN_CHAINSTAY, MAX_CHAINSTAY, {
+    setupGeometry("chainStay", MIN_CHAINSTAY, MAX_CHAINSTAY, {
       only: "road",
     }),
-    setupGeometry("stack", "Stack", 450, 650),
-    setupGeometry("reach", "Reach", 300, 450),
-    setupGeometry("bbDrop", "Bottom bracket drop", 0, 100),
-    setupGeometry("seattubeCT", "Seat tube (C-T)", 350, 750),
-    setupGeometry("seattubeAngle", "Seat tube angle", 65, 90, angle),
-    setupGeometry("headtubeAngle", "Head tube angle", 65, 90, angle),
-    setupGeometry("forkLength", "Fork length, straight line", 300, 500),
-    setupGeometry("forkOffset", "Fork offset", 0, 70),
-    setupGeometry("lowerHeadset", "Lower headset cup", 0, 20),
-    setupGeometry("tireWidth", "Mounted tire width", 20, 40),
-    setupGeometry("crankLength", "Crank length", 155, 185, { step: 2.5 }),
+    setupGeometry("stack", 450, 650),
+    setupGeometry("reach", 300, 450),
+    setupGeometry("bbDrop", 0, 100),
+    setupGeometry("seattubeCT", 350, 750),
+    setupGeometry("seattubeAngle", 65, 90, angle),
+    setupGeometry("headtubeAngle", 65, 90, angle),
+    setupGeometry("forkLength", 300, 500),
+    setupGeometry("forkOffset", 0, 70),
+    setupGeometry("lowerHeadset", 0, 20),
+    setupGeometry("tireWidth", 20, 40),
+    setupGeometry("crankLength", 155, 185, { step: 2.5 }),
   );
 
   const display = byId("display");
-  const toggle = (
-    label: string,
-    key: "paused" | "frame" | "wheels" | "debug" | "followPin",
-  ) =>
+  const toggle = (key: "paused" | "frame" | "wheels" | "debug" | "followPin") =>
     checkbox(display, {
-      label,
+      label: () => t.controls[key],
       get: () => state[key],
       set: (v) => {
         state[key] = v;
@@ -488,18 +502,27 @@ function setupControls(): void {
       },
     });
   refreshers.push(
-    toggle("Paused", "paused"),
-    toggle("Follow a pin of the chain", "followPin"),
-    toggle("Chain load and geometry lines", "debug"),
-    toggle("Frame", "frame"),
-    toggle("Wheels", "wheels"),
+    toggle("paused"),
+    toggle("followPin"),
+    toggle("debug"),
+    toggle("frame"),
+    toggle("wheels"),
     color(display, {
-      label: "Paint",
+      label: () => t.controls.paint,
       get: () => bike().paint,
       set: (v) => {
         bike().paint = v;
         update();
       },
+    }),
+  );
+
+  refreshers.push(
+    select(byId("language"), {
+      label: () => t.language,
+      options: () => LANGUAGES,
+      get: currentLanguage,
+      set: (v) => chooseLanguage(v as Language),
     }),
   );
 
@@ -568,15 +591,14 @@ const tensions = [0, 0];
 
 /** The state of the chain of the fixed gear, in plain words */
 function describeChain(elapsed: number): string[] {
-  if (fixed.status === "short") return ["Chain too short for this chainstay"];
+  if (fixed.status === "short") return [t.hud.chainShort];
   const blend = 1 - Math.exp(-elapsed / 250);
   [fixed.upperTension, fixed.lowerTension].forEach((tension, i) => {
     tensions[i] += (tension - tensions[i]) * blend;
   });
   const [upper, lower] = tensions.map((tension) => Math.round(tension));
-  const lines = [`Chain: ${upper} N above, ${lower} N below`];
-  if (fixed.status === "loose")
-    lines.push("Chain too loose, it could come off");
+  const lines = [t.hud.tensions(upper, lower)];
+  if (fixed.status === "loose") lines.push(t.hud.chainLoose);
   return lines;
 }
 
@@ -593,22 +615,21 @@ function showHud(elapsed: number): void {
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
   const lines = [
     // + 0 turns -0 into 0
-    `${(Math.round((wheelSpeed * geometry.wheelRadius * 36) / 1000) / 10 + 0).toFixed(1)} km/h`,
-    `${chainring} × ${cog} = ${ratio.toFixed(2)}, ${development.toFixed(2)} m`,
+    `${decimal(Math.round((wheelSpeed * geometry.wheelRadius * 36) / 1000) / 10 + 0, 1)} km/h`,
+    `${chainring} × ${cog} = ${decimal(ratio, 2)}, ${decimal(development, 2)} m`,
   ];
   if (state.style === "track") {
     const [single, both] = computeSkidPatches(chainring, state.sprocket);
-    lines.push(
-      `Skid patches: ${single}, ${both} with both feet`,
-      ...describeChain(elapsed),
-    );
+    lines.push(t.hud.skids(single, both), ...describeChain(elapsed));
   }
   if (state.style === "road") {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
-    lines.push(`${rpm.toFixed(0)} rpm${road.shifting ? ", shifting" : ""}`);
-    if (road.rubbing) lines.push("The chain rubs the big chainring");
-    if (road.slack > 0) lines.push("Chain too long for this gear");
-    if (road.slack < 0) lines.push("Chain too short for this gear");
+    lines.push(
+      `${rpm.toFixed(0)} ${t.units.rpm}${road.shifting ? `, ${t.hud.shifting}` : ""}`,
+    );
+    if (road.rubbing) lines.push(t.hud.rubbing);
+    if (road.slack > 0) lines.push(t.hud.gearLoose);
+    if (road.slack < 0) lines.push(t.hud.gearShort);
     const { rings, cassette } = road;
     shifter.show(parts, state.road, {
       ring: rings.newest,
@@ -620,13 +641,13 @@ function showHud(elapsed: number): void {
     if (state.style === "track") lines.push(...fixed.debugLines());
     else {
       lines.push(
-        `Chain links: ${road.links}`,
-        `Lower run: ${road.lowerTension.toFixed(0)} N`,
+        t.debug.links(road.links),
+        t.debug.lowerRun(road.lowerTension.toFixed(0)),
       );
     }
     lines.push(
-      `Last draw: ${viewer.drawDuration.toFixed(1)} ms`,
-      `FPS: ${(elapsed > 0 ? 1000 / elapsed : 0).toFixed(0)}`,
+      t.debug.lastDraw(decimal(viewer.drawDuration, 1)),
+      t.debug.fps((elapsed > 0 ? 1000 / elapsed : 0).toFixed(0)),
     );
   }
   lines.forEach((text, i) => {
@@ -680,10 +701,17 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+translatePage();
 setupControls();
 restart();
 road.launch(state.rpm);
 prepareCarbon();
+// What is written again with each value of the state
+onLanguage(() => {
+  refresh();
+  showGeometry(bike().params);
+  showFit();
+});
 setupPanels((left, right) => viewer.setInsets(left, right));
 if (opened) showShared(opened);
 setInterval(updateAddress, ADDRESS_PERIOD);
