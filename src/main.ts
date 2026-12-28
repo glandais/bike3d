@@ -435,6 +435,11 @@ function setupControls(): void {
     }),
   );
 
+  viewer.onTarget = () => {
+    state.followPin = false;
+    refresh();
+  };
+
   const finder = new FinderUi(
     byId("finder"),
     () => geometry.wheelRadius,

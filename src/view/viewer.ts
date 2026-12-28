@@ -13,6 +13,9 @@ import type { RideValues } from "../sim/road/ride.ts";
 import { BikeCamera, type ViewName } from "./camera.ts";
 import { Studio } from "./studio.ts";
 
+/** How far from a thin part a double click still catches it, pixels */
+const NEAR = 5;
+
 /** Draws the bike in the studio, in mm */
 export class Viewer {
   private readonly container: HTMLElement;
@@ -29,6 +32,8 @@ export class Viewer {
     this.show({ ...spec, skins }),
   );
   drawDuration = 0;
+  /** Called when a double click on the bike moves the target of the camera */
+  onTarget: () => void = () => {};
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -40,6 +45,9 @@ export class Viewer {
     this.studio = new Studio(this.scene, this.renderer);
     this.camera = new BikeCamera(this.renderer.domElement);
     this.scene.add(this.bike);
+    this.renderer.domElement.addEventListener("dblclick", (e) =>
+      this.target(e),
+    );
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
@@ -50,6 +58,28 @@ export class Viewer {
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.resize(clientWidth, clientHeight);
     this.invalidate();
+  }
+
+  /** The camera turns around the point of the bike, which is not followed */
+  private target({ offsetX, offsetY }: MouseEvent): void {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const pick = (dx: number, dy: number) =>
+      this.bike.pick(
+        new THREE.Vector2(
+          (2 * (offsetX + dx)) / clientWidth - 1,
+          1 - (2 * (offsetY + dy)) / clientHeight,
+        ),
+        this.camera.camera,
+      );
+    let point = pick(0, 0);
+    // Spokes, cables and the chain are thin
+    for (let i = 0; i < 8 && !point; i++) {
+      const a = (i * Math.PI) / 4;
+      point = pick(NEAR * Math.cos(a), NEAR * Math.sin(a));
+    }
+    if (!point) return;
+    this.camera.setTarget(point);
+    this.onTarget();
   }
 
   update(spec: BikeSpec): void {

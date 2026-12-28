@@ -113,7 +113,7 @@ export class BikeCamera {
   );
   controls: OrbitControls;
 
-  /** Current named view, null once the user moved the camera */
+  /** Current or next named view, null once the user moved the camera */
   private view: ViewName | null = "bike";
   private landmarks: Landmarks = {
     hub: v3(-400, 334),
@@ -169,8 +169,9 @@ export class BikeCamera {
   /** Follows the bike when its dimensions change */
   setLandmarks(landmarks: Landmarks): void {
     this.landmarks = landmarks;
-    if (this.transition) this.transition.to = this.placementOf(this.view!);
-    else if (this.view && !this.followed) this.setView(this.view, false);
+    if (!this.view) return;
+    if (this.transition) this.transition.to = this.placementOf(this.view);
+    else if (!this.followed) this.setView(this.view, false);
   }
 
   private placementOf(view: ViewName): Placement {
@@ -184,23 +185,35 @@ export class BikeCamera {
   setView(view: ViewName, animated: boolean): void {
     this.view = view;
     const to = this.placementOf(view);
-    const { yaw } = to;
-    if (!animated) {
+    if (animated) this.moveTo(to);
+    else {
       this.transition = null;
       this.place(to);
-      return;
     }
+  }
+
+  /** Turns around another point, seen from the same direction */
+  setTarget(target: THREE.Vector3): void {
+    this.view = null;
+    this.moveTo({ ...this.placement(0), target });
+  }
+
+  private moveTo(to: Placement): void {
+    this.transition = { from: this.placement(to.yaw), to, time: 0 };
+  }
+
+  /** The current one; its yaw is the closest to the given one */
+  private placement(yaw: number): Placement {
     const offset = this.camera.position.clone().sub(this.controls.target);
     const distance = offset.length();
     const turn = Math.atan2(offset.x, offset.z) - yaw;
-    const from = {
+    return {
       target: this.controls.target.clone(),
       // Shortest way around
       yaw: yaw + Math.atan2(Math.sin(turn), Math.cos(turn)),
       pitch: Math.asin(THREE.MathUtils.clamp(offset.y / distance, -1, 1)),
       distance,
     };
-    this.transition = { from, to, time: 0 };
   }
 
   private getDistance(width: number, height: number): number {
@@ -243,8 +256,8 @@ export class BikeCamera {
       this.follow(rivet);
     } else if (this.followed) {
       this.followed = null;
-      // A view may have been chosen to stop following the rivet
-      if (!this.view) this.setView("bike", true);
+      // A view or a point may have been chosen to stop following the rivet
+      if (!this.view && !this.transition) this.setView("bike", true);
     }
     if (this.transition) {
       const { from, to } = this.transition;

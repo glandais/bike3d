@@ -269,6 +269,20 @@ export class Bike extends THREE.Group {
     });
   }
 
+  /** The visible point of the bike at a place of the image, in the scene */
+  pick(pointer: THREE.Vector2, camera: THREE.Camera): THREE.Vector3 | null {
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, camera);
+    const meshes: THREE.Object3D[] = [];
+    this.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      // Out of date once the instances have moved
+      if (o instanceof THREE.InstancedMesh) o.boundingSphere = null;
+      meshes.push(o);
+    });
+    return raycaster.intersectObjects(meshes, false)[0]?.point ?? null;
+  }
+
   /** Moves the parts; returns the distance covered by the bike, in mm */
   move(
     pose: DrivetrainPose,

@@ -53,6 +53,7 @@ work with a single chain. A click puts a gear on the bike.
 | Action                    | Control                                           |
 | ------------------------- | ------------------------------------------------- |
 | Turn around the bike      | Drag                                              |
+| Turn around another point | Double click on the bike                          |
 | Zoom                      | Mouse wheel or pinch                              |
 | Harder, easier gear       | `↑`, `↓` (road bike)                              |
 | Small, big chainring      | `←`, `→` (road bike)                              |
