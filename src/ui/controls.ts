@@ -1,5 +1,7 @@
 import type { BikeStyle } from "../geometry.ts";
+import type { Explanation } from "../i18n/en.ts";
 import { onLanguage } from "../i18n/i18n.ts";
+import { explainButton } from "./explain.ts";
 import { parseNumber } from "./number.ts";
 import { live } from "./texts.ts";
 
@@ -29,6 +31,8 @@ interface Control<T> {
   set: (value: T) => void;
   /** Kind of bike with this control, both by default */
   only?: BikeStyle;
+  /** What the field is, when its label does not say it all */
+  help?: () => Explanation;
 }
 
 type Limit = number | (() => number);
@@ -40,14 +44,39 @@ export interface SliderOptions extends Control<number> {
   format?: (value: number) => string;
 }
 
-let sliders = 0;
+let controls = 0;
+const nextId = () => `control-${++controls}`;
+
+/** The label of a field and its help, which is not a part of the label */
+export function fieldName(
+  id: string,
+  label: () => string,
+  help?: () => Explanation,
+): HTMLElement {
+  return create(
+    "span",
+    { className: "name" },
+    create("label", { htmlFor: id }, live(label)),
+    ...(help ? [explainButton(label, help)] : []),
+  );
+}
 
 /** A slider, and a field to write the exact value */
 export function slider(
   parent: HTMLElement,
-  { label, min, max, step = 1, format = String, get, set, only }: SliderOptions,
+  {
+    label,
+    min,
+    max,
+    step = 1,
+    format = String,
+    get,
+    set,
+    only,
+    help,
+  }: SliderOptions,
 ): Refresh {
-  const input = create("input", { type: "range", id: `slider-${++sliders}` });
+  const input = create("input", { type: "range", id: nextId() });
   const field = create("input", {
     type: "text",
     className: "value",
@@ -62,7 +91,7 @@ export function slider(
   const row = create(
     "div",
     { className: "slider" },
-    create("label", { htmlFor: input.id }, live(label)),
+    fieldName(input.id, label, help),
     field,
     input,
   );
@@ -113,10 +142,15 @@ export function slider(
 
 export function checkbox(
   parent: HTMLElement,
-  { label, get, set, only }: Control<boolean>,
+  { label, get, set, only, help }: Control<boolean>,
 ): Refresh {
   const input = create("input", { type: "checkbox" });
-  const row = create("label", { className: "check" }, input, live(label));
+  const row = create(
+    "div",
+    { className: "check" },
+    create("label", {}, input, live(label)),
+    ...(help ? [explainButton(label, help)] : []),
+  );
   if (only) row.dataset.only = only;
   parent.append(row);
   input.addEventListener("change", () => set(input.checked));
@@ -130,10 +164,15 @@ export interface SelectOptions extends Control<string> {
 
 export function select(
   parent: HTMLElement,
-  { label, options, get, set, only }: SelectOptions,
+  { label, options, get, set, only, help }: SelectOptions,
 ): Refresh {
-  const input = create("select");
-  const row = create("label", { className: "select" }, live(label), input);
+  const input = create("select", { id: nextId() });
+  const row = create(
+    "div",
+    { className: "select" },
+    fieldName(input.id, label, help),
+    input,
+  );
   if (only) row.dataset.only = only;
   parent.append(row);
   input.addEventListener("change", () => set(input.value));

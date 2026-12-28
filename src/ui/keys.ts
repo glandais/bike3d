@@ -9,7 +9,7 @@ function needsKeys(target: EventTarget | null): boolean {
 }
 
 export const isDialogOpen = (): boolean =>
-  document.querySelector("dialog[open]") !== null;
+  document.querySelector("dialog[open], :popover-open") !== null;
 
 interface Actions {
   playPause: () => void;

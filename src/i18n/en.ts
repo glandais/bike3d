@@ -1,3 +1,18 @@
+import type { GeometryParams } from "../geometry.ts";
+
+/** The help of a field */
+export interface Explanation {
+  text: string;
+  /** What happens when the value goes up, then down */
+  more?: string;
+  less?: string;
+  /** On real bikes */
+  usual?: string;
+}
+
+/** Of a dimension: what it does to the bike has to be told */
+type Effect = Explanation & Required<Pick<Explanation, "more" | "less">>;
+
 /** The texts of the site. The numbers come already written: see decimal() */
 export const en = {
   settings: "Settings",
@@ -11,6 +26,7 @@ export const en = {
   drivetrain: "Drivetrain",
   geometry: "Geometry",
   display: "Display",
+  chainTension: "Chain tension",
   tighten: "Tighten",
   reset: "Reset everything",
   resetDone: "Back to the default bike",
@@ -63,6 +79,13 @@ export const en = {
       ["Click on a value", "Write it exactly"],
       ["?", "This help"],
     ] as [keys: string, action: string][],
+  },
+
+  explain: {
+    title: (field: string) => `Help: ${field}`,
+    more: "Higher",
+    less: "Lower",
+    usual: "Usual values",
   },
 
   gears: {
@@ -259,6 +282,7 @@ export const en = {
     find: "Find",
     reversed: (names: string) => `The minimum is above the maximum: ${names}`,
     nothing: "Nothing fits. Try wider ranges.",
+    results: "Results",
     sortBy: "Sort by",
     orders: {
       best: "Best overall",
@@ -311,5 +335,252 @@ export const en = {
     reusable: "Few sprockets to buy: they work with several chainrings",
     kind: "Every gear is kind to tires when skidding",
     harsh: (gears: string) => `Skidding eats tires with ${gears}`,
+  },
+
+  /** What the fields are, and for the geometry how the bike then behaves */
+  about: {
+    preset: {
+      text: "A real bike, from its published chart. It replaces the geometry, the drivetrain and the look of the bike. Once a dimension is changed, the bike is marked as modified.",
+    },
+    fit: {
+      text: "Compares the length of the chain with the distance between the bottom bracket and the rear axle. Too loose, the chain can come off, which is dangerous on a fixed gear; too tight, it wears the bearings. “Tighten” moves the wheel in the track ends, and changes the number of links when that is not enough.",
+    },
+    controls: {
+      cadence: {
+        text: "Turns of the cranks per minute. Below zero, the rider pedals backwards: a fixed gear then rides backwards, while a road bike freewheels.",
+        usual: "80 to 100 rpm on the road, well over 120 in a track sprint",
+      },
+      time: {
+        text: "Speed of the animation. In slow motion, you can see how the chain meets the teeth or how a gear shifts. The cadence and the speed of the bike stay the same.",
+      },
+      chainring: {
+        text: "Number of teeth at the cranks. With the sprocket, it sets the gear. The chain then has to be tightened again.",
+        more: "harder gear: more distance per turn of the cranks, but more effort to start and to climb",
+        less: "easier gear: better starts and climbs, but the legs spin faster at the same speed",
+      },
+      sprocket: {
+        text: "Number of teeth at the rear wheel. One tooth here changes the gear about as much as three on the chainring.",
+        more: "easier gear, and less wear, as the load is shared by more teeth",
+        less: "harder gear, and faster wear of the teeth and the chain",
+      },
+      groupset: {
+        text: "Family of parts made to work together: cranks, derailleurs, cassette and chain. It sets the number of gears, and which chainrings and cassettes can be chosen.",
+      },
+      chainrings: {
+        text: "Number of teeth of the chainrings, the biggest first. Big ones suit fast riding on the flat, small ones long climbs. With a single chainring there is no front derailleur, but the steps between the gears are bigger or the range is narrower.",
+      },
+      cassette: {
+        text: "Teeth of the smallest and of the biggest sprocket. A big last sprocket makes climbs easier. A wide range also makes bigger steps between the gears, so it is harder to keep the same cadence.",
+      },
+      links: {
+        text: "Length of the chain. A link is half an inch, 12.7 mm. Two links more move the wheel back by about 12.7 mm. An odd number needs a half link.",
+      },
+      wear: {
+        text: "How much longer the chain has become as its pins wear: at 1%, 100 mm measure 101. A worn chain gets loose, so the wheel has to move back, and it wears the teeth.",
+        usual: "a chain is replaced between 0.5 and 0.75%",
+      },
+      wheel: {
+        text: "Distance from the bottom bracket to the rear axle, which slides in the track ends. Without a derailleur, this is what tightens the chain: a few tenths of a millimetre are enough.",
+        more: "tighter chain; the wheelbase grows, the bike is a bit more stable",
+        less: "looser chain; the rear wheel tucks in, the bike is a bit livelier",
+      },
+      slotFront: {
+        text: "Shortest chainstay the frame allows, with the axle at the front of the track ends.",
+        more: "the wheel cannot come as close: a calmer bike, with more room for the tire",
+        less: "a shorter, livelier rear end is possible, but the tire comes close to the seat tube",
+      },
+      slotRear: {
+        text: "Longest chainstay the frame allows, with the axle at the rear of the track ends. The distance between both ends is the room to tighten the chain.",
+        more: "more gears fit with the same chain, and its wear can be taken up for longer",
+        less: "fewer gears fit without changing the length of the chain",
+      },
+      debug: {
+        text: "Colors each link by the force it carries, marks one of them, and draws the lines of the geometry. Values of the simulation are added below the speed.",
+      },
+    },
+    dimensions: {
+      chainStay: {
+        text: "Distance from the bottom bracket to the rear axle.",
+        more: "longer wheelbase: more stable and more comfortable, straighter chain, room for wide tires, but slower to react",
+        less: "the rear wheel is tucked under the rider: livelier bike and better grip when climbing, but more nervous",
+        usual: "405 to 415 mm on a race bike, 420 mm and more for endurance",
+      },
+      stack: {
+        text: "Height of the top of the head tube above the bottom bracket. With the reach, it tells the real size of a frame.",
+        more: "higher handlebar: upright position, easier on the back and the neck, but more drag and less weight on the front wheel",
+        less: "lower handlebar: aerodynamic position with more weight on the front wheel, which asks for flexibility",
+        usual:
+          "stack ÷ reach: about 1.4 for racing, 1.5 and more for endurance, 1.25 to 1.4 on the track",
+      },
+      reach: {
+        text: "Horizontal distance from the bottom bracket to the top of the head tube. It is the length of the bike when standing on the pedals.",
+        more: "stretched position; the front wheel goes forward: more stable at speed, less risk of touching it with the toes, but less agile",
+        less: "compact position; shorter wheelbase: more agile, but the toes may touch the front wheel",
+        usual: "380 to 410 mm in medium sizes",
+      },
+      bbDrop: {
+        text: "Height of the wheel axles above the bottom bracket.",
+        more: "lower center of gravity: the bike feels planted and stable in corners, but the pedals are closer to the ground",
+        less: "higher bottom bracket: more room to pedal in corners, which matters on a fixed gear or a banked track, but the bike feels perched",
+        usual: "about 70 mm on the road, 50 to 60 mm on the track",
+      },
+      seattubeCT: {
+        text: "Length of the seat tube, from the center of the bottom bracket to its top (C-T). It hardly changes the handling: the stack and the reach tell more about the size.",
+        more: "less seatpost comes out: a stiffer seat, and less room to lower the saddle",
+        less: "more seatpost comes out: it bends more and filters the bumps, and the frame is lighter and easier to straddle",
+      },
+      seattubeAngle: {
+        text: "Angle of the seat tube with the ground. It places the saddle behind the bottom bracket.",
+        more: "the saddle moves forward: open hips and more weight on the front, good for aerodynamic positions and sprints, but the arms carry more",
+        less: "the saddle moves back: more weight on the rear wheel and relaxed arms, comfortable on long rides, but the hips are more closed",
+        usual: "73 to 74.5° on the road, up to 76° on the track",
+      },
+      headtubeAngle: {
+        text: "Angle of the steering axis with the ground. One of the strongest settings of the handling: one degree changes the trail by about 6 mm.",
+        more: "steeper: less trail and a shorter wheelbase, so a quick and precise steering, nervous at high speed",
+        less: "slacker: more trail and a longer wheelbase, so a stable bike in descents, slower to turn and heavier to steer at low speed",
+        usual: "71 to 74° on the road, 73 to 75° on the track",
+      },
+      forkLength: {
+        text: "Distance from the front axle to the crown race of the fork, in a straight line. Here the stack and the angles stay the same, so only the head tube changes. On a real frame, a longer fork would lift the front: slacker angles and more trail.",
+        more: "more room for the tire, and a shorter head tube",
+        less: "shorter, stiffer fork and a longer head tube, but the tire comes close to the crown",
+        usual:
+          "365 to 375 mm with rim brakes, up to 395 mm with discs and wide tires",
+      },
+      forkOffset: {
+        text: "Distance from the front axle to the steering axis, also called rake. One more millimetre removes about 1 mm of trail.",
+        more: "less trail: lighter and quicker steering; the wheel goes forward, away from the toes",
+        less: "more trail: the steering holds its line better, but needs more effort; the wheel comes closer to the toes",
+        usual: "43 to 53 mm on the road, 30 to 45 mm on the track",
+      },
+      lowerHeadset: {
+        text: "Height of the lower headset cup, between the fork and the head tube. Here the stack and the angles stay the same, so the handling does not change.",
+        more: "external cup: the head tube is shorter",
+        less: "headset integrated into the frame: the head tube goes down to the fork",
+        usual: "0 to 2 mm when integrated, 8 to 13 mm when external",
+      },
+      tireWidth: {
+        text: "Real width of the tire on its rim, often different from the one which is written on it. The wheel also gets bigger: the bottom bracket rises, and the development and the trail grow slightly.",
+        more: "lower pressure: more comfort and grip, faster on rough roads, but heavier and with more drag",
+        less: "lighter and more aerodynamic on a smooth surface, but harsher and with less grip",
+        usual: "23 mm on the track, 25 to 32 mm on the road",
+      },
+      crankLength: {
+        text: "Distance from the bottom bracket to the axle of the pedal.",
+        more: "more leverage at low cadence, but the knees and the hips bend more, and the pedal comes closer to the ground and to the front wheel",
+        less: "easier to spin fast and to stay low, with more room in corners, but more force on the pedal for the same torque",
+        usual:
+          "165 to 175 mm, depending on the length of the legs; often 165 mm on the track",
+      },
+    } satisfies Record<keyof GeometryParams, Effect>,
+    values: {
+      wheelbase: {
+        text: "Distance between both wheel axles. It comes from the chainstay, the reach, the head tube angle and the fork offset.",
+        more: "stable in a straight line and in descents, more comfortable, but wider turns",
+        less: "agile and quick to change direction, but more nervous at speed",
+        usual: "960 to 1010 mm",
+      },
+      frontCenter: {
+        text: "Distance from the bottom bracket to the front axle.",
+        more: "less weight on the front wheel: reassuring in descents, and the toes stay clear of the wheel",
+        less: "more weight on the front wheel: it grips and reacts well, but the toes may touch it in tight turns",
+        usual: "570 to 610 mm",
+      },
+      trail: {
+        text: "Distance on the ground from the steering axis to the contact of the front tire, which follows this axis like the wheel of a trolley. It comes from the head tube angle, the fork offset and the size of the wheel, and tells a lot about the steering.",
+        more: "the steering straightens by itself: stable, easy to ride with no hands, but slower and heavier in turns",
+        less: "light and quick steering, which needs more attention at speed; negative, it is unstable",
+        usual: "55 to 65 mm",
+      },
+      headTube: {
+        text: "Length of the head tube. It is what remains between the stack, the fork and the headset.",
+        more: "high front end without spacers under the stem, for an upright position",
+        less: "low front end for an aerodynamic position; too short, it cannot be built",
+      },
+      effectiveTopTube: {
+        text: "Horizontal distance from the top of the head tube to the line of the seat tube. It is the length of the bike when seated, before the choice of the stem.",
+        more: "stretched position on the saddle: aerodynamic, but more load on the back and the arms",
+        less: "upright, relaxed position on the saddle",
+        usual: "540 to 565 mm in medium sizes",
+      },
+      bbHeight: {
+        text: "Height of the bottom bracket above the ground: radius of the wheel minus the drop of the bottom bracket.",
+        more: "more room to pedal in corners, but a higher center of gravity",
+        less: "planted and stable in corners, but the pedals may touch the ground",
+        usual: "265 to 285 mm",
+      },
+    } satisfies Record<string, Effect>,
+    drawing: {
+      geometry: {
+        text: "Adds the dimensions which makers give on their charts, such as stack, reach, angles and trail, to the side view, and the chain line to the top view.",
+      },
+      sizes: {
+        text: "Adds the overall length, height and width of the bike, the height of the saddle, and the sizes of the wheel, the tire, the cockpit and the pedals.",
+      },
+    },
+    hud: {
+      gear: {
+        text: "Teeth of the chainring and of the sprocket which are used now.",
+      },
+      ratio: {
+        text: "Turns of the rear wheel for one turn of the cranks: teeth of the chainring divided by teeth of the sprocket.",
+        more: "harder gear, faster at the same cadence",
+        less: "easier gear, for starts and climbs",
+        usual: "2.6 to 3 for a fixed gear in town, 3.3 and more on the track",
+      },
+      development: {
+        text: "Distance covered for one turn of the cranks: the ratio multiplied by the circumference of the wheel with its tire. It compares gears whatever the size of the wheels.",
+        usual:
+          "2 to 3 m in a steep climb, about 6 m on the flat, 9 m and more in a sprint",
+      },
+      skids: {
+        text: "On a fixed gear, the legs lock the wheel at the same angles of the cranks, so the tire always wears at the same spots. This is their number; there may be more when either foot can be in front.",
+        more: "the wear is spread around the tire, which lasts longer: a sprocket with a prime number of teeth often helps",
+        less: "a few spots wear quickly: up to 3, skids eat the tire",
+      },
+      tensions: {
+        text: "Force in the upper and lower runs of the chain, in newtons: 10 N is the weight of about 1 kg. Pedalling pulls the upper run; holding back a fixed gear pulls the lower one. The other run should be almost free.",
+      },
+    },
+    finder: {
+      cs: {
+        text: "Distance from the bottom bracket to the rear axle, at the front and at the rear of the track ends. It is the room to tighten the chain: the longer the slot, the more gears fit. Changing it also changes the bike which is shown.",
+      },
+      ratio: {
+        text: "Teeth of the chainring divided by teeth of the sprocket: the lightest and the biggest gears you want. The results try to cover this range.",
+        usual:
+          "2.3 to 2.6 for hills, 2.6 to 3 in town, 3.3 and more on the track",
+      },
+      cog: {
+        text: "Sprockets which you have or could buy. Small ones wear faster.",
+        usual: "13 to 21 teeth",
+      },
+      chainring: {
+        text: "Chainrings which fit your cranks and clear the chainstay of your frame.",
+        usual: "46 to 55 teeth",
+      },
+      chainLinks: {
+        text: "Number of links the chain may have. A new chain is cut to length; for one that you already have, give its number of links twice.",
+      },
+      wear: {
+        text: "As it wears, the chain gets longer and the wheel has to move back. Each gear has to fit in the track ends up to this wear.",
+        more: "the chain is kept longer, but fewer gears fit",
+        less: "more gears fit, but the chain has to be replaced sooner",
+        usual: "0.5 to 0.75%",
+      },
+      count: {
+        text: "How many chainrings may share the same chain. More of them give more gears, but there is more to buy and to swap.",
+      },
+      halfLink: {
+        text: "A half link allows an odd number of links, so more gears find their place in short track ends. The part is less common, and often weaker than an ordinary link.",
+      },
+      results: {
+        text: "Each set works with a single chain. For each gear: its ratio, the distance per turn of the cranks, the speed at 90 rpm and the number of skid spots, which should be high to spare the tire. The bar shows where the axle is in the track ends, and how far it moves back as the chain wears.",
+      },
+      order: {
+        text: "“Best overall” weighs how much of the wanted range is covered, the number of gears, how regular their steps are, and whether the sprockets work with several chainrings. “Kindest to tires” puts first the sets with the most skid spots.",
+      },
+    },
   },
 };

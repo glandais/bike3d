@@ -151,6 +151,44 @@ button.icon-button:hover:enabled {
   stroke-linejoin: round;
 }
 
+/* The help of a field: a question mark after its name */
+button.explain {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin-left: 6px;
+  padding: 0;
+  border-color: var(--muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  vertical-align: 1px;
+  pointer-events: auto;
+}
+
+button.explain::before {
+  content: "?";
+}
+
+/* Larger than what is drawn, to be easy to press */
+button.explain::after {
+  position: absolute;
+  inset: -5px;
+  content: "";
+}
+
+button.explain:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
 .hint {
   margin: 0 0 8px;
   color: var(--muted);
@@ -262,7 +300,13 @@ button.icon-button:hover:enabled {
 
 #model {
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+#model .explain,
+#fit .explain {
+  margin: 0;
 }
 
 #preset {
@@ -383,7 +427,7 @@ dd,
 
 .select {
   display: grid;
-  grid-template-columns: 76px 1fr;
+  grid-template-columns: 92px 1fr;
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
@@ -393,11 +437,15 @@ dd,
   width: 100%;
 }
 
-.check {
+.check,
+.check label {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-height: var(--target);
+}
+
+.check label {
+  gap: 8px;
   cursor: pointer;
 }
 
@@ -418,6 +466,10 @@ dd,
   border-left: 3px solid var(--bad);
   border-radius: 4px;
   background: rgb(255 255 255 / 60%);
+}
+
+#fit-text {
+  flex: 1;
 }
 
 #fit[data-quality="good"] {
@@ -638,6 +690,10 @@ dd,
   margin: 0;
 }
 
+#playback .name {
+  white-space: nowrap;
+}
+
 /* Finder */
 #finder {
   position: fixed;
@@ -658,11 +714,7 @@ dd,
   padding: 0 12px 12px;
 }
 
-#finder form .row {
-  display: contents;
-}
-
-#finder form button {
+#finder form > button {
   grid-column: 1 / -1;
 }
 
@@ -684,7 +736,7 @@ dd,
   background: #fff;
 }
 
-#finder .row > * {
+#finder form > :is(input, select) {
   justify-self: end;
 }
 
@@ -713,15 +765,28 @@ dd,
   color: var(--muted);
 }
 
-.results p.row,
-.sort {
+.results p.row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-#finder .sort select {
+.results p.row {
+  flex-wrap: wrap;
+}
+
+.results .row > span,
+.results .row label {
+  display: flex;
+  align-items: center;
+}
+
+.results .row label {
+  gap: 8px;
+}
+
+#finder .results select {
   width: auto;
 }
 
@@ -906,6 +971,14 @@ summary {
     width: 100%;
   }
 
+  #playback .name {
+    white-space: normal;
+  }
+
+  #playback .value {
+    width: 66px;
+  }
+
   #stage #hud {
     min-width: 0;
   }
@@ -1051,6 +1124,47 @@ summary {
 }
 
 #help dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* What a field is, beside its panel */
+#explanation {
+  inset: auto;
+  width: 300px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 4px 24px rgb(20 30 40 / 30%);
+}
+
+#explanation:focus {
+  outline: none;
+}
+
+#explanation h2 {
+  font-size: 14px;
+}
+
+#explanation p {
+  margin: 6px 0 0;
+}
+
+#explanation dl {
+  margin: 0;
+}
+
+#explanation dt {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+#explanation dd {
   margin: 0;
   color: var(--muted);
 }

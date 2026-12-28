@@ -1,5 +1,6 @@
 import { decimal, onLanguage, t } from "../i18n/i18n.ts";
-import { byId, create } from "../ui/controls.ts";
+import { byId, create, fieldName } from "../ui/controls.ts";
+import { explainButton } from "../ui/explain.ts";
 import { isDialogOpen } from "../ui/keys.ts";
 import { live } from "../ui/texts.ts";
 import { findChainringCombos } from "./finder.ts";
@@ -91,6 +92,14 @@ export class FinderUi {
   private readonly results = create("div", { className: "results" });
   private readonly criteria = create("details", { open: true });
   private readonly order = create("select");
+  private readonly resultsHelp = explainButton(
+    () => t.finder.results,
+    () => t.about.finder.results,
+  );
+  private readonly orderHelp = explainButton(
+    () => t.finder.sortBy,
+    () => t.about.finder.order,
+  );
   private readonly wheelRadius: () => number;
   private inputs: FinderInputs | null = null;
   private combos: ChainringsCombo[] = [];
@@ -114,7 +123,11 @@ export class FinderUi {
     const form = create("form");
     for (const { name, min, max, step } of RANGES) {
       const input = (end: "min" | "max") => {
-        const field = create("input", { type: "number", required: true });
+        const field = create("input", {
+          type: "number",
+          id: `finder-${name}-${end}`,
+          required: true,
+        });
         Object.assign(field, { min, max, step });
         onLanguage(() =>
           field.setAttribute(
@@ -130,10 +143,10 @@ export class FinderUi {
       ];
       this.ranges.set(name, inputs);
       form.append(
-        create(
-          "span",
-          {},
-          live(() => t.finder.ranges[name]),
+        fieldName(
+          inputs[0].id,
+          () => t.finder.ranges[name],
+          () => t.about.finder[name],
         ),
         create(
           "span",
@@ -146,11 +159,18 @@ export class FinderUi {
     }
     Object.assign(this.wear, { min: 0, max: 2, step: 0.05, required: true });
     for (const n of [1, 2, 3]) this.count.add(new Option(String(n)));
-    const row = (label: () => string, field: HTMLElement) =>
-      form.append(create("label", { className: "row" }, live(label), field));
-    row(() => t.finder.wear, this.wear);
-    row(() => t.finder.count, this.count);
-    row(() => t.finder.halfLink, this.halfLink);
+    for (const key of ["wear", "count", "halfLink"] as const) {
+      const field = this[key];
+      field.id = `finder-${key}`;
+      form.append(
+        fieldName(
+          field.id,
+          () => t.finder[key],
+          () => t.about.finder[key],
+        ),
+        field,
+      );
+    }
     form.append(
       create(
         "button",
@@ -349,14 +369,14 @@ export class FinderUi {
   private show(count: number): void {
     this.render = () => this.show(count);
     const combos = sortCombos(this.combos, this.order.value as Order);
-    const sort = create(
-      "label",
-      { className: "sort" },
-      t.finder.sortBy,
-      this.order,
-    );
+    const sort = create("label", {}, t.finder.sortBy, this.order);
     this.results.replaceChildren(
-      create("p", { className: "row" }, t.finder.sets(combos.length), sort),
+      create(
+        "p",
+        { className: "row" },
+        create("span", {}, t.finder.sets(combos.length), this.resultsHelp),
+        create("span", {}, sort, this.orderHelp),
+      ),
       ...combos.slice(0, count).map((c, i) => this.card(c, i === 0)),
     );
     if (combos.length > count) {
