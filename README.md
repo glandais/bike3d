@@ -1,33 +1,99 @@
 # bike3d
 
-A 3D track or road bike (three.js, TypeScript), merging
-[bikegeometry](https://github.com/glandais/bikegeometry) and
-[bikegearing](https://github.com/glandais/bikegearing):
+[![Pages](https://github.com/glandais/bike3d/actions/workflows/pages.yml/badge.svg)](https://github.com/glandais/bike3d/actions/workflows/pages.yml)
 
-- **Geometry**: the bike is rebuilt live from its stack, reach, angles...
-- **Road drivetrain**: groupsets of the market, shifts link by link, with the
-  up and down arrows (cassette), left and right (chainrings)
-- **Presets**: ten real track and road bikes, from their published charts
-- **Fixed gear chain**: simulation of the chain of the track bike, link by link
-- **Chainring finder**: chainrings, sprockets and chains which fit a chainstay;
-  a click puts them on the bike
+A 3D track or road bike in the browser, built entirely by code: change its
+geometry, pick a groupset, shift gears and watch the chain move link by link.
+
+**[Open the live demo](https://glandais.github.io/bike3d/)**
+
+[![Road bike with its settings](docs/road.jpg)](https://glandais.github.io/bike3d/)
+
+## Features
+
+### Geometry
+
+- The bike is rebuilt live from its stack, reach, angles, chainstay, fork,
+  tires and cranks
+- Wheelbase, trail, front center and other deduced values, with warnings when
+  something does not fit
+- Presets of ten real track and road bikes, from their published charts
+
+### Road drivetrain
+
+- 15 groupsets of Shimano, SRAM and Campagnolo, from 2×8 to 2×13 and 1×13, with
+  their chainrings and cassettes
+- Shifts simulated link by link: derailleurs, chain, speed, development
+- Rear derailleurs shaped after the real ones, with their cable, wire or battery
+
+![Rear derailleurs](docs/derailleurs.jpg)
+
+![Rear derailleur and cassette on the bike](docs/derailleur.jpg)
+
+### Fixed gear
+
+- Physical simulation of the chain of the track bike: mass, stiffness, friction
+  and contact with the teeth
+- Tension of both runs, chain wear, skid patches
+- The wheel slides in the track ends to tighten the chain
+
+![Chain of the track bike](docs/chain.jpg)
+
+### Chainring finder
+
+Chainrings, sprockets and chains which fit a chainstay, so that several gears
+work with a single chain. A click puts a gear on the bike.
+
+![Chainring finder](docs/finder.jpg)
+
+## Controls
+
+| Action                    | Control                                           |
+| ------------------------- | ------------------------------------------------- |
+| Turn around the bike      | Drag                                              |
+| Zoom                      | Mouse wheel or pinch                              |
+| Harder, easier gear       | `↑`, `↓` (road bike)                              |
+| Small, big chainring      | `←`, `→` (road bike)                              |
+| Slow motion               | **Time** slider                                   |
+| Follow a link, chain load | **Display** section, also to hide frame or wheels |
+
+## Development
+
+Needs Node 22.18 or later.
 
 ```sh
 npm install
 npm run dev     # local server
-npm test        # Node >= 22.18; SLOW=1 npm test: every case of the chain, 4 minutes
+npm test        # SLOW=1 npm test: every case of the chain, 4 minutes
 npm run build   # type check and build to dist/
 ```
+
+Made with [three.js](https://threejs.org/), TypeScript and
+[Vite](https://vite.dev/). No 3D model is loaded: each part is computed, in mm.
 
 - `src/geometry.ts`: 2D geometry of the bike, without any rendering
 - `src/presets.ts`: real bikes
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
-  bike, link by link: mass, stiffness, contact with the teeth, friction. `road/`
-  has the derailleurs, and the chain which goes from a sprocket to another
+  bike, `road/` has the derailleurs, and the chain which goes from a sprocket to
+  another
 - `src/finder/`: chainring finder
-- `src/bike/`: procedural 3D parts, `track/` and `road/`, in mm
+- `src/bike/`: procedural 3D parts, `track/` and `road/`; `sculpt.ts` makes the
+  forged and moulded ones from distance fields
 - `src/view/`: studio, camera
 - `src/main.ts`, `src/state.ts`, `src/ui/`: state and controls
 
-Pushes to `main` are deployed by GitHub Actions (Settings > Pages > Source: GitHub Actions).
+Pushes to `main` are tested, then deployed on GitHub Pages by
+[GitHub Actions](.github/workflows/pages.yml).
+
+## Related projects
+
+bike3d merges two earlier projects:
+
+- [bikegeometry](https://github.com/glandais/bikegeometry): 2D geometry of a bike
+  ([demo](https://glandais.github.io/bikegeometry/))
+- [bikegearing](https://github.com/glandais/bikegearing): drivetrain simulator
+  and chainring finder ([demo](https://glandais.github.io/bikegearing/))
+
+Not affiliated with the makers of the bikes and groupsets, whose names are used
+only to describe them. Values which they do not publish are assumed.
