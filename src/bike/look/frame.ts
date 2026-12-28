@@ -28,7 +28,7 @@ export const HEADSET = 19;
 export const POST_RADIUS = 15.6;
 /** Half width of the fork inside, and thickness of its tips */
 const FORK_INSIDE = 50;
-const FORK_TIP = 10;
+const FORK_TIP = 9.3;
 
 /**
  * Frame, fork and headset. The rear axle, at the origin, is at the rear of the

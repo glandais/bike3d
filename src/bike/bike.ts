@@ -261,7 +261,8 @@ export class Bike extends THREE.Group {
     if (model) this.updateRealFrame(spec, model);
     else this.updateSteelFrame(spec);
     this.cables.build(["track"], () => only());
-    this.rearAxle.build(["track"], () => only(createRearAxle(m)));
+    const end = model?.trackEnd;
+    this.rearAxle.build(["track", end], () => only(createRearAxle(m, end)));
     const modern = model?.modern;
     for (const position of ["front", "rear"] as const) {
       const wheel = position === "front" ? this.frontWheel : this.rearWheel;

@@ -31,9 +31,9 @@ const table = (size: Size): Float64Array =>
   );
 
 /** Intersection of two shapes */
-function roundedMax(a: number, b: number): number {
-  const h = Math.max(END_EDGE - Math.abs(a - b), 0) / END_EDGE;
-  return Math.max(a, b) + (h * h * END_EDGE) / 4;
+function roundedMax(a: number, b: number, edge = END_EDGE): number {
+  const h = Math.max(edge - Math.abs(a - b), 0) / edge;
+  return Math.max(a, b) + (h * h * edge) / 4;
 }
 
 /** Tube around a line or a curve, with an approximate distance to its surface */
@@ -237,6 +237,15 @@ export interface Cut {
   radius: number;
 }
 
+/** What is carved in a part */
+export interface Hole {
+  /** Quick test: false when a point is farther than a distance */
+  mayReach(p: THREE.Vector3, distance: number): boolean;
+  distance(x: number, y: number, z: number): number;
+  /** Radius of its edge, instead of the one of the ends of the tubes */
+  edge?: number;
+}
+
 /** Of the mesh of the junctions, mm */
 const CELL = 3;
 /** Cells of this mesh around a junction, over the plain tubes */
@@ -249,7 +258,7 @@ const BLOCK = 16;
 class Skin {
   private readonly tubes: readonly Tube[];
   private readonly cuts: readonly Cut[];
-  private readonly holes: readonly Tube[];
+  private readonly holes: readonly Hole[];
   /** Visible ends of the tubes */
   private readonly ends: { center: THREE.Vector3; radius: number }[];
   /** Tubes to look at in each block of space */
@@ -260,7 +269,7 @@ class Skin {
   constructor(
     tubes: readonly Tube[],
     cuts: readonly Cut[],
-    holes: readonly Tube[],
+    holes: readonly Hole[],
   ) {
     this.holes = holes;
     this.tubes = tubes;
@@ -306,7 +315,7 @@ class Skin {
     let d = blendedDistance(this.near(x, y, z), x, y, z);
     for (const hole of this.holes) {
       if (hole.mayReach(this.point.set(x, y, z), END_EDGE)) {
-        d = roundedMax(d, -hole.distance(x, y, z));
+        d = roundedMax(d, -hole.distance(x, y, z), hole.edge);
       }
     }
     return d;
@@ -450,7 +459,7 @@ const EDGES = CORNERS.flatMap((_, i) =>
 export function blend(
   tubes: readonly Tube[],
   cuts: readonly Cut[],
-  holes: readonly Tube[] = [],
+  holes: readonly Hole[] = [],
 ): Surface {
   const skin = new Skin(tubes, cuts, holes);
   const positions: number[] = [];

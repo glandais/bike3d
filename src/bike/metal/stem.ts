@@ -3,6 +3,7 @@ import { along, type BikeGeometry } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { type Solid, barrel, box, carve, melt, sculpt } from "../sculpt.ts";
 import { addSocketHead, at, v3 } from "../shapes.ts";
+import { BAR_RADIUS, boltSeat, spotFaces } from "../stem-bolts.ts";
 import { addMesh, aligned, lathe, mergeMeshes } from "../tubes.ts";
 
 export interface StemShape {
@@ -26,7 +27,8 @@ export interface StemShape {
 
 /** Thickness of the clamp on the bar around it */
 const BAR_CLAMP = 20.2;
-const BAR_RADIUS = 15.9;
+/** Of the heads of its bolts */
+const HEAD = 3.6;
 /** From the axis of the steerer to its bolts */
 const BACK = 23.5;
 
@@ -85,6 +87,7 @@ export function createStem(
   const up = (d: number): [number, number, number] => [...onSteerer(d), 0];
   const bore = barrel([0, 0, -40], [0, 0, 40], BAR_RADIUS, 0.1);
   const [by, bz] = shape.bolts;
+  const seat = boltSeat(by, HEAD);
   const corners = [1, -1].flatMap((y) => [1, -1].map((z) => [y, z]));
   const ears = (x: number, depth: number) =>
     corners.map(([y, z]) => box([x, by * y, bz * z], [depth, 5.4, 5.8], 2.2));
@@ -113,10 +116,11 @@ export function createStem(
     melt(
       4,
       barrel([0, 0, -face], [0, 0, face], BAR_CLAMP - 0.6, 1.6),
-      ...ears(4.2, 3.8),
+      ...ears(0.4 + seat / 2, seat / 2),
     ),
     bore,
     box([-40, 0, 0], [40.8, 60, 60], 0.1),
+    ...spotFaces(seat, shape.bolts, HEAD),
   );
 
   const group = new THREE.Group();
@@ -140,9 +144,9 @@ export function createStem(
   for (const [y, z] of corners) {
     addSocketHead(
       stem,
-      v3(7.6, by * y, bz * z),
+      v3(seat, by * y, bz * z),
       v3(1),
-      [3.6, 2.8],
+      [HEAD, 2.8],
       [bolt, m.black],
     );
   }

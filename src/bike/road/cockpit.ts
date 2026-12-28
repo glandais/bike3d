@@ -35,6 +35,7 @@ import {
   turned,
   v3,
 } from "../shapes.ts";
+import { spotFaces } from "../stem-bolts.ts";
 
 const LATERAL = v3(0, 0, 1);
 const smooth = THREE.MathUtils.smoothstep;
@@ -633,7 +634,13 @@ function stemBody(m: Materials): Part {
   );
   stem.solid(
     sculpt(
-      carve(0.6, cover, bore, block([-40, 0, 0], [40.8, 60, 60], 0.1)),
+      carve(
+        0.6,
+        cover,
+        bore,
+        block([-40, 0, 0], [40.8, 60, 60], 0.1),
+        ...spotFaces(8.4, [20.5, 14.8], 3.7),
+      ),
       [-2, -32, -26, 26, 32, 26],
       1,
     ),

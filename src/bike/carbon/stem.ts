@@ -14,6 +14,7 @@ import {
   sculpt,
 } from "../sculpt.ts";
 import { Part, addSocketHead, at, splined, v3 } from "../shapes.ts";
+import { BAR_RADIUS, boltSeat, spotFaces } from "../stem-bolts.ts";
 
 type Pair = [number, number];
 
@@ -51,8 +52,8 @@ export interface MouldedStem {
   marks?: (stem: Printer) => void;
 }
 
-/** The bar in its clamp */
-const BAR_RADIUS = 15.9;
+/** Of the heads of the bolts on the bar */
+const HEAD = 3.4;
 
 /** Flat piece whose width changes, with round edges */
 function moulded({
@@ -121,6 +122,7 @@ export function createMouldedStem(
 
   const { radius, half, tilt, bolts, slot } = clamp;
   const [by, bz] = bolts;
+  const seat = boltSeat(by, HEAD);
   // On the bar, x: out of the cover
   const front = new THREE.Matrix4()
     .makeRotationZ(THREE.MathUtils.degToRad(tilt))
@@ -165,10 +167,11 @@ export function createMouldedStem(
     melt(
       4,
       barrel([0, 0, -half], [0, 0, half], radius - 0.8, 1.8),
-      ...ears(4.2, 3.8),
+      ...ears(0.4 + seat / 2, seat / 2),
     ),
     bore,
     box([-40, 0, 0], [40.7, 70, 70], 0.1),
+    ...spotFaces(seat, bolts, HEAD),
     ...(slot ? [box([20, 0, 0], [12, ...slot], Math.min(...slot) - 0.1)] : []),
   );
   const holder = new Part();
@@ -181,9 +184,9 @@ export function createMouldedStem(
   for (const [y, z] of corners) {
     addSocketHead(
       holder,
-      v3(7.6, by * y, bz * z),
+      v3(seat, by * y, bz * z),
       v3(1),
-      [3.4, 2.2],
+      [HEAD, 2.2],
       [m.black, m.pit],
     );
   }

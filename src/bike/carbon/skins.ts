@@ -6,7 +6,13 @@ import {
   type BikeGeometry,
   type Point,
 } from "../../geometry.ts";
-import { type Cut, Tube, type TubeOptions, blend } from "../road/blend.ts";
+import {
+  type Cut,
+  type Hole,
+  Tube,
+  type TubeOptions,
+  blend,
+} from "../road/blend.ts";
 import { FRONT_ROTOR_Z, REAR_ROTOR_Z } from "../road/rotors.ts";
 import {
   FRONT_BOLT_Z,
@@ -317,8 +323,60 @@ const headEnd = (
   endAt(
     along(end, g.steerNormal, (front - rear) / 2),
     axis,
-    (front + rear) / 2 + 3,
+    // Beyond the head tube, for what trimmed() leaves of the fillets
+    (front + rear) / 2 + 6,
   );
+
+/**
+ * The fillet between the head tube and another tube goes on beyond the flat end
+ * of the head tube: behind it, nothing goes over this end and the tube alone.
+ * from: start of the tube, which ends near the end of the head tube; outer: its
+ * edge on the side of this end, 1: left, -1: right.
+ */
+function trimmed(
+  end: Point,
+  g: BikeGeometry,
+  axis: Point,
+  headEdge: Edge,
+  [from, to]: [from: Point, to: Point],
+  { edges }: Profile,
+  outer: 1 | -1,
+): Hole {
+  const { center, radius } = headEnd(end, g, axis, headEdge);
+  const middle = at(end);
+  const length = distance(from, to);
+  const dir = unit(from, to);
+  const height = splined(
+    ...edges.map((e): [number, number] => [e[0], e[outer > 0 ? 1 : 2]]),
+  );
+  // The down tube is steeper than the top tube
+  const slope = outer > 0 ? 0.5 : 1;
+  return {
+    edge: 2,
+    mayReach: (p, d) => p.distanceTo(middle) < 110 + d,
+    distance: (x, y, z) => {
+      const [dx, dy] = [x - center.x, y - center.y];
+      const beyond = dx * axis.x + dy * axis.y;
+      const around = Math.hypot(dx - beyond * axis.x, dy - beyond * axis.y, z);
+      const ahead = dx * g.steerNormal.x + dy * g.steerNormal.y;
+      const [px, py] = [x - from.x, y - from.y];
+      const t = (px * dir.x + py * dir.y) / length;
+      const over = outer * (py * dir.x - px * dir.y) - height(t);
+      return Math.max(
+        // Just inside, for the flat end to have a clean edge
+        -beyond - 0.15,
+        Math.min(
+          // Vanishes along the tube
+          0.4 + 0.03 * around - over,
+          // The flat end goes on a little, then up to the tube
+          slope * (around - radius - 1.5) - beyond,
+        ),
+        radius - 4 - around,
+        ahead + 5,
+      );
+    },
+  };
+}
 
 export function computeCarbonSkins(shape: CarbonShape, g: BikeGeometry): Skins {
   const top = headTubeTop(g);
@@ -347,6 +405,18 @@ export function computeCarbonSkins(shape: CarbonShape, g: BikeGeometry): Skins {
               }),
             ]
           : []),
+        ...(short
+          ? []
+          : [trimmed(top, g, up, headEdges[0], [g.j, top], shape.top, 1)]),
+        trimmed(
+          g.c,
+          g,
+          g.steerAxis,
+          headEdges[headEdges.length - 1],
+          [g.bb, g.h],
+          shape.down,
+          -1,
+        ),
         mountCut(g.r, unit(g.r, g.bb), REAR_ROTOR_Z + REAR_BOLT_Z, [45, 91], 5),
       ],
     ),

@@ -253,7 +253,39 @@ function addFork(frame: THREE.Group, rig: Rig, materials: Materials): void {
   }
 }
 
-/** Axle with its nuts and locknuts, inner: half width between the drop-outs */
+/** Of the axles, and depth and pitch of their thread */
+const AXLE_RADIUS = 4.8;
+const THREAD = 0.6;
+const PITCH = 1;
+
+/** End of an axle from z0 to z1, threaded, with a chamfer */
+function threadedEnd(z0: number, z1: number): THREE.BufferGeometry {
+  const length = z1 - z0;
+  const rows = Math.ceil((6 * length) / PITCH);
+  const geometry = new THREE.CylinderGeometry(1, 1, length, 28, rows);
+  geometry.rotateX(Math.PI / 2).translate(0, 0, (z0 + z1) / 2);
+  geometry.deleteAttribute("uv");
+  const position = geometry.getAttribute("position");
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    // The middle of the flat ends stays there
+    if (Math.hypot(x, y) < 0.5) continue;
+    const turns = z / PITCH - Math.atan2(y, x) / (2 * Math.PI);
+    const depth = Math.abs(2 * (turns - Math.floor(turns)) - 1);
+    const r = Math.min(
+      AXLE_RADIUS - THREAD * depth,
+      AXLE_RADIUS - 1 + (z1 - z),
+    );
+    position.setXY(i, r * x, r * y);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Axle with its nuts and locknuts, inner: half width between the drop-outs.
+ * thickness: of the drop-outs, up to the washers.
+ */
 export function addAxle(
   parent: THREE.Object3D,
   hub: THREE.Vector3,
@@ -263,11 +295,16 @@ export function addAxle(
 ): void {
   const end = inner + thickness;
   const axle = sweep(
-    line(hub.clone().setZ(-end - 14), hub.clone().setZ(end + 14)),
-    4.4,
+    line(hub.clone().setZ(-inner), hub.clone().setZ(inner)),
+    AXLE_RADIUS - THREAD,
   );
   addMesh(parent, axle, steel);
   for (const side of [1, -1]) {
+    addMesh(
+      parent,
+      aligned(threadedEnd(inner - 1, end + 14), hub, v3(0, 0, side)),
+      steel,
+    );
     const add = (
       profile: [number, number][],
       material: THREE.Material,
@@ -300,11 +337,11 @@ export function addAxle(
       chrome,
       6,
     );
-    // Track nut and its washer
+    // Track nut and its washer, pressed in the paint
     add(
       [
-        [0, end],
-        [10.6, end],
+        [0, end - 0.5],
+        [10.6, end - 0.5],
         [11, end + 0.4],
         [11, end + 1.6],
         [9.6, end + 2.4],
@@ -640,10 +677,16 @@ export function createTrackFrame(
   return mergeMeshes(frame);
 }
 
-/** Axle and nuts of the rear wheel, which slides in the track ends */
-export function createRearAxle(materials: Materials): THREE.Group {
+/**
+ * Axle and nuts of the rear wheel, which slides in the track ends; thickness:
+ * of the track ends, from the locknuts
+ */
+export function createRearAxle(
+  materials: Materials,
+  thickness = 5,
+): THREE.Group {
   const axle = new THREE.Group();
-  addAxle(axle, v3(0, 0), 59, 5, materials);
+  addAxle(axle, v3(0, 0), 59, thickness, materials);
   return mergeMeshes(axle);
 }
 

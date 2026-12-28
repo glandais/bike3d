@@ -4,6 +4,7 @@ import { artwork } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import { barrel, box, carve, melt, sculpt, type Solid } from "../sculpt.ts";
 import { addSocketHead, at, v3 } from "../shapes.ts";
+import { BAR_RADIUS, boltSeat, spotFaces } from "../stem-bolts.ts";
 import {
   addMesh,
   aligned,
@@ -23,7 +24,10 @@ const HALF = 23;
 const LEAN = THREE.MathUtils.degToRad(7);
 /** Half width of the flat sides of the extension */
 const SIDE = 15;
-const BAR_RADIUS = 15.9;
+/** Bolts of the cover, from the middle of the bar, and radius of their heads */
+const BOLTS: [y: number, z: number] = [19.6, 14.6];
+const HEAD = 3.5;
+const SEAT = boltSeat(BOLTS[0], HEAD);
 
 /** Half of the track bar: forward, up and sideways from the stem */
 const BAR: [number, number, number][] = [
@@ -52,7 +56,9 @@ function stemSolids(): { body: Solid; cover: Solid } {
   const bore = barrel([0, 0, -40], [0, 0, 40], BAR_RADIUS, 0.1);
   const corners = [1, -1].flatMap((y) => [1, -1].map((z) => [y, z]));
   const ears = (x: number, depth: number) =>
-    corners.map(([y, z]) => box([x, 19.6 * y, 14.6 * z], [depth, 5.6, 6], 2.2));
+    corners.map(([y, z]) =>
+      box([x, BOLTS[0] * y, BOLTS[1] * z], [depth, 5.6, 6], 2.2),
+    );
   const bosses = [1, -1].map((y) =>
     barrel(
       [-LENGTH - 23.5 - 13.4 * y * Math.sin(LEAN), 13.4 * y, -10],
@@ -79,9 +85,14 @@ function stemSolids(): { body: Solid; cover: Solid } {
   );
   const cover = carve(
     0.7,
-    melt(4, barrel([0, 0, -21], [0, 0, 21], 19.8, 1.6), ...ears(4.2, 3.8)),
+    melt(
+      4,
+      barrel([0, 0, -21], [0, 0, 21], 19.8, 1.6),
+      ...ears(0.4 + SEAT / 2, SEAT / 2),
+    ),
     bore,
     box([-40, 0, 0], [40.8, 60, 60], 0.1),
+    ...spotFaces(SEAT, BOLTS, HEAD),
     // Lightened in the middle, above and below
     box([20, 11, 0], [9, 3.4, 8], 2),
     box([20, -11, 0], [9, 3.4, 8], 2),
@@ -113,9 +124,9 @@ export function createLookCockpit(
     for (const z of [1, -1]) {
       addSocketHead(
         stem,
-        v3(7.6, 19.6 * y, 14.6 * z),
+        v3(SEAT, BOLTS[0] * y, BOLTS[1] * z),
         v3(1),
-        [3.5, 2.4],
+        [HEAD, 2.4],
         [anodized, black],
       );
     }

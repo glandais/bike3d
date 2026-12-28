@@ -153,6 +153,7 @@ export const BIG_BLOCK_MODEL: TrackModel = {
   frame: (m, g, skins, travel) =>
     createMetalFrame(m, g, skins, travel, {
       shape: BIG_BLOCK,
+      forkTip: 6,
       post: POST.radius,
       headset: (group) =>
         addCups(group, g, m, {

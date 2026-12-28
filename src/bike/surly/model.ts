@@ -149,9 +149,11 @@ function addBrakes(
 /** Surly Steamroller of 2018, yellow with black markings */
 export const STEAMROLLER_MODEL: TrackModel = {
   finish: { metalness: 0.08, roughness: 0.34 },
+  trackEnd: 5.9,
   frame: (m, g, skins, travel) =>
     createMetalFrame(m, g, skins, travel, {
       shape: STEAMROLLER,
+      forkTip: 6,
       post: POST.radius,
       headset: (group) =>
         addCups(group, g, m, {

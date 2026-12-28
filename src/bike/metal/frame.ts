@@ -11,9 +11,9 @@ import { type BeadShape, addBead, addRing } from "./beads.ts";
 import { Printer } from "./printer.ts";
 import { INSIDE, type MetalShape, metalTubes, wholeStays } from "./skins.ts";
 
-/** Half width of the fork inside, and thickness of its tips */
+/** Half width of the fork inside, and usual thickness of its tips */
 const FORK_INSIDE = 50;
-const FORK_TIP = 10;
+const FORK_TIP = 9.3;
 
 export type MetalTubes = ReturnType<typeof metalTubes>;
 
@@ -30,6 +30,8 @@ export interface FrameParts {
   brakeHole?: [below: number, ahead: number];
   /** Length of the screws which pull the axle, ahead of the steel plates */
   puller?: number;
+  /** Thickness of the tips of the fork, when it is not the usual one */
+  forkTip?: number;
   /** Instead of the front one with its track nuts */
   axles?: (group: THREE.Group) => void;
   marks: (frame: Printer, fork: Printer, tubes: MetalTubes) => void;
@@ -71,7 +73,10 @@ export function createMetalFrame(
   addSeatClamp(details, g, post, materials);
   parts.headset(details, g, materials);
   if (parts.axles) parts.axles(details);
-  else addAxle(details, at(g.f), FORK_INSIDE, FORK_TIP, materials);
+  else {
+    const { forkTip = FORK_TIP } = parts;
+    addAxle(details, at(g.f), FORK_INSIDE, forkTip, materials);
+  }
   const add = (tube: Tube, d: number, angle: number) => {
     if (d > tube.length - 90) return;
     const { axis, out } = tube.point(d / tube.length, angle);

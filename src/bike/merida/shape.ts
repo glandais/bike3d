@@ -42,9 +42,10 @@ export const SCULTURA: CarbonShape = {
       [0.21, 3.5, 22, 18],
       [0.4, 5, 21.5, 17.5],
       [0.74, 7, 21.5, 19],
-      [0.83, 7, 27, 20.5],
-      [0.92, 5, 36, 22],
-      [1, 0, 46, 21],
+      [0.83, 5, 27, 20.5],
+      // Down to the flat top of the head tube, under the stem
+      [0.92, 0, 36, 22],
+      [1, -7, 46, 21],
     ],
     exponent: 3,
     fillet: 12,

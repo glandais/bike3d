@@ -10,7 +10,6 @@ import {
   box,
   carve,
   melt,
-  pill,
   placed,
   polygonField,
   sculpt,
@@ -573,7 +572,7 @@ export function createCaliper(
   );
 
   const name = decal(
-    "DURA-ACE",
+    "BIKE3D",
     (d, above) => {
       const x = -24 + 0.95 * d - 0.31 * above;
       const y = -2.4 + 0.31 * d + 0.95 * above;
@@ -647,9 +646,8 @@ function padSolids(top: number, slope: number) {
       box([7, middle, 0], [1.6, 4.9, 27.4], 1.2),
       box([8.2, middle, 0], [1.6, 3.7, 20], 1.4),
       barrel([6, -PAD_BOLT, 0], [SHOE, -PAD_BOLT, 0], 5, 1),
-      // Holds the pad, in front, above the guide for the wheel
+      // Holds the pad, in front
       barrel([6, middle - 1, 19], [10.6, middle - 1, 19], 3, 0.8),
-      pill([8, -8.6, 21], [13.4, -18.5, 24], 2.3, 1.3),
     ),
   );
   return { rubber, shoe };
