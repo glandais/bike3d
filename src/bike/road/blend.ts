@@ -262,10 +262,10 @@ export interface Hole {
   edge?: number;
 }
 
-/** Of the mesh of the junctions, mm */
-const CELL = 3;
+/** Of the mesh of the junctions, mm: larger, it shows in the reflections */
+const CELL = 2;
 /** Cells of this mesh around a junction, over the plain tubes */
-const MARGIN = 2;
+const MARGIN = 3;
 
 /** Of space, with the same tubes nearby, mm */
 const BLOCK = 16;
@@ -587,9 +587,10 @@ export function blend(
       }
       p.divideScalar(crossings);
       p.set(x + p.x, y + p.y, z + p.z).multiplyScalar(CELL);
+      // The same direction for both steps: the second one is very short
+      const out = skin.setNormal(p);
       for (let i = 0; i < 2; i++) {
-        const d = skin.distance(p.x, p.y, p.z);
-        p.addScaledVector(skin.setNormal(p), -d);
+        p.addScaledVector(out, -skin.distance(p.x, p.y, p.z));
       }
       if (skin.isJunction(p, 0)) own = 0;
       // Removed below
@@ -611,6 +612,11 @@ export function blend(
       }
     }
   }
+  /** How close the normals of two vertices are, 1: same */
+  const alike = (a: number, b: number) =>
+    normals[3 * a] * normals[3 * b] +
+    normals[3 * a + 1] * normals[3 * b + 1] +
+    normals[3 * a + 2] * normals[3 * b + 2];
   // Four cells around each edge which goes through the skin
   for (const { cell } of cells.values()) {
     const [x, y, z] = cell;
@@ -633,7 +639,9 @@ export function blend(
       });
       if (Math.min(...around) < 0) continue;
       const [a, b, c, d] = start ? around : around.reverse();
-      index.push(a, b, c, a, c, d);
+      // Cut where the skin turns the least: the reflections show the other way
+      if (alike(a, c) >= alike(b, d)) index.push(a, b, c, a, c, d);
+      else index.push(b, c, d, b, d, a);
     }
   }
   const skinned = cuts.reduce(
