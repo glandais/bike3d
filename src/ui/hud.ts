@@ -1,13 +1,29 @@
+import type { Explanation } from "../i18n/en.ts";
+import { t } from "../i18n/i18n.ts";
 import { create } from "./controls.ts";
+import { explainButton } from "./explain.ts";
+import { live } from "./texts.ts";
+
+type HudField = keyof typeof t.about.hud | "cadence";
 
 export interface HudValues {
   speed: string;
-  /** Label and value; small screens only show the first ones */
-  rows: [label: string, value: string][];
+  /** The ones which are not given are not shown */
+  values: Partial<Record<HudField, string>>;
   /** What is wrong */
   alerts: string[];
   debug: string[];
 }
+
+/** In their order; small screens only show the first three */
+const FIELDS: [HudField, () => string, (() => Explanation)?][] = [
+  ["gear", () => t.hud.gear, () => t.about.hud.gear],
+  ["ratio", () => t.hud.ratio, () => t.about.hud.ratio],
+  ["development", () => t.hud.development, () => t.about.hud.development],
+  ["skids", () => t.hud.skids, () => t.about.hud.skids],
+  ["tensions", () => t.hud.tensions, () => t.about.hud.tensions],
+  ["cadence", () => t.controls.cadence],
+];
 
 function write(element: Element, text: string): void {
   if (element.textContent !== text) element.textContent = text;
@@ -16,31 +32,47 @@ function write(element: Element, text: string): void {
 /** The numbers over the scene, written at each frame */
 export class Hud {
   private readonly speed = create("div", { className: "speed" });
-  private readonly rows = create("dl");
+  private readonly rows = FIELDS.map(([field, label, help]) => ({
+    field,
+    name: create(
+      "dt",
+      {},
+      live(label),
+      ...(help ? [explainButton(label, help)] : []),
+    ),
+    value: create("dd"),
+  }));
   private readonly alerts = create("ul");
   private readonly debug = create("pre");
 
   constructor(element: HTMLElement) {
     this.alerts.setAttribute("role", "status");
-    element.append(this.speed, this.rows, this.alerts, this.debug);
+    const rows = this.rows.flatMap(({ name, value }) => [name, value]);
+    element.append(
+      this.speed,
+      create("dl", {}, ...rows),
+      this.alerts,
+      this.debug,
+    );
   }
 
-  show({ speed, rows, alerts, debug }: HudValues): void {
+  show({ speed, values, alerts, debug }: HudValues): void {
     write(this.speed, speed);
-    this.fill(this.rows, rows.flat(), (i) => (i % 2 ? "dd" : "dt"));
-    this.fill(this.alerts, alerts, () => "li");
+    for (const { field, name, value } of this.rows) {
+      const text = values[field];
+      name.hidden = value.hidden = text === undefined;
+      write(value, text ?? "");
+    }
+    this.showAlerts(alerts);
     write(this.debug, debug.join("\n"));
     this.debug.hidden = !debug.length;
   }
 
-  private fill(
-    parent: HTMLElement,
-    texts: string[],
-    tag: (index: number) => "dt" | "dd" | "li",
-  ): void {
+  private showAlerts(texts: string[]): void {
+    const { alerts } = this;
     texts.forEach((text, i) =>
-      write(parent.children[i] ?? parent.appendChild(create(tag(i))), text),
+      write(alerts.children[i] ?? alerts.appendChild(create("li")), text),
     );
-    while (parent.children.length > texts.length) parent.lastChild!.remove();
+    while (alerts.children.length > texts.length) alerts.lastChild!.remove();
   }
 }

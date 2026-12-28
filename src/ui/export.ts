@@ -77,6 +77,7 @@ export function setupExport(
   for (const key of ["geometry", "sizes"] as const) {
     checkbox(byId("export-dimensions"), {
       label: () => t.drawing[key],
+      help: () => t.about.drawing[key],
       get: () => dimensions[key],
       set: (v) => (dimensions[key] = v),
     })();

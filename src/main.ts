@@ -46,6 +46,7 @@ import {
   type SliderOptions,
 } from "./ui/controls.ts";
 import { readableAccent } from "./ui/color.ts";
+import { explainButton, setupExplanations } from "./ui/explain.ts";
 import { setupExport, type ExportedBike } from "./ui/export.ts";
 import { setupHelp } from "./ui/help.ts";
 import { History } from "./ui/history.ts";
@@ -53,7 +54,7 @@ import { Hud, type HudValues } from "./ui/hud.ts";
 import { setupKeys } from "./ui/keys.ts";
 import { setupPanels } from "./ui/panel.ts";
 import { Shifter } from "./ui/shifter.ts";
-import { translatePage } from "./ui/texts.ts";
+import { live, translatePage } from "./ui/texts.ts";
 import type { ViewName } from "./view/camera.ts";
 import { Viewer } from "./view/viewer.ts";
 
@@ -155,22 +156,32 @@ function showName(): void {
   byId("scene").setAttribute("aria-label", name);
 }
 
-function showGeometry(params: GeometryParams): void {
-  const mm = (v: number) => `${Math.round(v)} mm`;
-  const values: [string, string][] = [
-    [t.values.wheelbase, mm(geometry.wheelbase)],
-    [t.values.frontCenter, mm(geometry.frontCenter)],
-    [t.values.trail, mm(geometry.trail)],
-    [t.values.headTube, mm(geometry.headTubeLength)],
-    [t.values.effectiveTopTube, mm(geometry.effectiveTopTube)],
-    [t.values.bbHeight, mm(geometry.bbHeight)],
-  ];
-  byId("values").replaceChildren(
-    ...values.flatMap(([label, value]) => [
-      create("dt", {}, label),
-      create("dd", {}, value),
-    ]),
+/** The values which come from the geometry, in mm */
+const RESULTS: [keyof typeof t.values, () => number][] = [
+  ["wheelbase", () => geometry.wheelbase],
+  ["frontCenter", () => geometry.frontCenter],
+  ["trail", () => geometry.trail],
+  ["headTube", () => geometry.headTubeLength],
+  ["effectiveTopTube", () => geometry.effectiveTopTube],
+  ["bbHeight", () => geometry.bbHeight],
+];
+const results = RESULTS.map(([key, value]) => {
+  const label = () => t.values[key];
+  const field = create("dd");
+  byId("values").append(
+    create(
+      "dt",
+      {},
+      live(label),
+      explainButton(label, () => t.about.values[key]),
+    ),
+    field,
   );
+  return () => (field.textContent = `${Math.round(value())} mm`);
+});
+
+function showGeometry(params: GeometryParams): void {
+  for (const show of results) show();
   byId("warnings").replaceChildren(
     ...geometryWarnings(params, geometry).map((text) => create("li", {}, text)),
   );
@@ -433,6 +444,7 @@ function setupControls(): void {
   refreshers.push(
     slider(playback, {
       label: () => t.controls.cadence,
+      help: () => t.about.controls.cadence,
       min: -120,
       max: 120,
       format: (v) => `${v} ${t.units.rpm}`,
@@ -441,6 +453,7 @@ function setupControls(): void {
     }),
     slider(playback, {
       label: () => t.controls.time,
+      help: () => t.about.controls.time,
       min: 0,
       max: 200,
       step: 2,
@@ -451,6 +464,7 @@ function setupControls(): void {
   );
   dimension({
     label: () => t.controls.chainring,
+    help: () => t.about.controls.chainring,
     min: 28,
     max: 70,
     only: "track",
@@ -460,6 +474,7 @@ function setupControls(): void {
   });
   dimension({
     label: () => t.controls.sprocket,
+    help: () => t.about.controls.sprocket,
     min: 10,
     max: 25,
     format: (v) => t.units.teeth(v),
@@ -468,14 +483,15 @@ function setupControls(): void {
     set: (v) => (state.sprocket = v),
   });
   const choice = (
-    label: () => string,
+    key: "groupset" | "chainrings" | "cassette",
     options: () => [string, string][],
     get: () => string,
     set: (value: string) => void,
   ) =>
     refreshers.push(
       select(drivetrain, {
-        label,
+        label: () => t.controls[key],
+        help: () => t.about.controls[key],
         options,
         only: "road",
         get,
@@ -487,7 +503,7 @@ function setupControls(): void {
       }),
     );
   choice(
-    () => t.controls.groupset,
+    "groupset",
     () => GROUPSETS.map(({ id, name }) => [id, name]),
     () => state.road.groupset,
     (groupset) => {
@@ -497,7 +513,7 @@ function setupControls(): void {
     },
   );
   choice(
-    () => t.controls.chainrings,
+    "chainrings",
     () =>
       findGroupset(state.road.groupset).chainrings.map((rings, i) => [
         String(i),
@@ -507,7 +523,7 @@ function setupControls(): void {
     (rings) => (state.road.rings = Number(rings)),
   );
   choice(
-    () => t.controls.cassette,
+    "cassette",
     () =>
       Object.entries(findGroupset(state.road.groupset).cassettes).map(
         ([name, teeth]) => [
@@ -520,6 +536,7 @@ function setupControls(): void {
   );
   dimension({
     label: () => t.controls.links,
+    help: () => t.about.controls.links,
     min: MIN_LINKS,
     max: MAX_LINKS,
     only: "track",
@@ -528,6 +545,7 @@ function setupControls(): void {
   });
   dimension({
     label: () => t.controls.wear,
+    help: () => t.about.controls.wear,
     min: 0,
     max: 2,
     step: 0.05,
@@ -540,6 +558,7 @@ function setupControls(): void {
   // It needs 1/100 mm on a fixed gear, as it sets the tension of the chain
   const showWheel = slider(drivetrain, {
     label: () => t.controls.wheel,
+    help: () => t.about.controls.wheel,
     min: () => state.slot.min,
     max: () => state.slot.max,
     step: 0.01,
@@ -560,10 +579,11 @@ function setupControls(): void {
     state.bikes.track.preset = "";
     restart();
   };
-  const slotEnd = (label: () => string, end: "min" | "max") =>
+  const slotEnd = (key: "slotFront" | "slotRear", end: "min" | "max") =>
     refreshers.push(
       slider(byId("geometry-rear"), {
-        label,
+        label: () => t.controls[key],
+        help: () => t.about.controls[key],
         min: MIN_CHAINSTAY,
         max: MAX_CHAINSTAY,
         only: "track",
@@ -579,8 +599,8 @@ function setupControls(): void {
         },
       }),
     );
-  slotEnd(() => t.controls.slotFront, "min");
-  slotEnd(() => t.controls.slotRear, "max");
+  slotEnd("slotFront", "min");
+  slotEnd("slotRear", "max");
   const setupGeometry = (
     group: "frame" | "rear" | "fork" | "parts",
     key: keyof GeometryParams,
@@ -590,6 +610,7 @@ function setupControls(): void {
   ) =>
     slider(byId(`geometry-${group}`), {
       label: () => t.dimensions[key],
+      help: () => t.about.dimensions[key],
       min,
       max,
       step,
@@ -625,6 +646,7 @@ function setupControls(): void {
   const toggle = (key: "frame" | "wheels" | "debug") =>
     checkbox(display, {
       label: () => t.controls[key],
+      help: key === "debug" ? () => t.about.controls.debug : undefined,
       get: () => state[key],
       set: (v) => {
         state[key] = v;
@@ -632,6 +654,19 @@ function setupControls(): void {
       },
     });
   refreshers.push(toggle("frame"), toggle("wheels"), toggle("debug"));
+  byId("preset").after(
+    explainButton(
+      () => t.bikeModel,
+      () => t.about.preset,
+    ),
+  );
+  byId("fit-text").after(
+    explainButton(
+      () => t.chainTension,
+      () => t.about.fit,
+    ),
+  );
+  setupExplanations();
   byId("paint").addEventListener("input", (e) => {
     bike().paint = (e.target as HTMLInputElement).value;
     update();
@@ -757,26 +792,26 @@ function showHud(elapsed: number): void {
       ];
   const ratio = chainring / cog;
   const development = (ratio * 2 * Math.PI * geometry.wheelRadius) / 1000;
-  const rows: HudValues["rows"] = [
-    [t.hud.gear, `${chainring} × ${cog}`],
-    [t.hud.ratio, decimal(ratio, 2)],
-    [t.hud.development, `${decimal(development, 2)} m`],
-  ];
+  const values: HudValues["values"] = {
+    gear: `${chainring} × ${cog}`,
+    ratio: decimal(ratio, 2),
+    development: `${decimal(development, 2)} m`,
+  };
   const alerts: string[] = [];
   const debug: string[] = [];
   if (track) {
     const [single, both] = computeSkidPatches(chainring, state.sprocket);
-    rows.push([t.hud.skids, t.hud.skidPatches(single, both)]);
+    values.skids = t.hud.skidPatches(single, both);
     if (fixed.status === "short") alerts.push(t.hud.chainShort);
     else {
       const [upper, lower] = smoothTensions(elapsed);
-      rows.push([t.hud.tensions, `${upper} / ${lower} N`]);
+      values.tensions = `${upper} / ${lower} N`;
     }
     if (fixed.status === "loose") alerts.push(t.hud.chainLoose);
     if (state.debug) debug.push(...fixed.debugLines());
   } else {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
-    rows.push([t.controls.cadence, `${rpm.toFixed(0)} ${t.units.rpm}`]);
+    values.cadence = `${rpm.toFixed(0)} ${t.units.rpm}`;
     if (road.rubbing) alerts.push(t.hud.rubbing);
     if (road.slack > 0) alerts.push(t.hud.gearLoose);
     if (road.slack < 0) alerts.push(t.hud.gearShort);
@@ -801,7 +836,7 @@ function showHud(elapsed: number): void {
   // + 0 turns -0 into 0
   const speed =
     Math.round((wheelSpeed * geometry.wheelRadius * 36) / 1000) / 10 + 0;
-  hud.show({ speed: `${decimal(speed, 1)} km/h`, rows, alerts, debug });
+  hud.show({ speed: `${decimal(speed, 1)} km/h`, values, alerts, debug });
 }
 
 const viewButtons = [

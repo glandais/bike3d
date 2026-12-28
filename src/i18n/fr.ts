@@ -14,6 +14,7 @@ export const fr: Texts = {
   drivetrain: "Transmission",
   geometry: "Géométrie",
   display: "Affichage",
+  chainTension: "Tension de la chaîne",
   tighten: "Tendre",
   reset: "Tout réinitialiser",
   resetDone: "Retour au vélo par défaut",
@@ -65,6 +66,13 @@ export const fr: Texts = {
       ["Clic sur une valeur", "La saisir exactement"],
       ["?", "Cette aide"],
     ],
+  },
+
+  explain: {
+    title: (field) => `Aide\xa0: ${field}`,
+    more: "En augmentant",
+    less: "En diminuant",
+    usual: "Valeurs courantes",
   },
 
   gears: {
@@ -263,6 +271,7 @@ export const fr: Texts = {
     find: "Chercher",
     reversed: (names) => `Le minimum est au-dessus du maximum\u00a0: ${names}`,
     nothing: "Rien ne convient. Essayez des plages plus larges.",
+    results: "Résultats",
     sortBy: "Trier par",
     orders: {
       best: "Meilleur ensemble",
@@ -315,5 +324,253 @@ export const fr: Texts = {
       "Peu de pignons à acheter\u00a0: ils servent avec plusieurs plateaux",
     kind: "Tous les braquets ménagent les pneus en skid",
     harsh: (gears) => `Le skid use les pneus avec ${gears}`,
+  },
+
+  /** What the fields are, and for the geometry how the bike then behaves */
+  about: {
+    preset: {
+      text: "Un vélo réel, d’après la fiche publiée. Il remplace la géométrie, la transmission et l’apparence du vélo. Dès qu’une cote change, le vélo est indiqué comme modifié.",
+    },
+    fit: {
+      text: "Compare la longueur de la chaîne à la distance entre le boîtier et l’axe arrière. Trop détendue, elle peut sauter, ce qui est dangereux en pignon fixe\xa0; trop tendue, elle use les roulements. «\xa0Tendre\xa0» déplace la roue dans les pattes, et change le nombre de maillons quand cela ne suffit pas.",
+    },
+    controls: {
+      cadence: {
+        text: "Nombre de tours de manivelles par minute. En dessous de zéro, on pédale à l’envers\xa0: un pignon fixe recule alors, tandis qu’un vélo de route reste en roue libre.",
+        usual:
+          "80 à 100 tr/min sur route, bien plus de 120 en sprint sur piste",
+      },
+      time: {
+        text: "Vitesse de l’animation. Au ralenti, on voit comment la chaîne se pose sur les dents ou comment une vitesse passe. La cadence et la vitesse du vélo restent les mêmes.",
+      },
+      chainring: {
+        text: "Nombre de dents au pédalier. Avec le pignon, il définit le braquet. Il faut ensuite retendre la chaîne.",
+        more: "braquet plus dur\xa0: plus de distance par tour de manivelle, mais plus d’effort pour démarrer et grimper",
+        less: "braquet plus facile\xa0: démarrages et montées plus aisés, mais les jambes tournent plus vite à la même vitesse",
+      },
+      sprocket: {
+        text: "Nombre de dents à la roue arrière. Une dent ici change le braquet à peu près autant que trois au plateau.",
+        more: "braquet plus facile, et moins d’usure, car l’effort se répartit sur plus de dents",
+        less: "braquet plus dur, et usure plus rapide des dents et de la chaîne",
+      },
+      groupset: {
+        text: "Famille de pièces conçues pour fonctionner ensemble\xa0: pédalier, dérailleurs, cassette et chaîne. Il fixe le nombre de vitesses, ainsi que les plateaux et les cassettes proposés.",
+      },
+      chainrings: {
+        text: "Nombre de dents des plateaux, le plus grand d’abord. Les grands conviennent aux allures rapides sur le plat, les petits aux longues montées. Avec un seul plateau, pas de dérailleur avant, mais les écarts entre vitesses sont plus grands ou la plage est plus réduite.",
+      },
+      cassette: {
+        text: "Dents du plus petit et du plus grand pignon. Un grand dernier pignon facilite les montées. Une plage étendue agrandit aussi les écarts entre les vitesses\xa0: il est plus difficile de garder la même cadence.",
+      },
+      links: {
+        text: "Longueur de la chaîne. Un maillon mesure un demi-pouce, soit 12,7 mm. Deux maillons de plus reculent la roue d’environ 12,7 mm. Un nombre impair demande un demi-maillon.",
+      },
+      wear: {
+        text: "Allongement de la chaîne à mesure que ses axes s’usent\xa0: à 1\xa0%, 100 mm en mesurent 101. Une chaîne usée se détend, il faut donc reculer la roue, et elle use les dents.",
+        usual: "une chaîne se remplace entre 0,5 et 0,75\xa0%",
+      },
+      wheel: {
+        text: "Distance du boîtier à l’axe arrière, qui coulisse dans les pattes. Sans dérailleur, c’est elle qui tend la chaîne\xa0: quelques dixièmes de millimètre suffisent.",
+        more: "chaîne plus tendue\xa0; l’empattement s’allonge, le vélo est un peu plus stable",
+        less: "chaîne plus détendue\xa0; la roue arrière se rapproche, le vélo est un peu plus vif",
+      },
+      slotFront: {
+        text: "Bases les plus courtes que le cadre permet, avec l’axe à l’avant des pattes.",
+        more: "la roue ne peut plus autant s’approcher\xa0: vélo plus calme, plus de place pour le pneu",
+        less: "un arrière plus court et plus vif devient possible, mais le pneu se rapproche du tube de selle",
+      },
+      slotRear: {
+        text: "Bases les plus longues que le cadre permet, avec l’axe à l’arrière des pattes. La distance entre les deux bouts est la marge pour tendre la chaîne.",
+        more: "plus de braquets possibles avec la même chaîne, et son usure se rattrape plus longtemps",
+        less: "moins de braquets possibles sans changer la longueur de la chaîne",
+      },
+      debug: {
+        text: "Colore chaque maillon selon l’effort qu’il transmet, en repère un, et trace les lignes de la géométrie. Des valeurs de la simulation s’ajoutent sous la vitesse.",
+      },
+    },
+    dimensions: {
+      chainStay: {
+        text: "Distance du boîtier de pédalier à l’axe arrière.",
+        more: "empattement plus long\xa0: plus stable et plus confortable, chaîne moins croisée, place pour de gros pneus, mais moins réactif",
+        less: "la roue arrière passe sous le cycliste\xa0: vélo plus vif et meilleure motricité en montée, mais plus nerveux",
+        usual:
+          "405 à 415 mm sur un vélo de course, 420 mm et plus en endurance",
+      },
+      stack: {
+        text: "Hauteur du sommet de la douille de direction au-dessus du boîtier. Avec le reach, il donne la vraie taille d’un cadre.",
+        more: "guidon plus haut\xa0: position redressée, moins de tension dans le dos et la nuque, mais plus de traînée et moins de poids sur la roue avant",
+        less: "guidon plus bas\xa0: position aérodynamique, avec plus de poids sur la roue avant, qui demande de la souplesse",
+        usual:
+          "stack ÷ reach\xa0: environ 1,4 en course, 1,5 et plus en endurance, 1,25 à 1,4 sur piste",
+      },
+      reach: {
+        text: "Distance horizontale du boîtier au sommet de la douille de direction. C’est la longueur du vélo quand on pédale en danseuse.",
+        more: "position allongée\xa0; la roue avant s’éloigne\xa0: plus stable à haute vitesse, moins de risque de la toucher du pied, mais moins maniable",
+        less: "position ramassée\xa0; empattement plus court\xa0: plus maniable, mais le pied peut toucher la roue avant",
+        usual: "380 à 410 mm en taille moyenne",
+      },
+      bbDrop: {
+        text: "Hauteur des axes de roue au-dessus du boîtier de pédalier.",
+        more: "centre de gravité plus bas\xa0: vélo posé et stable en virage, mais les pédales se rapprochent du sol",
+        less: "boîtier plus haut\xa0: plus de garde au sol pour pédaler en virage, ce qui compte en pignon fixe ou sur une piste inclinée, mais on se sent perché",
+        usual: "environ 70 mm sur route, 50 à 60 mm sur piste",
+      },
+      seattubeCT: {
+        text: "Longueur du tube de selle, du centre du boîtier à son sommet (C-T). Elle ne change presque pas le comportement\xa0: le stack et le reach en disent plus sur la taille.",
+        more: "la tige de selle sort moins\xa0: assise plus rigide, et moins de marge pour baisser la selle",
+        less: "la tige de selle sort plus\xa0: elle fléchit davantage et filtre les chocs, et le cadre est plus léger et plus facile à enjamber",
+      },
+      seattubeAngle: {
+        text: "Angle du tube de selle avec le sol. Il place la selle en arrière du boîtier.",
+        more: "la selle avance\xa0: hanches ouvertes et plus de poids sur l’avant, bon pour les positions aérodynamiques et les sprints, mais les bras portent plus",
+        less: "la selle recule\xa0: plus de poids sur la roue arrière et bras soulagés, confortable sur de longues sorties, mais les hanches sont plus fermées",
+        usual: "73 à 74,5° sur route, jusqu’à 76° sur piste",
+      },
+      headtubeAngle: {
+        text: "Angle de l’axe de direction avec le sol. C’est l’un des réglages qui changent le plus le comportement\xa0: un degré modifie la chasse d’environ 6 mm.",
+        more: "direction plus droite\xa0: moins de chasse et empattement plus court, donc une direction vive et précise, nerveuse à haute vitesse",
+        less: "direction plus couchée\xa0: plus de chasse et empattement plus long, donc un vélo stable en descente, plus lent à tourner et plus lourd à diriger à basse vitesse",
+        usual: "71 à 74° sur route, 73 à 75° sur piste",
+      },
+      forkLength: {
+        text: "Distance de l’axe avant à l’appui du jeu de direction sur la fourche, en ligne droite. Ici, le stack et les angles sont conservés\xa0: seule la douille de direction change. Sur un vrai cadre, une fourche plus longue relèverait l’avant\xa0: angles plus couchés et plus de chasse.",
+        more: "plus de place pour le pneu, et douille de direction plus courte",
+        less: "fourche plus courte et plus rigide, douille plus longue, mais le pneu se rapproche de la tête de fourche",
+        usual:
+          "365 à 375 mm avec freins sur jante, jusqu’à 395 mm avec disques et gros pneus",
+      },
+      forkOffset: {
+        text: "Distance de l’axe avant à l’axe de direction, aussi appelée cintrage. Un millimètre de plus enlève environ 1 mm de chasse.",
+        more: "moins de chasse\xa0: direction plus légère et plus vive\xa0; la roue avance et s’éloigne des pieds",
+        less: "plus de chasse\xa0: la direction tient mieux sa ligne, mais demande plus d’effort\xa0; la roue se rapproche des pieds",
+        usual: "43 à 53 mm sur route, 30 à 45 mm sur piste",
+      },
+      lowerHeadset: {
+        text: "Hauteur de la cuvette inférieure du jeu de direction, entre la fourche et la douille. Ici, le stack et les angles sont conservés\xa0: le comportement ne change pas.",
+        more: "cuvette externe\xa0: la douille de direction est plus courte",
+        less: "jeu de direction intégré au cadre\xa0: la douille descend jusqu’à la fourche",
+        usual: "0 à 2 mm en intégré, 8 à 13 mm en externe",
+      },
+      tireWidth: {
+        text: "Largeur réelle du pneu sur sa jante, souvent différente de celle inscrite dessus. La roue grandit aussi\xa0: le boîtier monte, et le développement et la chasse augmentent légèrement.",
+        more: "pression plus basse\xa0: plus de confort et d’adhérence, plus rapide sur route abîmée, mais plus lourd et avec plus de traînée",
+        less: "plus léger et plus aérodynamique sur un sol lisse, mais plus dur et moins adhérent",
+        usual: "23 mm sur piste, 25 à 32 mm sur route",
+      },
+      crankLength: {
+        text: "Distance du boîtier à l’axe de la pédale.",
+        more: "plus de bras de levier à basse cadence, mais les genoux et les hanches plient plus, et la pédale se rapproche du sol et de la roue avant",
+        less: "plus facile de tourner vite les jambes et de rester couché, plus de garde au sol en virage, mais il faut appuyer plus fort pour le même couple",
+        usual:
+          "165 à 175 mm, selon la longueur des jambes\xa0; souvent 165 mm sur piste",
+      },
+    },
+    values: {
+      wheelbase: {
+        text: "Distance entre les deux axes de roue. Il dépend des bases, du reach, de l’angle de direction et du déport de fourche.",
+        more: "stable en ligne droite et en descente, plus confortable, mais virages plus larges",
+        less: "maniable et prompt à changer de direction, mais plus nerveux à haute vitesse",
+        usual: "960 à 1010 mm",
+      },
+      frontCenter: {
+        text: "Distance du boîtier de pédalier à l’axe avant.",
+        more: "moins de poids sur la roue avant\xa0: rassurant en descente, et le pied reste à l’écart de la roue",
+        less: "plus de poids sur la roue avant\xa0: elle accroche et réagit bien, mais le pied peut la toucher dans les virages serrés",
+        usual: "570 à 610 mm",
+      },
+      trail: {
+        text: "Distance au sol entre l’axe de direction et le contact du pneu avant, qui suit cet axe comme une roulette de chariot. Elle dépend de l’angle de direction, du déport de fourche et de la taille de la roue, et en dit long sur la direction.",
+        more: "la direction se redresse d’elle-même\xa0: vélo stable, facile à tenir sans les mains, mais plus lent et plus lourd en virage",
+        less: "direction légère et vive, qui demande plus d’attention à haute vitesse\xa0; négative, elle est instable",
+        usual: "55 à 65 mm",
+      },
+      headTube: {
+        text: "Longueur de la douille de direction. C’est ce qui reste entre le stack, la fourche et le jeu de direction.",
+        more: "avant haut sans entretoises sous la potence, pour une position redressée",
+        less: "avant bas pour une position aérodynamique\xa0; trop courte, elle n’est pas réalisable",
+      },
+      effectiveTopTube: {
+        text: "Distance horizontale du sommet de la douille de direction à la ligne du tube de selle. C’est la longueur du vélo en position assise, avant le choix de la potence.",
+        more: "position allongée sur la selle\xa0: aérodynamique, mais plus de charge sur le dos et les bras",
+        less: "position redressée et détendue sur la selle",
+        usual: "540 à 565 mm en taille moyenne",
+      },
+      bbHeight: {
+        text: "Hauteur du boîtier au-dessus du sol\xa0: rayon de la roue moins l’abaissement du boîtier.",
+        more: "plus de garde au sol pour pédaler en virage, mais centre de gravité plus haut",
+        less: "vélo posé et stable en virage, mais les pédales peuvent toucher le sol",
+        usual: "265 à 285 mm",
+      },
+    },
+    drawing: {
+      geometry: {
+        text: "Ajoute les cotes que donnent les fiches des fabricants, comme le stack, le reach, les angles et la chasse, sur la vue de côté, et la ligne de chaîne sur la vue de dessus.",
+      },
+      sizes: {
+        text: "Ajoute la longueur, la hauteur et la largeur totales du vélo, la hauteur de selle, et les dimensions de la roue, du pneu, du poste de pilotage et des pédales.",
+      },
+    },
+    hud: {
+      gear: {
+        text: "Dents du plateau et du pignon utilisés en ce moment.",
+      },
+      ratio: {
+        text: "Tours de la roue arrière pour un tour de manivelles\xa0: dents du plateau divisées par dents du pignon.",
+        more: "braquet plus dur, plus rapide à la même cadence",
+        less: "braquet plus facile, pour démarrer et grimper",
+        usual: "2,6 à 3 pour un pignon fixe en ville, 3,3 et plus sur piste",
+      },
+      development: {
+        text: "Distance parcourue pour un tour de manivelles\xa0: le rapport multiplié par la circonférence de la roue avec son pneu. Il permet de comparer des braquets quelle que soit la taille des roues.",
+        usual:
+          "2 à 3 m en montée raide, environ 6 m sur le plat, 9 m et plus au sprint",
+      },
+      skids: {
+        text: "En pignon fixe, les jambes bloquent la roue toujours aux mêmes angles de manivelles\xa0: le pneu s’use donc aux mêmes endroits. C’est leur nombre\xa0; il peut augmenter si l’on sait mettre l’un ou l’autre pied devant.",
+        more: "l’usure se répartit autour du pneu, qui dure plus longtemps\xa0: un pignon au nombre de dents premier aide souvent",
+        less: "quelques points s’usent vite\xa0: jusqu’à 3, les skids dévorent le pneu",
+      },
+      tensions: {
+        text: "Force dans les brins supérieur et inférieur de la chaîne, en newtons\xa0: 10 N correspondent au poids d’environ 1 kg. Pédaler tire sur le brin supérieur\xa0; retenir un pignon fixe tire sur le brin inférieur. L’autre brin doit rester presque libre.",
+      },
+    },
+    finder: {
+      cs: {
+        text: "Distance du boîtier à l’axe arrière, à l’avant et à l’arrière des pattes. C’est la marge pour tendre la chaîne\xa0: plus elle est longue, plus il y a de braquets possibles. La modifier change aussi le vélo affiché.",
+      },
+      ratio: {
+        text: "Dents du plateau divisées par dents du pignon\xa0: le braquet le plus souple et le plus gros que vous voulez. Les résultats cherchent à couvrir cette plage.",
+        usual: "2,3 à 2,6 en côte, 2,6 à 3 en ville, 3,3 et plus sur piste",
+      },
+      cog: {
+        text: "Pignons que vous avez ou pourriez acheter. Les petits s’usent plus vite.",
+        usual: "13 à 21 dents",
+      },
+      chainring: {
+        text: "Plateaux qui se montent sur votre pédalier et passent à côté des bases du cadre.",
+        usual: "46 à 55 dents",
+      },
+      chainLinks: {
+        text: "Nombre de maillons que la chaîne peut avoir. Une chaîne neuve se coupe à la bonne longueur\xa0; pour une chaîne que vous avez déjà, indiquez deux fois son nombre de maillons.",
+      },
+      wear: {
+        text: "En s’usant, la chaîne s’allonge et la roue doit reculer. Chaque braquet doit tenir dans les pattes jusqu’à cette usure.",
+        more: "la chaîne est gardée plus longtemps, mais moins de braquets conviennent",
+        less: "plus de braquets conviennent, mais la chaîne se remplace plus tôt",
+        usual: "0,5 à 0,75\xa0%",
+      },
+      count: {
+        text: "Combien de plateaux peuvent partager la même chaîne. En avoir plus donne plus de braquets, mais il y a plus à acheter et à changer.",
+      },
+      halfLink: {
+        text: "Un demi-maillon permet un nombre impair de maillons\xa0: plus de braquets trouvent leur place dans des pattes courtes. La pièce est moins courante, et souvent moins solide qu’un maillon ordinaire.",
+      },
+      results: {
+        text: "Chaque ensemble fonctionne avec une seule chaîne. Pour chaque braquet\xa0: son rapport, la distance par tour de manivelles, la vitesse à 90 tr/min et le nombre de points de skid, qui doit être élevé pour ménager le pneu. La barre montre où se trouve l’axe dans les pattes, et de combien il recule quand la chaîne s’use.",
+      },
+      order: {
+        text: "«\xa0Meilleur ensemble\xa0» tient compte de la part couverte de la plage souhaitée, du nombre de braquets, de la régularité de leurs écarts et des pignons qui servent avec plusieurs plateaux. «\xa0Pneus ménagés\xa0» place d’abord les ensembles qui ont le plus de points de skid.",
+      },
+    },
   },
 };
