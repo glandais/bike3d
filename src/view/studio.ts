@@ -1,10 +1,8 @@
 import * as THREE from "three";
 import { v3 } from "../bike/shapes.ts";
+import { Floor, type Stance } from "./floor.ts";
 
 const BACKGROUND = "#c9cdd1";
-/** Size of a floor tile, in mm */
-const TILE = 1000;
-const FLOOR_RADIUS = 5000;
 
 /** Photo studio with soft boxes, only seen in the reflections */
 function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -70,74 +68,14 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   return texture;
 }
 
-function canvasTexture(
-  size: number,
-  paint: (ctx: CanvasRenderingContext2D) => void,
-): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  paint(canvas.getContext("2d")!);
-  return new THREE.CanvasTexture(canvas);
-}
-
-function createFloor(): THREE.Mesh<
-  THREE.CircleGeometry,
-  THREE.MeshStandardMaterial
-> {
-  const map = canvasTexture(1024, (ctx) => {
-    ctx.fillStyle = "#a9aaab";
-    ctx.fillRect(0, 0, 1024, 1024);
-    // Concrete grain
-    const image = ctx.getImageData(0, 0, 1024, 1024);
-    for (let i = 0; i < image.data.length; i += 4) {
-      const noise = (Math.random() - 0.5) * 16;
-      for (let c = 0; c < 3; c++) image.data[i + c] += noise;
-    }
-    ctx.putImageData(image, 0, 0);
-    ctx.fillStyle = "#858687";
-    ctx.fillRect(0, 0, 1024, 5);
-    ctx.fillRect(0, 0, 5, 1024);
-  });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.setScalar((2 * FLOOR_RADIUS) / TILE);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 16;
-  // The floor melts into the background
-  const alphaMap = canvasTexture(256, (ctx) => {
-    const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gradient.addColorStop(0, "#fff");
-    gradient.addColorStop(0.2, "#fff");
-    gradient.addColorStop(0.75, "#000");
-    gradient.addColorStop(1, "#000");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 256, 256);
-  });
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(FLOOR_RADIUS, 64),
-    new THREE.MeshStandardMaterial({
-      map,
-      alphaMap,
-      transparent: true,
-      roughness: 0.75,
-    }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  return floor;
-}
-
 /** Lights, reflections and floor */
 export class Studio {
-  private floor = createFloor();
+  private readonly floor: Floor;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     scene.background = new THREE.Color(BACKGROUND);
     scene.environment = createEnvironment(renderer);
     scene.environmentIntensity = 0.62;
-
-    // Less ambient light on the floor gives deeper shadows
-    this.floor.material.envMap = scene.environment;
-    this.floor.material.envMapIntensity = 0.25;
 
     const key = new THREE.DirectionalLight("#fff4e6", 3.4);
     key.target.position.set(90, 450, 0);
@@ -157,12 +95,25 @@ export class Studio {
 
     const rim = new THREE.DirectionalLight("#dce9ff", 0.9);
     rim.position.set(-900, 1200, -1500);
+
+    this.floor = new Floor();
+    // Less ambient light on the floor gives deeper shadows
+    this.floor.material.envMap = scene.environment;
+    this.floor.material.envMapIntensity = 0.25;
     scene.add(key, key.target, rim, this.floor);
+  }
+
+  /** Where the wheels touch the floor */
+  stand(stance: Stance): void {
+    this.floor.stand(stance);
+  }
+
+  showWheels(shown: boolean): void {
+    this.floor.showWheels(shown);
   }
 
   /** Makes the floor go backwards, distance in mm */
   roll(distance: number): void {
-    const offset = this.floor.material.map!.offset;
-    offset.x = (offset.x + distance / TILE) % 1;
+    this.floor.roll(distance);
   }
 }

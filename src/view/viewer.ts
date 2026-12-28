@@ -163,7 +163,7 @@ export class Viewer {
   }
 
   private build(spec: BikeSpec): void {
-    const { geometry: g, style, parts } = spec;
+    const { geometry: g, params, style, parts } = spec;
     const cogs = parts.cassette;
     this.bike.update(spec);
     this.camera.setLandmarks({
@@ -171,6 +171,12 @@ export class Viewer {
       middle: g.wheelbase / 2 - g.bb.x,
       wheelbase: g.wheelbase,
       chain: style === "track" ? TRACK_CHAIN_LINE : cogs[cogs.length >> 1].z,
+    });
+    this.studio.stand({
+      rear: -g.bb.x,
+      front: g.wheelbase - g.bb.x,
+      wheelRadius: g.wheelRadius,
+      tireWidth: params.tireWidth,
     });
     if (this.pendingView) this.camera.restore(this.pendingView);
     this.pendingView = null;
@@ -199,6 +205,7 @@ export class Viewer {
     const viewMoved = this.camera.update(dt, followed, linkAngle);
     if (!moving && !viewMoved && !this.dirty) return;
     this.dirty = false;
+    this.studio.showWheels(display.wheels);
     this.studio.roll(this.bike.move(pose, derailleurs, display));
     this.renderer.render(this.scene, this.camera.camera);
     this.drawDuration = performance.now() - start;
