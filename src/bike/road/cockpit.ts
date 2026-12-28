@@ -9,6 +9,7 @@ import {
 } from "../../geometry.ts";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import type { GpsScreen } from "./gps-screen.ts";
 import {
   barrel,
   box as block,
@@ -71,7 +72,7 @@ function halfBar(side: number) {
 }
 
 /** Handlebar with tape and shifters, centered on the stem clamp */
-export function createHandlebar(m: Materials): Part {
+export function createHandlebar(m: Materials, gps: GpsScreen): Part {
   const part = new Part();
   const shapes = leverShapes();
   for (const side of [1, -1]) {
@@ -144,7 +145,7 @@ export function createHandlebar(m: Materials): Part {
     lever.rotation.z = LEVER_ANGLE;
     part.add(lever);
   }
-  addComputer(part, m);
+  addComputer(part, m, gps);
   return part;
 }
 
@@ -373,7 +374,7 @@ function createLever(
 }
 
 /** Out-front mount with a GPS computer */
-function addComputer(part: Part, m: Materials): void {
+function addComputer(part: Part, m: Materials, gps: GpsScreen): void {
   part.solid(rod(v3(0, 0, 27), v3(0, 0, 37), 18), m.black);
   part.solid(
     sweep(
@@ -409,20 +410,7 @@ function addComputer(part: Part, m: Materials): void {
   const screen = new RoundedBoxGeometry(66, 1.2, 42, 2, 0.6);
   screen.translate(64, 34.4, 0);
   part.solid(screen, m.screen);
-  // Speed, then what helps to ride, read from the saddle
-  const line = (text: string, x: number, z: number, height: number) =>
-    part.add(
-      decal(text, (u, v) => v3(x + v, 35.12, z + u), {
-        height,
-        color: "#dfe5e6",
-        font: "600 $px sans-serif",
-      }),
-    );
-  line("32.4", 80, 0, 17);
-  line("km/h", 68.5, 0, 5);
-  line("245 W", 56, -9.5, 8);
-  line("92", 56, 12, 8);
-  line("48.6 km", 41, 0, 8);
+  part.add(gps.createMesh(64, 35.12));
 }
 
 /** Center of the stem clamp */

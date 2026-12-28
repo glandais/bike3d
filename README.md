@@ -24,6 +24,8 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 - 15 groupsets of Shimano, SRAM and Campagnolo, from 2×8 to 2×13 and 1×13, with
   their chainrings and cassettes
 - Shifts simulated link by link: derailleurs, chain, speed, development
+- GPS computer on the handlebar with the speed, the cadence, the distance and
+  the power needed on the flat without wind
 - Rear derailleurs shaped after the real ones, with their cable, wire or battery
 
 ![Rear derailleurs](docs/derailleurs.jpg)

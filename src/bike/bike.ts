@@ -20,6 +20,7 @@ import {
   handlebarCenter,
   saddlePosition,
 } from "./road/cockpit.ts";
+import { GpsScreen } from "./road/gps-screen.ts";
 import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
   createCassette,
@@ -108,6 +109,7 @@ const only = (...objects: THREE.Object3D[]) => ({ objects, extra: null });
  */
 export class Bike extends THREE.Group {
   private readonly materials = createMaterials();
+  readonly gps = new GpsScreen();
   private readonly frame = new Slot();
   private readonly seatpost = new Slot();
   private readonly rearAxle = new Slot();
@@ -240,7 +242,7 @@ export class Bike extends THREE.Group {
       );
     });
     this.seatpost.build(["road", p], () => only(createSeatpost(m, p, g)));
-    this.cockpit.build(["road"], () => only(createHandlebar(m)));
+    this.cockpit.build(["road"], () => only(createHandlebar(m, this.gps)));
     this.cockpit.position.copy(at(handlebarCenter(g)));
     this.saddle.build(["road"], () => only(createSaddle(m)));
     this.saddle.position.copy(at(saddlePosition(p, g)));

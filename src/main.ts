@@ -15,6 +15,7 @@ import { computeSkidPatches } from "./sim/chain.ts";
 import { FixedDrive } from "./sim/fixed.ts";
 import { RoadDrive } from "./sim/road/drive.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
+import { Ride } from "./sim/road/ride.ts";
 import { createState, type AxleSlot, type State } from "./state.ts";
 import {
   byId,
@@ -37,6 +38,8 @@ const MAX_CHAINSTAY = 450;
 const MIN_SLOT = 2;
 /** A tab in the background does not catch up, ms */
 const MAX_FRAME = 100;
+/** Between two values on the GPS computer, ms */
+const GPS_PERIOD = 500;
 
 interface GeometryOptions {
   step?: number;
@@ -48,6 +51,7 @@ let state: State = createState();
 let geometry: BikeGeometry;
 const fixed = new FixedDrive();
 const road = new RoadDrive();
+const ride = new Ride();
 let parts: RoadParts;
 const viewer = new Viewer(byId("scene"));
 const refreshers: Refresh[] = [];
@@ -463,6 +467,7 @@ function setupControls(): void {
     viewer.setView("bike");
     restart();
     road.reset();
+    ride.reset();
     road.launch(state.rpm);
   });
   for (const button of document.querySelectorAll<HTMLElement>("[data-style]")) {
@@ -560,6 +565,17 @@ function showHud(elapsed: number): void {
   while (hud.children.length > lines.length) hud.lastChild!.remove();
 }
 
+let gpsTime = -Infinity;
+
+function showGps(now: number): void {
+  if (state.style !== "road" || now - gpsTime < GPS_PERIOD) return;
+  gpsTime = now;
+  const values = ride.values(road, geometry.wheelRadius);
+  // As on the panel, nothing moves during a pause
+  if (state.paused) Object.assign(values, { speed: 0, cadence: 0, power: 0 });
+  viewer.showRide(values);
+}
+
 let previous = performance.now();
 
 function frame(now: number): void {
@@ -571,8 +587,12 @@ function frame(now: number): void {
     !state.paused && state.timeScale > 0 && (state.rpm !== 0 || coasting);
   if (moving && elapsed > 0) {
     const dt = Math.min(elapsed, MAX_FRAME) / 1000;
+    const { wheel } = road.pose;
     drive().step((dt * state.timeScale) / 100, state.rpm);
+    // The wheel turns clockwise; it stays still on the track bike
+    ride.roll(wheel - road.pose.wheel, geometry.wheelRadius);
   }
+  showGps(now);
   viewer.render(
     elapsed,
     drive().pose,

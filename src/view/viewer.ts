@@ -9,6 +9,7 @@ import { SkinMaker } from "../bike/road/skin-maker.ts";
 import { v3 } from "../bike/shapes.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
+import type { RideValues } from "../sim/road/ride.ts";
 import { BikeCamera, type ViewName } from "./camera.ts";
 import { Studio } from "./studio.ts";
 
@@ -63,6 +64,11 @@ export class Viewer {
   private show(spec: BikeSpec): void {
     this.pending = spec;
     this.invalidate();
+  }
+
+  /** On the GPS computer of the road bike */
+  showRide(values: RideValues): void {
+    if (this.bike.gps.show(values)) this.invalidate();
   }
 
   setView(view: ViewName): void {
