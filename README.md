@@ -39,7 +39,8 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 - Physical simulation of the chain of the track bike: mass, stiffness, friction
   and contact with the teeth
 - Tension of both runs, chain wear, skid patches
-- The wheel slides in the track ends to tighten the chain
+- The wheel slides in the track ends to tighten the chain; **Tighten** also
+  changes the number of links when that is not enough
 
 ![Chain of the track bike](docs/chain.jpg)
 

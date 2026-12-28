@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeGeometry } from "../src/geometry.ts";
 import { GROUPSETS } from "../src/groupsets.ts";
-import { PRESETS, fitChain } from "../src/presets.ts";
+import {
+  PRESETS,
+  fitChain,
+  tightChainstay,
+  tightenChain,
+} from "../src/presets.ts";
 
 /** Published wheelbase and head tube, in mm */
 const PUBLISHED: Record<string, [number, number]> = {
@@ -62,4 +67,48 @@ test("the drivetrains of the road presets exist", () => {
     assert.ok(groupset?.chainrings[drivetrain!.rings], name);
     assert.ok(groupset?.cassettes[drivetrain!.cassette], name);
   }
+});
+
+const GEAR = { chainring: 48, sprocket: 17, links: 98, wear: 0 };
+const tightAt = (links: number, wear = 0) =>
+  tightChainstay(GEAR.chainring, GEAR.sprocket, links, wear)!;
+
+test("a chain which can be tight is kept", () => {
+  const chainstay = tightAt(98);
+  // Another chain would be tight right where the wheel is
+  const slot = { min: tightAt(96) - 1, max: chainstay + 1 };
+  assert.deepEqual(tightenChain(GEAR, slot, tightAt(96)), {
+    links: 98,
+    chainstay,
+  });
+  const odd = { ...GEAR, links: 97 };
+  assert.equal(tightenChain(odd, slot, slot.min)?.links, 97);
+});
+
+test("a chain which cannot be tight gets other links", () => {
+  const slot = { min: tightAt(96) - 1, max: tightAt(98) + 1 };
+  for (const links of [80, 90, 101, 130]) {
+    const gear = { ...GEAR, links };
+    assert.equal(tightenChain(gear, slot, slot.min)?.links, 96);
+    assert.equal(tightenChain(gear, slot, slot.max)?.links, 98);
+  }
+});
+
+test("a worn chain is tightened at its own length", () => {
+  const chainstay = tightAt(96, 0.01);
+  assert.ok(chainstay > tightAt(96) + 1);
+  const slot = { min: chainstay - 1, max: chainstay + 1 };
+  const worn = { ...GEAR, links: 110, wear: 0.01 };
+  assert.deepEqual(tightenChain(worn, slot, slot.min), {
+    links: 96,
+    chainstay,
+  });
+});
+
+test("a half link is only for track ends too short for an even chain", () => {
+  const middle = tightAt(97);
+  const short = { min: middle - 2, max: middle + 2 };
+  assert.equal(tightenChain(GEAR, short, middle)?.links, 97);
+  const none = { min: middle + 2, max: middle + 4 };
+  assert.equal(tightenChain(GEAR, none, middle + 3), null);
 });

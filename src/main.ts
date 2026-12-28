@@ -1,6 +1,5 @@
 import "./main.css";
 import { FinderUi } from "./finder/ui.ts";
-import { calculateChainstay } from "./finder/finder.ts";
 import {
   computeGeometry,
   geometryWarnings,
@@ -10,7 +9,15 @@ import {
 } from "./geometry.ts";
 import { prepareCarbon } from "./bike/road/prepare.ts";
 import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
-import { PRESETS, startState } from "./presets.ts";
+import {
+  MAX_LINKS,
+  MIN_LINKS,
+  PRESETS,
+  startState,
+  tightChainstay,
+  tightenChain,
+  type ChainFit,
+} from "./presets.ts";
 import { decode, encode, type Shared } from "./share/share.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
 import { FixedDrive } from "./sim/fixed.ts";
@@ -120,35 +127,37 @@ function showGeometry(params: GeometryParams): void {
   );
 }
 
-/** Chainstay for a tensioned chain: 0.2 mm less than a taut one */
-function idealChainstay(): number | null {
-  const { sprocket, links, wear } = state;
-  const ideal = calculateChainstay(
-    state.chainring,
-    sprocket,
-    links,
-    wear / 100,
+/** The tight chain for the current gear, in the track ends */
+function findTightChain(): ChainFit | null {
+  const { chainring, sprocket, links, wear, slot } = state;
+  return tightenChain(
+    { chainring, sprocket, links, wear: wear / 100 },
+    slot,
+    bike().params.chainStay,
   );
-  return ideal && Math.round(ideal * 100) / 100;
 }
 
 function showFit(): void {
   if (state.style !== "track") return;
-  const ideal = idealChainstay();
-  const slack = ideal === null ? -Infinity : ideal - bike().params.chainStay;
-  const reachable =
-    ideal !== null && ideal >= state.slot.min && ideal <= state.slot.max;
+  const { chainring, sprocket, links, wear } = state;
+  const { chainStay } = bike().params;
+  const ideal = tightChainstay(chainring, sprocket, links, wear / 100);
+  const slack = ideal === null ? -Infinity : ideal - chainStay;
+  const fit = findTightChain();
   let text = "Chain well tensioned";
   if (slack < -0.15) text = "Chain too short";
   else if (slack > 0.3) text = "Chain loose";
-  if (Math.abs(slack) > 0.05 && ideal) {
-    text += reachable
+  if (fit && fit.links !== links) {
+    text += `, tight with ${fit.links} links at ${fit.chainstay} mm`;
+  } else if (Math.abs(slack) > 0.05 && ideal) {
+    text += fit
       ? `, tight at ${ideal} mm`
       : `: needs ${ideal} mm, out of the track ends`;
   }
   byId("fit-text").textContent = text;
   byId<HTMLButtonElement>("fit-button").disabled =
-    !reachable || Math.abs(slack) < 0.005;
+    !fit ||
+    (fit.links === links && Math.abs(fit.chainstay - chainStay) < 0.005);
 }
 
 /** In the list of presets: a real bike whose geometry was changed */
@@ -364,8 +373,8 @@ function setupControls(): void {
   );
   dimension({
     label: "Chain links",
-    min: 80,
-    max: 130,
+    min: MIN_LINKS,
+    max: MAX_LINKS,
     only: "track",
     get: () => state.links,
     set: (v) => (state.links = v),
@@ -521,8 +530,10 @@ function setupControls(): void {
   );
   byId("open-finder").addEventListener("click", () => finder.toggle());
   byId("fit-button").addEventListener("click", () => {
-    const ideal = idealChainstay();
-    if (ideal) bike().params.chainStay = ideal;
+    const fit = findTightChain();
+    if (!fit) return;
+    state.links = fit.links;
+    bike().params.chainStay = fit.chainstay;
     restart();
   });
   byId("reset").addEventListener("click", () => {

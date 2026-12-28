@@ -296,6 +296,59 @@ export const slotAround = (chainstay: number) => ({
   max: Math.round(chainstay) + 12,
 });
 
+/** Chains which can be chosen, in links */
+export const MIN_LINKS = 80;
+export const MAX_LINKS = 130;
+
+export interface ChainFit {
+  links: number;
+  chainstay: number;
+}
+
+/** Chainstay for a tensioned chain, to 1/100 mm; wear: 0.01 for 1% */
+export function tightChainstay(
+  chainring: number,
+  sprocket: number,
+  links: number,
+  wear: number,
+): number | null {
+  const tight = calculateChainstay(chainring, sprocket, links, wear);
+  return tight && Math.round(tight * 100) / 100;
+}
+
+/**
+ * Chain and place of the wheel which give the right tension within the track
+ * ends. The chain is kept when sliding the wheel is enough. Otherwise it gets
+ * the even number of links which moves the wheel the least, or a half link when
+ * the track ends are too short for that. Null when nothing fits.
+ */
+export function tightenChain(
+  { chainring, sprocket, links, wear }: Record<
+    "chainring" | "sprocket" | "links" | "wear",
+    number
+  >,
+  slot: Readonly<AxleSlot>,
+  chainstay: number,
+): ChainFit | null {
+  const fit = (links: number): ChainFit | null => {
+    const tight = tightChainstay(chainring, sprocket, links, wear);
+    return tight !== null && tight >= slot.min && tight <= slot.max
+      ? { links, chainstay: tight }
+      : null;
+  };
+  const closest = (first: number): ChainFit | null => {
+    let best: ChainFit | null = null;
+    for (let links = first; links <= MAX_LINKS; links += 2) {
+      const found = fit(links);
+      if (!found) continue;
+      const move = Math.abs(found.chainstay - chainstay);
+      if (!best || move < Math.abs(best.chainstay - chainstay)) best = found;
+    }
+    return best;
+  };
+  return fit(links) ?? closest(MIN_LINKS) ?? closest(MIN_LINKS + 1);
+}
+
 /**
  * Even number of links whose tensioned chain is the closest to a chainstay, and
  * the chainstay it gives: the wheel slides in the track ends.
@@ -304,9 +357,9 @@ export function fitChain(
   chainring: number,
   sprocket: number,
   chainstay: number,
-): { links: number; chainstay: number } {
+): ChainFit {
   let best = { links: 0, chainstay: Infinity };
-  for (let links = 80; links <= 130; links += 2) {
+  for (let links = MIN_LINKS; links <= MAX_LINKS; links += 2) {
     const fitted = calculateChainstay(chainring, sprocket, links, 0);
     if (
       fitted !== null &&
