@@ -3,6 +3,14 @@ import * as THREE from "three";
 /** Size of a floor tile, in mm */
 const TILE = 1000;
 const RADIUS = 5000;
+/**
+ * Half of the size of the key light over its distance: the penumbra of a part
+ * grows by this much for each mm between the part and the floor
+ */
+const LIGHT_SPREAD = 0.07;
+/** Longest way of the light from a part of the bike to the floor, in mm */
+const FARTHEST = 1400;
+
 /** How the wheels stand on the floor, in mm */
 export interface Stance {
   rear: number;
@@ -61,8 +69,45 @@ function createMaterial(): THREE.MeshStandardMaterial {
 
 const FUNCTIONS = /* glsl */ `
 varying vec2 vFloor;
+uniform sampler2D keyNearness;
+uniform float keySpread;
 uniform vec4 stance;
 uniform float standing;
+
+#ifdef USE_SHADOWMAP
+/** The farther a part is from the floor, the softer its shadow is */
+float softShadow(sampler2DShadow map, vec2 size, vec4 coord) {
+  vec3 here = coord.xyz / coord.w;
+  if (any(lessThan(here, vec3(0.0))) || any(greaterThan(here, vec3(1.0)))) {
+    return 1.0;
+  }
+  float turn = interleavedGradientNoise(gl_FragCoord.xy) * PI2;
+  float texel = 1.0 / size.x;
+  float total = 0.0;
+  float found = 0.0;
+  for (int i = 0; i < SEARCHES; i++) {
+    // More of them near the middle, where the parts close to the floor count
+    float r = float(i) / float(SEARCHES);
+    vec2 offset = vogelDiskSample(i, SEARCHES, turn) * r * FARTHEST_GAP * keySpread;
+    // Not filtered: the edges would be between a part and nothing
+    float nearness = texelFetch(keyNearness, ivec2((here.xy + offset) * size), 0).r;
+    if (nearness > 0.998) continue;
+    float gap = here.z - 1.0 + nearness;
+    // Too low to hide any of the light from here
+    if (length(offset) > gap * keySpread + texel) continue;
+    total += gap;
+    found++;
+  }
+  if (found == 0.0) return texture(map, here);
+  float radius = max(keySpread * total / found, 1.5 * texel);
+  float light = 0.0;
+  for (int i = 0; i < SAMPLES; i++) {
+    vec2 offset = vogelDiskSample(i, SAMPLES, turn) * radius;
+    light += texture(map, vec3(here.xy + offset, here.z));
+  }
+  return light / float(SAMPLES);
+}
+#endif
 
 /** Part of the light of the room which a tire hides, as a cylinder does */
 float hiddenBy(float wheel) {
@@ -79,15 +124,33 @@ export class Floor extends THREE.Mesh<
   THREE.MeshStandardMaterial
 > {
   private readonly uniforms = {
+    /** 1 - depth, seen from the key light, 1 where there is nothing */
+    keyNearness: { value: null as THREE.Texture | null },
+    /** Growth of the penumbra in the shadow map, for a gap in its depth */
+    keySpread: { value: 0 },
     /** Rear contact, front contact, radius of the wheels, width of the tires */
     stance: { value: new THREE.Vector4(-400, 580, 334, 28) },
     standing: { value: 1 },
   };
 
-  constructor() {
+  constructor(key: THREE.DirectionalLight) {
     super(new THREE.CircleGeometry(RADIUS, 64), createMaterial());
     this.rotation.x = -Math.PI / 2;
     this.receiveShadow = true;
+
+    const { left, right, near, far } = key.shadow.camera;
+    this.uniforms.keySpread.value =
+      (LIGHT_SPREAD * (far - near)) / (right - left);
+    this.material.defines = {
+      ...this.material.defines,
+      SEARCHES: 8,
+      SAMPLES: 10,
+      FARTHEST_GAP: (FARTHEST / (far - near)).toFixed(4),
+    };
+    // The shadow map is drawn just before the floor, which is transparent
+    this.onBeforeRender = () => {
+      this.uniforms.keyNearness.value = key.shadow.map?.texture ?? null;
+    };
     this.material.onBeforeCompile = (shader) => this.patch(shader);
   }
 
@@ -104,12 +167,17 @@ export class Floor extends THREE.Mesh<
       "begin_vertex",
       "#include <begin_vertex>\nvFloor = position.xy;",
     );
+    const lights = THREE.ShaderChunk.lights_fragment_begin.replace(
+      /getShadow\( directionalShadowMap\[ i \].*?(vDirectionalShadowCoord\[ i \]) \)/,
+      "softShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, $1 )",
+    );
     let fragment = shader.fragmentShader;
     fragment = insert(
       fragment,
       "shadowmap_pars_fragment",
       `#include <shadowmap_pars_fragment>\n${FUNCTIONS}`,
     );
+    fragment = insert(fragment, "lights_fragment_begin", lights);
     fragment = insert(
       fragment,
       "opaque_fragment",

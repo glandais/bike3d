@@ -100,7 +100,7 @@ export class Studio {
     const rim = new THREE.DirectionalLight("#dce9ff", 1.5);
     rim.position.set(-900, 1200, -1500);
 
-    this.floor = new Floor();
+    this.floor = new Floor(key);
     // Less ambient light on the floor gives deeper shadows
     this.floor.material.envMap = scene.environment;
     this.floor.material.envMapIntensity = 0.25;
