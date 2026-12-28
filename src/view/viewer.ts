@@ -11,7 +11,7 @@ import type { SkinRequest } from "../bike/skins.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RideValues } from "../sim/road/ride.ts";
-import { BikeCamera, type ViewName } from "./camera.ts";
+import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
 import { Studio } from "./studio.ts";
 
 /** How far from a thin part a double click still catches it, pixels */
@@ -33,6 +33,8 @@ export class Viewer {
     spec: BikeSpec;
     job: SkinRequest;
   }>(({ spec }, skins) => this.show({ ...spec, skins }));
+  /** Of a link: it depends on the bike, so it waits for it */
+  private pendingView: SharedView | null = null;
   drawDuration = 0;
   /** Called when a double click on the bike moves the target of the camera */
   onTarget: () => void = () => {};
@@ -104,7 +106,17 @@ export class Viewer {
     if (this.bike.gps.show(values)) this.invalidate();
   }
 
+  get view(): SharedView {
+    return this.pendingView ?? this.camera.shared;
+  }
+
+  /** To call after the update with the bike which is seen */
+  restoreView(view: SharedView): void {
+    this.pendingView = view;
+  }
+
   setView(view: ViewName): void {
+    this.pendingView = null;
     this.camera.setView(view, true);
   }
 
@@ -129,6 +141,8 @@ export class Viewer {
       wheelbase: g.wheelbase,
       chain: style === "track" ? TRACK_CHAIN_LINE : cogs[cogs.length >> 1].z,
     });
+    if (this.pendingView) this.camera.restore(this.pendingView);
+    this.pendingView = null;
   }
 
   /** dt: ms since the last call; following: the camera tracks the first pin */

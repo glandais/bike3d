@@ -1,6 +1,11 @@
 import type { RoadDrivetrain } from "./groupsets.ts";
 import type { BikeStyle, GeometryParams } from "./geometry.ts";
-import type { AxleSlot, BikeModel } from "./state.ts";
+import {
+  createState,
+  type AxleSlot,
+  type BikeModel,
+  type State,
+} from "./state.ts";
 import { calculateChainstay } from "./finder/finder.ts";
 
 export interface Preset {
@@ -289,4 +294,31 @@ export function fitChain(
     }
   }
   return best;
+}
+
+/** The state with a real bike and its drivetrain, or with the default ones */
+export function startState(style: BikeStyle, preset?: Preset): State {
+  const state = createState(style);
+  if (!preset) return state;
+  const bike = state.bikes[style];
+  const { params, paint = bike.paint, model = "custom" } = preset;
+  Object.assign(bike, {
+    model,
+    paint,
+    params: { ...params },
+    preset: preset.name,
+  });
+  if (preset.chainring && preset.sprocket) {
+    const { chainring, sprocket, slot } = preset;
+    const { links, chainstay } = fitChain(
+      chainring,
+      sprocket,
+      slot ? (slot.min + slot.max) / 2 : params.chainStay,
+    );
+    Object.assign(state, { chainring, sprocket, links, wear: 0 });
+    bike.params.chainStay = chainstay;
+    state.slot = slot ? { ...slot } : slotAround(params.chainStay);
+  }
+  if (preset.drivetrain) Object.assign(state.road, preset.drivetrain);
+  return state;
 }

@@ -1,0 +1,441 @@
+import { calculateChainstay } from "../finder/finder.ts";
+import {
+  createFinderState,
+  type FinderState,
+  type Range,
+} from "../finder/wishes.ts";
+import type { BikeStyle, GeometryParams } from "../geometry.ts";
+import { GROUPSETS, findGroupset } from "../groupsets.ts";
+import { PRESETS, startState } from "../presets.ts";
+import { createState, type BikeModel, type State } from "../state.ts";
+import type { FreeView, SharedView, ViewName } from "../view/camera.ts";
+import { Reader, Writer, fromText, toText, type Coder } from "./code.ts";
+
+/*
+ * The state of the site in the shortest text. Only what differs from the
+ * closest known bike is written, see code.ts for the packing.
+ *
+ * The links which were already shared have to stay valid:
+ * - presets, groupsets, and the chainrings of a groupset are only added at the
+ *   end of their lists; the cassettes of a groupset too
+ * - the numbers and the order of the fields below do not change. Another format
+ *   would start with a character which is not a letter or a digit
+ */
+
+/** What a link gives back */
+export interface Shared {
+  state: State;
+  view: SharedView;
+  finder: FinderState;
+}
+
+/** A value which is written only when it is not the expected one */
+interface Field {
+  changed: () => boolean;
+  /** Puts the expected value */
+  expect: () => void;
+  code: (io: Coder) => void;
+}
+
+const round = (v: number) => Math.round(v * 100) / 100;
+
+/** A value of a slider */
+function codeNumber(
+  io: Coder,
+  value: number,
+  min: number,
+  max: number,
+  step = 1,
+): number {
+  const last = Math.round((max - min) / step);
+  const index = Math.min(Math.max(Math.round((value - min) / step), 0), last);
+  const coded = round(min + io.digit(index, last + 1) * step);
+  if (coded !== value) io.miss();
+  return coded;
+}
+
+/** The expected value may depend on the fields which are before */
+function field<T extends object, K extends keyof T>(
+  target: T,
+  key: K,
+  expected: () => T[K],
+  code: (io: Coder, value: T[K]) => T[K],
+): Field {
+  return {
+    changed: () => target[key] !== expected(),
+    expect: () => (target[key] = expected()),
+    code: (io) => (target[key] = code(io, target[key])),
+  };
+}
+
+const numeric =
+  (min: number, max: number, step?: number) => (io: Coder, value: number) =>
+    codeNumber(io, value, min, max, step);
+
+/** It changed, so it is the other one */
+const flip = (target: object, key: string, expected: boolean): Field => {
+  const flags = target as Record<string, boolean>;
+  return field(
+    flags,
+    key,
+    () => expected,
+    () => !expected,
+  );
+};
+
+/** How many fields changed, then which ones: often none, rarely all of them */
+function codeFields(io: Coder, fields: Field[]): void {
+  const changed = fields.map((f) => f.changed());
+  const weights = Array.from({ length: fields.length + 1 }, (_, k) =>
+    Math.round(1000 / (k + 1) ** 2),
+  );
+  let left = io.pick(changed.filter(Boolean).length, weights);
+  fields.forEach((f, i) => {
+    const same = fields.length - i - left;
+    if (io.pick(changed[i] ? 1 : 0, [same, left])) {
+      left--;
+      f.code(io);
+    } else f.expect();
+  });
+}
+
+/** Index in a list which had this length when the format was made */
+function codeIndex(io: Coder, index: number, weights: number[]): number {
+  const known = weights.length;
+  const picked = io.pick(Math.min(index, known), [...weights, 1]);
+  return picked < known ? picked : known + io.digit(index - known, 64);
+}
+
+function check(valid: unknown): asserts valid {
+  if (!valid) throw new Error("Invalid link");
+}
+
+const presetsOf = (style: BikeStyle) =>
+  PRESETS.filter((p) => p.style === style);
+
+const MODELS: BikeModel[] = ["custom", "look-875"];
+
+/** Limits of the geometry, as wide as the sliders and the presets */
+const DIMENSIONS: [
+  key: keyof GeometryParams,
+  min: number,
+  max: number,
+  step: number,
+][] = [
+  ["stack", 450, 650, 1],
+  ["reach", 300, 450, 1],
+  ["bbDrop", 0, 100, 1],
+  ["seattubeCT", 350, 750, 1],
+  ["seattubeAngle", 65, 90, 0.1],
+  ["headtubeAngle", 65, 90, 0.1],
+  ["forkLength", 300, 500, 1],
+  ["forkOffset", 0, 70, 1],
+  ["lowerHeadset", 0, 20, 1],
+  ["tireWidth", 20, 40, 1],
+  ["crankLength", 155, 185, 2.5],
+];
+
+function codeTrack(io: Coder, state: State, start: State): void {
+  const { slot } = state;
+  codeFields(io, [
+    field(state, "chainring", () => start.chainring, numeric(28, 70)),
+    field(state, "sprocket", () => start.sprocket, numeric(10, 25)),
+    field(state, "links", () => start.links, numeric(80, 130)),
+    field(state, "wear", () => start.wear, numeric(0, 2, 0.05)),
+    field(slot, "min", () => start.slot.min, numeric(340, 460)),
+    field(slot, "max", () => start.slot.max, numeric(340, 460)),
+  ]);
+  check(slot.min < slot.max);
+  // The wheel is where the chain is tight, most of the time
+  const { params } = state.bikes.track;
+  const { chainring, sprocket, links, wear } = state;
+  const tight = calculateChainstay(chainring, sprocket, links, wear / 100);
+  const places = [start.bikes.track.params.chainStay, tight && round(tight)];
+  const known = places.indexOf(params.chainStay);
+  const place = io.pick(known < 0 ? 2 : known, [6, 3, 1]);
+  const chainStay =
+    place < 2
+      ? places[place]
+      : codeNumber(io, params.chainStay, slot.min, slot.max, 0.01);
+  check(chainStay);
+  params.chainStay = chainStay;
+}
+
+function codeRoad(io: Coder, state: State, start: State): void {
+  const { road } = state;
+  const groupset = () => findGroupset(road.groupset);
+  const kept = () => road.groupset === start.road.groupset;
+  const cassettes = () => Object.keys(groupset().cassettes);
+  codeFields(io, [
+    field(
+      road,
+      "groupset",
+      () => start.road.groupset,
+      (io, id) => {
+        const index = GROUPSETS.findIndex((g) => g.id === id);
+        const found = GROUPSETS[codeIndex(io, index, Array(15).fill(4))];
+        check(found);
+        return found.id;
+      },
+    ),
+    field(
+      road,
+      "rings",
+      () => (kept() ? start.road.rings : groupset().usual.rings),
+      (io, rings) => {
+        const index = io.digit(rings, 8);
+        check(groupset().chainrings[index]);
+        return index;
+      },
+    ),
+    field(
+      road,
+      "cassette",
+      () => (kept() ? start.road.cassette : groupset().usual.cassette),
+      (io, cassette) => {
+        const name = cassettes()[io.digit(cassettes().indexOf(cassette), 8)];
+        check(name);
+        return name;
+      },
+    ),
+    field(
+      road,
+      "ring",
+      () => Math.min(start.road.ring, ringCount() - 1),
+      (io, ring) => io.digit(ring, ringCount()),
+    ),
+    field(
+      road,
+      "cog",
+      () => Math.min(start.road.cog, cogCount() - 1),
+      (io, cog) => io.digit(cog, cogCount()),
+    ),
+  ]);
+  function ringCount(): number {
+    return groupset().chainrings[road.rings].length;
+  }
+  function cogCount(): number {
+    return groupset().cassettes[road.cassette].length;
+  }
+}
+
+/** A bike and its drivetrain; origin: 0 for the default bike, or its preset */
+function codeBike(
+  io: Coder,
+  state: State,
+  style: BikeStyle,
+  origin: number,
+): void {
+  const bike = state.bikes[style];
+  const index = codeIndex(io, origin, [5, 3, 3, 3, 3, 3]);
+  const preset = presetsOf(style)[index - 1];
+  check(preset || index === 0);
+  const start = startState(style, preset);
+  const expected = start.bikes[style];
+
+  const named =
+    !preset || !io.pick(bike.preset === preset.name ? 0 : 1, [3, 1]);
+  bike.preset = named && preset ? preset.name : "";
+  if (style === "track") codeTrack(io, state, start);
+  else codeRoad(io, state, start);
+  if (preset && named) {
+    const { chainStay } = style === "track" ? bike.params : expected.params;
+    bike.params = { ...expected.params, chainStay };
+  } else {
+    const dimensions = DIMENSIONS.map(([key, min, max, step]) =>
+      field(
+        bike.params,
+        key,
+        () => expected.params[key],
+        numeric(min, max, step),
+      ),
+    );
+    if (style === "road") {
+      const { chainStay } = expected.params;
+      dimensions.push(
+        field(bike.params, "chainStay", () => chainStay, numeric(350, 450)),
+      );
+    }
+    codeFields(io, dimensions);
+  }
+  if (io.pick(bike.paint === expected.paint ? 0 : 1, [7, 1])) {
+    const rgb = io.digit(parseInt(bike.paint.slice(1), 16), 0x1000000);
+    bike.paint = `#${rgb.toString(16).padStart(6, "0")}`;
+  } else bike.paint = expected.paint;
+  if (io.pick(bike.model === expected.model ? 0 : 1, [31, 1])) {
+    const model = MODELS[io.digit(MODELS.indexOf(bike.model), 8)];
+    check(model);
+    bike.model = model;
+  } else bike.model = expected.model;
+}
+
+interface Origin {
+  index: number;
+  misses: number;
+  size: bigint;
+}
+
+/** The known bike from which this one is the shortest to write */
+function findOrigin(state: State, style: BikeStyle): Origin {
+  const presets = presetsOf(style);
+  const { preset } = state.bikes[style];
+  const origins = [undefined, ...presets].flatMap((p, index) => {
+    // The name of a preset cannot come from another one
+    if (preset && p?.name !== preset) return [];
+    const io = new Writer();
+    codeBike(io, structuredClone(state), style, index);
+    return { index, misses: io.misses, size: io.finish() };
+  });
+  return origins.reduce((a, b) =>
+    b.misses < a.misses || (b.misses === a.misses && b.size < a.size) ? b : a,
+  );
+}
+
+const VIEWS: ViewName[] = [
+  "bike",
+  "side",
+  "front",
+  "rear",
+  "drivetrain",
+  "sprocket",
+  "derailleur",
+];
+/** The last one is for a point which is not the target of a view */
+const TARGET_WEIGHTS = [6, 1, 1, 1, 2, 1, 1, 8];
+/** The last ones are for a free camera, and for other views */
+const VIEW_WEIGHTS = [8, 1, 1, 1, 1, 1, 1, 6, 1];
+const FREE = VIEWS.length;
+/** Limits of the target of the camera, mm */
+const TARGET_BOX = [
+  [-1500, 1500],
+  [-500, 1500],
+  [-1000, 1000],
+];
+
+/** Within half a degree, 2% of the size, 1% of the image */
+function codeFreeView(io: Coder, view: FreeView): FreeView {
+  const turn = ((Math.round(view.yaw) % 360) + 360) % 360;
+  const yaw = io.digit(turn, 360);
+  const pitch = codeNumber(io, view.pitch, 0, 90);
+  const zoom = codeNumber(io, view.zoom * 16, -120, 40) / 16;
+  const named =
+    typeof view.target === "string" ? VIEWS.indexOf(view.target) : FREE;
+  const picked = io.pick(named, TARGET_WEIGHTS);
+  if (picked < FREE) return { yaw, pitch, zoom, target: VIEWS[picked] };
+  const point = typeof view.target === "string" ? [0, 0, 0] : view.target;
+  // The closer the camera, the finer the steps
+  const step = Math.max(1, Math.round(20 / 2 ** zoom));
+  const target = TARGET_BOX.map(([min, max], i) => {
+    const count = Math.ceil((max - min) / step);
+    const index = Math.round((point[i] - min) / step);
+    return (
+      min + step * io.digit(Math.min(Math.max(index, 0), count), count + 1)
+    );
+  });
+  return { yaw, pitch, zoom, target: target as [number, number, number] };
+}
+
+function codeView(io: Coder, view: SharedView): SharedView {
+  const named = typeof view === "string";
+  const picked = io.pick(named ? VIEWS.indexOf(view) : FREE, VIEW_WEIGHTS);
+  check(picked <= FREE);
+  if (picked < FREE) return VIEWS[picked];
+  const free = { yaw: 0, pitch: 0, zoom: 0, target: VIEWS[0] };
+  return codeFreeView(io, named ? free : view);
+}
+
+function codeSettings(io: Coder, state: State): void {
+  const start = createState();
+  codeFields(io, [
+    field(state, "rpm", () => start.rpm, numeric(-120, 120)),
+    field(state, "timeScale", () => start.timeScale, numeric(0, 200, 2)),
+    ...(["paused", "frame", "wheels", "debug", "followPin"] as const).map(
+      (key) => flip(state, key, start[key]),
+    ),
+  ]);
+}
+
+const ORDERS = ["best", "gears", "parts", "skids"] as const;
+
+function codeFinder(io: Coder, finder: FinderState): void {
+  const { wishes } = finder;
+  const start = createFinderState().wishes;
+  const range = (
+    key: "ratio" | "cog" | "chainring" | "chainLinks",
+    ...limits: [min: number, max: number, step?: number]
+  ): Field[] =>
+    ([0, 1] as const).map((end) =>
+      field(
+        wishes[key] as Range,
+        end,
+        () => start[key][end],
+        numeric(...limits),
+      ),
+    );
+  codeFields(io, [
+    ...range("ratio", 1.5, 5, 0.1),
+    ...range("cog", 10, 25),
+    ...range("chainring", 28, 70),
+    ...range("chainLinks", 80, 130),
+    field(wishes, "wear", () => start.wear, numeric(0, 2, 0.05)),
+    field(wishes, "count", () => start.count, numeric(1, 3)),
+    flip(wishes, "halfLink", start.halfLink),
+    field(
+      wishes,
+      "order",
+      () => start.order,
+      (io, order) => ORDERS[io.digit(ORDERS.indexOf(order), 4)],
+    ),
+  ]);
+  finder.open = io.pick(finder.open ? 1 : 0, [15, 1]) === 1;
+}
+
+/** Fills shared when reading. What is rarely changed comes last: it is free */
+function codeShared(
+  io: Coder,
+  shared: Shared,
+  origins: Record<BikeStyle, Origin>,
+): void {
+  const { state, finder } = shared;
+  state.style = io.pick(state.style === "track" ? 0 : 1, [1, 1])
+    ? "road"
+    : "track";
+  codeBike(io, state, state.style, origins[state.style].index);
+  // The camera which follows the chain moves by itself
+  shared.view = codeView(io, state.followPin ? "bike" : shared.view);
+  codeSettings(io, state);
+  codeFinder(io, finder);
+  const hidden = state.style === "track" ? "road" : "track";
+  const { index, size } = origins[hidden];
+  if (io.pick(size ? 1 : 0, [15, 1])) codeBike(io, state, hidden, index);
+}
+
+/** Letters and digits; empty for the default state */
+export function encode(shared: Shared): string {
+  const { state } = shared;
+  const io = new Writer();
+  codeShared(io, structuredClone(shared), {
+    track: findOrigin(state, "track"),
+    road: findOrigin(state, "road"),
+  });
+  return toText(io.finish());
+}
+
+/** null when the text is not the one of a state */
+export function decode(text: string): Shared | null {
+  const value = fromText(text);
+  if (value === null) return null;
+  const io = new Reader(value);
+  const shared: Shared = {
+    state: createState(),
+    view: "bike",
+    finder: createFinderState(),
+  };
+  const origin: Origin = { index: 0, misses: 0, size: 0n };
+  try {
+    codeShared(io, shared, { track: origin, road: origin });
+  } catch {
+    return null;
+  }
+  return io.rest === 0n ? shared : null;
+}

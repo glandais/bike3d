@@ -128,6 +128,27 @@ button.primary:hover {
   background: none;
 }
 
+#share {
+  margin-left: auto;
+  padding: 3px 8px;
+}
+
+#panel header #fold {
+  padding: 5px 2px;
+}
+
+#notice {
+  position: fixed;
+  z-index: 3;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #1a2126;
+  color: #fff;
+}
+
 .segmented {
   display: flex;
   padding: 2px;
@@ -138,7 +159,7 @@ button.primary:hover {
 .segmented button {
   border: 0;
   background: none;
-  padding: 3px 12px;
+  padding: 3px 10px;
 }
 
 .segmented button[aria-pressed="true"] {

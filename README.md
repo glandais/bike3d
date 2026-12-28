@@ -49,6 +49,13 @@ work with a single chain. A click puts a gear on the bike.
 
 ![Chainring finder](docs/finder.jpg)
 
+### Sharing
+
+The address of the page always describes what is shown: bike, drivetrain, gear,
+camera, display and finder. **Share** copies it. Only what differs from the
+closest known bike is written, so a link is short: `#A` is a Specialized Tarmac,
+and the default bike needs nothing.
+
 ## Controls
 
 | Action                    | Control                                           |
@@ -86,6 +93,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
   875 Madison RS; `sculpt.ts` makes the forged and moulded ones from distance
   fields
 - `src/view/`: studio, camera
+- `src/share/`: state of the site in a link; the links already shared have to stay
+  valid
 - `src/main.ts`, `src/state.ts`, `src/ui/`: state and controls
 
 Pushes to `main` are tested, then deployed on GitHub Pages by

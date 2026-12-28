@@ -11,6 +11,22 @@ export type ViewName =
   | "sprocket"
   | "derailleur";
 
+/** A camera moved by the user */
+export interface FreeView {
+  /** Horizontal angle, in degrees: 0 is facing the drive side */
+  yaw: number;
+  pitch: number;
+  /**
+   * How many times closer than the whole bike, as a power of 2: it does not
+   * depend on the size of the screen
+   */
+  zoom: number;
+  /** The one of a view, or a point of the scene, mm */
+  target: ViewName | [x: number, y: number, z: number];
+}
+
+export type SharedView = ViewName | FreeView;
+
 /** What the views are centred on, in the axes of the scene */
 export interface Landmarks {
   /** Of the rear wheel */
@@ -99,6 +115,19 @@ function getFraming(view: ViewName, landmarks: Landmarks): Framing {
       };
   }
 }
+
+const VIEWS: ViewName[] = [
+  "bike",
+  "side",
+  "front",
+  "rear",
+  "drivetrain",
+  "sprocket",
+  "derailleur",
+];
+
+/** Width and height which are seen with a zoom of 0, mm */
+const WHOLE = [1880, 1180] as const;
 
 /** Duration of the move between two views, in ms */
 const TRANSITION = 700;
@@ -193,6 +222,44 @@ export class BikeCamera {
       this.transition = null;
       this.place(to);
     }
+  }
+
+  /** What restore needs to show the same thing, maybe on another screen */
+  get shared(): SharedView {
+    if (this.view) return this.view;
+    if (this.followed) return "bike";
+    const { target, yaw, pitch, distance } =
+      this.transition?.to ?? this.placement(0);
+    const named = VIEWS.find(
+      (view) =>
+        getFraming(view, this.landmarks).target.distanceTo(target) < 0.5,
+    );
+    return {
+      yaw: THREE.MathUtils.radToDeg(yaw),
+      pitch: THREE.MathUtils.radToDeg(pitch),
+      zoom: Math.log2(this.getDistance(...WHOLE) / distance),
+      target: named ?? target.toArray(),
+    };
+  }
+
+  restore(shared: SharedView): void {
+    this.followed = null;
+    if (typeof shared === "string") {
+      this.setView(shared, false);
+      return;
+    }
+    const { yaw, pitch, zoom, target } = shared;
+    this.view = null;
+    this.transition = null;
+    this.place({
+      target:
+        typeof target === "string"
+          ? getFraming(target, this.landmarks).target
+          : v3(...target),
+      yaw: THREE.MathUtils.degToRad(yaw),
+      pitch: THREE.MathUtils.degToRad(pitch),
+      distance: this.getDistance(...WHOLE) / 2 ** zoom,
+    });
   }
 
   /** Turns around another point, seen from the same direction */

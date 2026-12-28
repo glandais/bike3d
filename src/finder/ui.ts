@@ -10,6 +10,7 @@ import {
   wantedGears,
   type Order,
 } from "./describe.ts";
+import { createFinderState, type FinderState, type Wishes } from "./wishes.ts";
 import type { ChainringsCombo, FinderInputs, ValidCog } from "./types.ts";
 
 /** Results shown at once */
@@ -26,9 +27,6 @@ interface RangeConfig {
   min: number;
   max: number;
   step: number;
-  /** Default values */
-  from: number;
-  to: number;
 }
 
 const RANGES: RangeConfig[] = [
@@ -38,8 +36,6 @@ const RANGES: RangeConfig[] = [
     min: 350,
     max: 450,
     step: 1,
-    from: 392,
-    to: 412,
   },
   {
     name: "ratio",
@@ -47,8 +43,6 @@ const RANGES: RangeConfig[] = [
     min: 1.5,
     max: 5,
     step: 0.1,
-    from: 2.6,
-    to: 3.4,
   },
   {
     name: "cog",
@@ -56,8 +50,6 @@ const RANGES: RangeConfig[] = [
     min: 10,
     max: 25,
     step: 1,
-    from: 13,
-    to: 21,
   },
   {
     name: "chainring",
@@ -65,8 +57,6 @@ const RANGES: RangeConfig[] = [
     min: 28,
     max: 70,
     step: 1,
-    from: 46,
-    to: 55,
   },
   {
     name: "chainLinks",
@@ -74,8 +64,6 @@ const RANGES: RangeConfig[] = [
     min: 80,
     max: 130,
     step: 1,
-    from: 80,
-    to: 130,
   },
 ];
 
@@ -98,7 +86,7 @@ export class FinderUi {
     [HTMLInputElement, HTMLInputElement]
   >();
   private readonly halfLink = create("input", { type: "checkbox" });
-  private readonly wear = create("input", { type: "number", value: "0.75" });
+  private readonly wear = create("input", { type: "number" });
   private readonly count = create("select");
   private readonly results = create("div", { className: "results" });
   private readonly criteria = create("details", { open: true });
@@ -120,16 +108,16 @@ export class FinderUi {
     this.apply = apply;
 
     const form = create("form");
-    for (const { name, label, min, max, step, from, to } of RANGES) {
-      const input = (value: number, end: string) => {
+    for (const { name, label, min, max, step } of RANGES) {
+      const input = (end: string) => {
         const field = create("input", { type: "number", required: true });
-        Object.assign(field, { min, max, step, value });
+        Object.assign(field, { min, max, step });
         field.setAttribute("aria-label", `${label}, ${end}`);
         return field;
       };
       const inputs: [HTMLInputElement, HTMLInputElement] = [
-        input(from, "min"),
-        input(to, "max"),
+        input("min"),
+        input("max"),
       ];
       this.ranges.set(name, inputs);
       form.append(
@@ -139,7 +127,6 @@ export class FinderUi {
     }
     Object.assign(this.wear, { min: 0, max: 2, step: 0.05, required: true });
     for (const n of [1, 2, 3]) this.count.add(new Option(String(n)));
-    this.count.value = "2";
     const row = (label: string, field: HTMLElement) =>
       form.append(create("label", { className: "row" }, label, field));
     row("Chain changed at a wear of (%)", this.wear);
@@ -182,6 +169,7 @@ export class FinderUi {
     for (const [value, text] of Object.entries(ORDERS)) {
       this.order.add(new Option(text, value));
     }
+    this.wishes = createFinderState().wishes;
     this.order.addEventListener("change", () => this.show(PAGE));
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") this.toggle(false);
@@ -191,6 +179,50 @@ export class FinderUi {
   toggle(open = this.element.hidden === true): void {
     this.element.hidden = !open;
     if (open && !this.results.hasChildNodes()) this.search();
+  }
+
+  get state(): FinderState {
+    return { open: !this.element.hidden, wishes: this.wishes };
+  }
+
+  restore({ open, wishes }: FinderState): void {
+    this.wishes = wishes;
+    this.results.replaceChildren();
+    this.toggle(open);
+  }
+
+  private get wishes(): Wishes {
+    const defaults = createFinderState().wishes;
+    // A field may be empty while it is edited
+    const read = (input: HTMLInputElement, other: number) =>
+      input.validity.valid ? input.valueAsNumber : other;
+    const range = (name: keyof typeof defaults & RangeName) => {
+      const [min, max] = this.ranges.get(name)!;
+      const [from, to] = defaults[name];
+      return [read(min, from), read(max, to)] as [number, number];
+    };
+    return {
+      ratio: range("ratio"),
+      cog: range("cog"),
+      chainring: range("chainring"),
+      chainLinks: range("chainLinks"),
+      wear: read(this.wear, defaults.wear),
+      count: Number(this.count.value),
+      halfLink: this.halfLink.checked,
+      order: this.order.value as Order,
+    };
+  }
+
+  private set wishes(wishes: Wishes) {
+    for (const name of ["ratio", "cog", "chainring", "chainLinks"] as const) {
+      this.ranges.get(name)!.forEach((input, end) => {
+        input.valueAsNumber = wishes[name][end];
+      });
+    }
+    this.wear.valueAsNumber = wishes.wear;
+    this.count.value = String(wishes.count);
+    this.halfLink.checked = wishes.halfLink;
+    this.order.value = wishes.order;
   }
 
   /** Follows the track ends of the bike */

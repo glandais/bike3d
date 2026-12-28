@@ -10,7 +10,8 @@ import {
 } from "./geometry.ts";
 import { prepareCarbon } from "./bike/road/prepare.ts";
 import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
-import { PRESETS, fitChain, slotAround } from "./presets.ts";
+import { PRESETS, startState } from "./presets.ts";
+import { decode, encode, type Shared } from "./share/share.ts";
 import { computeSkidPatches } from "./sim/chain.ts";
 import { FixedDrive } from "./sim/fixed.ts";
 import { RoadDrive } from "./sim/road/drive.ts";
@@ -40,6 +41,10 @@ const MIN_SLOT = 2;
 const MAX_FRAME = 100;
 /** Between two values on the GPS computer, ms */
 const GPS_PERIOD = 500;
+/** Between two updates of the address, ms; Safari refuses more than 3 per s */
+const ADDRESS_PERIOD = 1000;
+/** How long the result of the copy of the link is shown, ms */
+const NOTICE = 2500;
 
 interface GeometryOptions {
   step?: number;
@@ -47,7 +52,10 @@ interface GeometryOptions {
   only?: BikeStyle;
 }
 
-let state: State = createState();
+const readAddress = () => decode(location.hash.slice(1));
+
+const opened = readAddress();
+let state: State = opened?.state ?? createState();
 let geometry: BikeGeometry;
 const fixed = new FixedDrive();
 const road = new RoadDrive();
@@ -55,6 +63,7 @@ const ride = new Ride();
 let parts: RoadParts;
 const viewer = new Viewer(byId("scene"));
 const refreshers: Refresh[] = [];
+let finder: FinderUi;
 
 const bike = () => state.bikes[state.style];
 const drive = () => (state.style === "track" ? fixed : road);
@@ -163,30 +172,22 @@ function showPresets(): void {
 
 /** Puts a real bike, with its drivetrain; an empty name restores the defaults */
 function applyPreset(name: string): void {
-  const defaults = createState();
+  const { style } = state;
   const preset = PRESETS.find((p) => p.name === name);
-  const { params, paint } = preset ?? defaults.bikes[state.style];
-  const model = preset?.model ?? "custom";
+  const start = startState(style, preset);
+  const { paint } = bike();
+  const { model } = start.bikes[style];
   // The paint which was chosen stays, but not the one of a real bike
-  if (preset?.paint || bike().model !== model) {
-    bike().paint = paint ?? defaults.bikes[state.style].paint;
-  }
-  Object.assign(bike(), { model, params: { ...params }, preset: name });
-  if (preset?.chainring && preset.sprocket) {
-    const { chainring, sprocket, slot } = preset;
-    const { links, chainstay } = fitChain(
-      chainring,
-      sprocket,
-      slot ? (slot.min + slot.max) / 2 : params.chainStay,
-    );
-    Object.assign(state, { chainring, sprocket, links, wear: 0 });
-    bike().params.chainStay = chainstay;
-    state.slot = slot ? { ...slot } : slotAround(params.chainStay);
-  } else if (state.style === "track") {
-    const { chainring, sprocket, links, wear, slot } = defaults;
+  const kept = !preset?.paint && bike().model === model;
+  state.bikes[style] = start.bikes[style];
+  if (kept) bike().paint = paint;
+  if (style === "track") {
+    const { chainring, sprocket, links, wear, slot } = start;
     Object.assign(state, { chainring, sprocket, links, wear, slot });
   } else {
-    Object.assign(state.road, preset?.drivetrain ?? defaults.road);
+    const { groupset, rings, cassette } = start.road;
+    Object.assign(state.road, { groupset, rings, cassette });
+    if (!preset) Object.assign(state.road, start.road);
     fitGear();
   }
   restart();
@@ -218,6 +219,50 @@ function restart(): void {
   refresh();
   update();
   viewer.invalidate();
+}
+
+/** Another state, from a standstill */
+function start(next: State): void {
+  state = next;
+  fixed.reset();
+  restart();
+  road.reset();
+  ride.reset();
+  road.launch(state.rpm);
+}
+
+/** The part of a link which is not in the state */
+function showShared({ view, finder: asked }: Shared): void {
+  viewer.restoreView(view);
+  finder.restore(asked);
+}
+
+/** Code of the state in the address */
+let address = location.hash.slice(1);
+
+/** The address always gives the current state: to reload, copy or bookmark */
+function updateAddress(): void {
+  const code = encode({ state, view: viewer.view, finder: finder.state });
+  if (code === address) return;
+  address = code;
+  const { pathname, search } = location;
+  history.replaceState(null, "", pathname + search + (code && `#${code}`));
+}
+
+let noticeTimer = 0;
+
+async function share(): Promise<void> {
+  updateAddress();
+  const notice = byId("notice");
+  try {
+    await navigator.clipboard.writeText(location.href);
+    notice.textContent = "Link copied";
+  } catch {
+    notice.textContent = "Copy the address of this page to share it";
+  }
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => (notice.hidden = true), NOTICE);
 }
 
 function setupControls(): void {
@@ -454,7 +499,7 @@ function setupControls(): void {
     refresh();
   };
 
-  const finder = new FinderUi(
+  finder = new FinderUi(
     byId("finder"),
     () => geometry.wheelRadius,
     (found) => {
@@ -481,14 +526,10 @@ function setupControls(): void {
     restart();
   });
   byId("reset").addEventListener("click", () => {
-    state = createState(state.style);
-    fixed.reset();
     viewer.setView("bike");
-    restart();
-    road.reset();
-    ride.reset();
-    road.launch(state.rpm);
+    start(createState(state.style));
   });
+  byId("share").addEventListener("click", () => void share());
   for (const button of document.querySelectorAll<HTMLElement>("[data-style]")) {
     button.addEventListener("click", () => {
       state.style = button.dataset.style as BikeStyle;
@@ -633,4 +674,14 @@ restart();
 road.launch(state.rpm);
 prepareCarbon();
 setupPanels((left, right) => viewer.setInsets(left, right));
+if (opened) showShared(opened);
+setInterval(updateAddress, ADDRESS_PERIOD);
+// Another link was put in the address of the page
+window.addEventListener("hashchange", () => {
+  const shared = readAddress();
+  if (!shared) return;
+  address = location.hash.slice(1);
+  start(shared.state);
+  showShared(shared);
+});
 requestAnimationFrame(frame);
