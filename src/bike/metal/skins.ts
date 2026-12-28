@@ -74,6 +74,8 @@ export interface MetalShape {
     open: [top: number, bottom: number];
     /** Outline between them, from the axle at the front of the slot */
     outline: Pair[];
+    /** Holes through it, from there too */
+    windows?: Pair[][];
     /** Half thickness */
     half: number;
     /** Half height of the steel plate in it, 0: only a slot */
@@ -180,6 +182,7 @@ function trackEnd(
     insert,
     edge = 1.5,
     fillet = 3,
+    windows = [],
   } = shape.trackEnd;
   const both = melt(
     fillet,
@@ -216,7 +219,22 @@ function trackEnd(
   );
   const xs = outline.map(([x]) => x);
   return mouldTrackEnd({
-    solid: carve(0.7, melt(fillet, plate, both), slab(hole, 20, 100, 0.1)),
+    solid: carve(
+      0.7,
+      melt(fillet, plate, both),
+      slab(hole, 20, 100, 0.1),
+      ...windows.map((points) =>
+        slab(
+          polygonField(
+            points.map(([x, y]): Pair => [travel + x, y]),
+            1,
+          ),
+          20,
+          100,
+          0.1,
+        ),
+      ),
+    ),
     stays: both,
     beyond: (x, y) =>
       Math.max(

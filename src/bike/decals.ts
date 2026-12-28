@@ -91,19 +91,24 @@ export function decal(
   return print(label, surface, height, height * label.aspect);
 }
 
+interface MeshSize {
+  columns?: number;
+  rows?: number;
+}
+
 /**
- * Prints a drawing on a surface, stretched when a width is given; rows: of the
- * mesh, for a drawing which goes around the edges of a tube
+ * Prints a drawing on a surface, stretched when a width is given; mesh:
+ * finer one, for a drawing which goes around a tube
  */
 export function artwork(
   drawing: Drawing,
   surface: (along: number, above: number) => THREE.Vector3,
   height: number,
   width = height * drawing.aspect,
-  rows?: number,
+  mesh: MeshSize = {},
 ): THREE.Mesh {
   const label = getLabel(`drawing ${drawing.name}`, () => drawLabel(drawing));
-  return print(label, surface, height, width, rows);
+  return print(label, surface, height, width, mesh);
 }
 
 function print(
@@ -111,15 +116,13 @@ function print(
   surface: (along: number, above: number) => THREE.Vector3,
   height: number,
   width: number,
-  // Tall ones follow the round edges of the tubes
-  rows = Math.max(8, Math.ceil(height / 2)),
+  {
+    columns = Math.ceil((width / height) * 6),
+    // Tall ones follow the round edges of the tubes
+    rows = Math.max(8, Math.ceil(height / 2)),
+  }: MeshSize = {},
 ): THREE.Mesh {
-  const geometry = new THREE.PlaneGeometry(
-    width,
-    height,
-    Math.ceil((width / height) * 6),
-    rows,
-  );
+  const geometry = new THREE.PlaneGeometry(width, height, columns, rows);
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const p = surface(position.getX(i), position.getY(i));

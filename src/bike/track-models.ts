@@ -1,4 +1,5 @@
 import type { BikeModel } from "../state.ts";
+import { BIG_BLOCK_MODEL } from "./allcity/model.ts";
 import { TIPO_PISTA_MODEL } from "./cinelli/model.ts";
 import { LANGSTER_MODEL } from "./langster/model.ts";
 import { createLookCockpit } from "./look/cockpit.ts";
@@ -23,4 +24,5 @@ export const TRACK_MODELS: Record<Exclude<BikeModel, "custom">, TrackModel> = {
   },
   langster: LANGSTER_MODEL,
   "tipo-pista": TIPO_PISTA_MODEL,
+  "big-block": BIG_BLOCK_MODEL,
 };

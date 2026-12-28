@@ -50,6 +50,19 @@ export const tapered =
     return Math.max(side, dx);
   };
 
+/** Slope of the extension, from the steerer to the bar */
+const slopeOf = (g: BikeGeometry, { lean }: StemShape) =>
+  Math.atan2(g.steerNormal.y, g.steerNormal.x) - THREE.MathUtils.degToRad(lean);
+
+/** Middle of the bar, in the stem */
+export function stemBar(g: BikeGeometry, shape: StemShape): THREE.Vector3 {
+  const slope = slopeOf(g, shape);
+  return at(along(g.s, g.steerAxis, -shape.base - shape.half)).addScaledVector(
+    v3(Math.cos(slope), Math.sin(slope)),
+    shape.length,
+  );
+}
+
 /** Stem with four bolts on the bar and two on the steerer, and its top cap */
 export function createStem(
   m: Materials,
@@ -104,10 +117,10 @@ export function createStem(
 
   const group = new THREE.Group();
   const steerUp = v3(-g.steerAxis.x, -g.steerAxis.y);
-  const slope = Math.atan2(g.steerNormal.y, g.steerNormal.x) - lean;
+  const slope = slopeOf(g, shape);
   const dir = v3(Math.cos(slope), Math.sin(slope));
   const above = (s: number) => at(along(g.s, g.steerAxis, -s));
-  const bar = above(shape.base + half).addScaledVector(dir, length);
+  const bar = stemBar(g, shape);
   const stem = new THREE.Group();
   stem.position.copy(bar);
   stem.rotation.z = slope;

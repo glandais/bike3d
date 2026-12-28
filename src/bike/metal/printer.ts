@@ -49,7 +49,37 @@ export class Printer {
         (x, y) => onSurface(a + x, b + y * scale(x), [a + x, b]),
         height,
         width,
-        height > 15 ? 44 : undefined,
+        height > 15 ? { rows: 44 } : {},
+      ),
+    );
+  }
+
+  /**
+   * Bent around a tube, at a distance from its start. angle: the one of its
+   * middle, see Tube; up: 1 or -1, top of the drawing along the tube
+   */
+  around(
+    drawing: Drawing,
+    tube: Tube,
+    d: number,
+    angle: number,
+    [height, width]: [height: number, width: number],
+    up: number,
+  ): void {
+    const radius = tube.point(d / tube.length, angle).out.length();
+    this.group.add(
+      artwork(
+        drawing,
+        (x, y) => {
+          const { axis, out } = tube.point(
+            (d + up * y) / tube.length,
+            angle - (up * x) / radius,
+          );
+          return axis.add(out.setLength(out.length() + 0.15));
+        },
+        height,
+        width,
+        { columns: 28, rows: 12 },
       ),
     );
   }
@@ -84,8 +114,14 @@ export class Printer {
     {
       above = 0,
       left = "turned",
+      other = drawing,
       ...fit
-    }: Fit & { above?: number; left?: "turned" | "upside down" } = {},
+    }: Fit & {
+      above?: number;
+      left?: "turned" | "upside down";
+      /** Drawing on the left, when it differs */
+      other?: Drawing;
+    } = {},
   ): void {
     const place = (d: number) => {
       const p = tube.point(d / tube.length, 0).axis;
@@ -95,7 +131,10 @@ export class Printer {
     const dir = b.clone().sub(a).normalize();
     const up = v3(-dir.y, dir.x);
     const center = a.add(b).multiplyScalar(0.5).addScaledVector(up, above);
-    this.both(drawing, center, dir, [height, Math.abs(to - from)], left, fit);
+    this.both(drawing, center, dir, [height, Math.abs(to - from)], left, {
+      ...fit,
+      other,
+    });
   }
 
   /** On both sides of the bike, see sides */
@@ -105,13 +144,13 @@ export class Printer {
     dir: THREE.Vector3,
     size: [height: number, width?: number],
     left: "turned" | "upside down" = "turned",
-    { limit, scale }: Fit = {},
+    { limit, scale, other = drawing }: Fit & { other?: Drawing } = {},
   ): void {
     const up = v3(-dir.y, dir.x);
     this.print(drawing, center, [dir, up], size, { limit, scale });
     const [s, t] = left === "turned" ? [-1, 1] : [1, -1];
     this.print(
-      drawing,
+      other,
       center,
       [dir.clone().multiplyScalar(s), up.multiplyScalar(t)],
       size,

@@ -29,7 +29,8 @@ export function addTrackEnds(
   group: THREE.Group,
   travel: number,
   materials: Materials,
-  { puller = true, plates = "steel" as keyof Materials } = {},
+  /** puller: how far its screw goes beyond the plate, 0: none */
+  { puller = 26, plates = "steel" as keyof Materials } = {},
 ): void {
   const { steel, polished, black } = materials;
   const open = -SLOT_BEHIND;
@@ -66,7 +67,11 @@ export function addTrackEnds(
     if (!puller) continue;
     // Its screw pulls the axle, through the front of the plate
     const z = (side * (PLATE_Z[0] + PLATE_Z[1])) / 2;
-    addMesh(group, sweep(line(v3(3, 0, z), v3(front + 26, 0, z)), 1.9), steel);
+    addMesh(
+      group,
+      sweep(line(v3(3, 0, z), v3(front + puller, 0, z)), 1.9),
+      steel,
+    );
     addMesh(
       group,
       aligned(
@@ -80,7 +85,7 @@ export function addTrackEnds(
           [2, 3],
           [0, 3],
         ]),
-        v3(front + 25, 0, z),
+        v3(front + puller - 1, 0, z),
         v3(1),
       ),
       polished,

@@ -184,3 +184,50 @@ export function printTape(
     addMesh(group, geometry, material as THREE.Material);
   }
 }
+
+/** Rubber grips with a ring at both ends, or one at the inner end only */
+export function addGrips(
+  group: THREE.Group,
+  m: Materials,
+  bar: THREE.Vector3,
+  half: HalfBar,
+  {
+    length,
+    radius,
+    rings,
+  }: { length: number; radius: number; rings: 1 | 2 | 0 },
+): void {
+  for (const side of [1, -1]) {
+    const path = barPath(bar, half, side);
+    const step = path[0].distanceTo(path[1]);
+    const from = path.length - 1 - Math.round(length / step);
+    const [a, b] = [path[from], path[path.length - 1]];
+    const dir = b.clone().sub(a).normalize();
+    const add = (profile: [number, number][], material: THREE.Material) =>
+      addMesh(group, aligned(lathe(profile, 40), a.clone(), dir), material);
+    const [y0, y1] = [rings ? 9 : 0, length - (rings === 2 ? 9 : 0)];
+    // Ribs, which catch the light as the pattern of the real ones
+    const ribs = Math.round((y1 - y0 - 8) / 2.6);
+    const profile: [number, number][] = [
+      [0, y0],
+      [radius, y0 + 0.4],
+    ];
+    for (let i = 0; i <= ribs; i++) {
+      const y = y0 + 4 + (i * (y1 - y0 - 8)) / ribs;
+      profile.push([radius - 0.7, y - 0.8], [radius, y]);
+      profile.push([radius, y + 0.6]);
+    }
+    profile.push([radius, y1 - 1.6], [radius - 1.4, y1], [0, y1]);
+    add(profile, m.tape);
+    const ring = (y: number): [number, number][] => [
+      [0, y],
+      [radius + 0.4, y],
+      [radius + 1.2, y + 0.8],
+      [radius + 1.2, y + 8],
+      [radius + 0.4, y + 8.8],
+      [0, y + 8.8],
+    ];
+    if (rings) add(ring(0), m.anodized);
+    if (rings === 2) add(ring(length - 8.8), m.anodized);
+  }
+}

@@ -1,5 +1,6 @@
 import type { BikeGeometry } from "../geometry.ts";
 import type { BikeModel } from "../state.ts";
+import { BIG_BLOCK } from "./allcity/shape.ts";
 import { TIPO_PISTA } from "./cinelli/shape.ts";
 import { LANGSTER } from "./langster/shape.ts";
 import { computeLookSkins } from "./look/skins.ts";
@@ -22,6 +23,7 @@ const METAL: Record<
 > = {
   langster: LANGSTER,
   "tipo-pista": TIPO_PISTA,
+  "big-block": BIG_BLOCK,
 };
 
 export function skinsOf({ model, geometry, travel }: SkinRequest): Skins {

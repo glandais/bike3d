@@ -12,7 +12,12 @@ export interface AxleSlot {
 }
 
 /** What the frame and its cockpit look like; custom: the one of the style */
-export type BikeModel = "custom" | "look-875" | "langster" | "tipo-pista";
+export type BikeModel =
+  | "custom"
+  | "look-875"
+  | "langster"
+  | "tipo-pista"
+  | "big-block";
 
 export interface BikeState {
   model: BikeModel;

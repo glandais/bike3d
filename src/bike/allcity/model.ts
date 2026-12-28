@@ -1,0 +1,234 @@
+import * as THREE from "three";
+import type { BikeGeometry } from "../../geometry.ts";
+import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
+import {
+  type LeverShape,
+  addBrake,
+  addBridge,
+  addClip,
+  addHousing,
+  addLevers,
+  frontBrake,
+  leverCable,
+  rearBrake,
+} from "../metal/brakes.ts";
+import { addCrown } from "../metal/crown.ts";
+import { bladePoint } from "../metal/forks.ts";
+import { createMetalFrame } from "../metal/frame.ts";
+import { addCups } from "../metal/headset.ts";
+import type { TrackModel } from "../metal/model.ts";
+import {
+  type PostShape,
+  type SaddleShape,
+  clampPosition,
+  createMetalSaddle,
+  createPost,
+} from "../metal/seat.ts";
+import { type StemShape, createStem, stemBar, tapered } from "../metal/stem.ts";
+import { at, v3 } from "../shapes.ts";
+import { mergeMeshes } from "../tubes.ts";
+import { BADGE, SHIELD, TUBES, panels } from "./artwork.ts";
+import { BIG_BLOCK, FORK } from "./shape.ts";
+
+type Pair = [number, number];
+
+const POST: PostShape = {
+  radius: 13.6,
+  height: 672,
+  least: 95,
+  setback: 0,
+  head: [
+    [-20, -2],
+    [-20, -8],
+    [-11, -18],
+    [11, -18],
+    [20, -8],
+    [20, -2],
+  ],
+  top: -13,
+  bolts: [
+    { x: -15, from: 9, to: -13 },
+    { x: 15, from: 9, to: -13 },
+  ],
+  material: "crank",
+  bolt: "polished",
+};
+
+const SADDLE: SaddleShape = {
+  top: [
+    [-122, 50],
+    [-112, 60],
+    [-70, 53],
+    [-20, 50],
+    [60, 52],
+    [110, 50],
+    [140, 40],
+    [153, 24],
+  ],
+  bottom: [
+    [-122, 46],
+    [-100, 38],
+    [-60, 17],
+    [-38, 6],
+    [-10, 8],
+    [30, 22],
+    [80, 29],
+    [108, 23],
+    [153, 20],
+  ],
+  width: [
+    [-122, 52],
+    [-100, 70],
+    [-70, 71],
+    [-35, 52],
+    [0, 33],
+    [55, 23],
+    [110, 20],
+    [153, 16],
+  ],
+  rail: "polished",
+  marks: (saddle) => {
+    saddle.both(SHIELD, v3(-74, 37), v3(1), [16]);
+  },
+};
+
+const STEM: StemShape = {
+  length: 102,
+  lean: 6,
+  base: 52,
+  half: 21.5,
+  radius: 17.8,
+  extension: tapered([15.6, 14.6], [16.4, 16.4], 13),
+  face: 21,
+  bolts: [21, 14],
+};
+
+const BAR: HalfBar = [
+  [0, 0, 0],
+  [0, 0, 48],
+  [-3, 5, 72],
+  [-9, 17, 108],
+  [-16, 22, 138],
+  [-34, 23, 200],
+  [-68, 24, 302],
+];
+const LEVERS: LeverShape = { z: 172, reach: 92, drop: 32, blade: "polished" };
+
+function addBrakes(
+  group: THREE.Group,
+  m: Parameters<TrackModel["frame"]>[0],
+  g: BikeGeometry,
+  {
+    top,
+    seatStays,
+  }: Parameters<NonNullable<Parameters<typeof createMetalFrame>[4]["more"]>>[1],
+  axle: { x: number; y: number },
+): void {
+  const front = frontBrake(g, FORK.crown.below, FORK.crown.fore + 13);
+  const rear = rearBrake(seatStays, axle);
+  addBridge(group, m, rear.ends, rear.out);
+  addBrake(group, m, front, 12);
+  addBrake(group, m, rear);
+
+  const bar = stemBar(g, STEM);
+  const [right, left] = [1, -1].map((side) =>
+    leverCable(BAR, bar, LEVERS, side),
+  );
+  const head = at(g.s);
+  addHousing(group, m, [
+    left,
+    bar.clone().add(v3(36, -4, -94)),
+    bar.clone().add(v3(58, -62, -42)),
+    front.cable.clone().add(v3(20, 100, -2)),
+    front.cable.clone().add(v3(-6, 34)),
+    front.cable,
+  ]);
+  // Under the top tube
+  const under = (d: number) => {
+    const { axis, out } = top.point(d / top.length, -Math.PI / 2);
+    return axis.add(out).addScaledVector(out, 2.6 / out.length());
+  };
+  const end = top.length;
+  addHousing(group, m, [
+    right,
+    bar.clone().add(v3(24, 2, 84)),
+    bar.clone().add(v3(34, -34, 12)),
+    head.clone().add(v3(24, -22, -24)),
+    under(end - 70).add(v3(0, -6, -8)),
+    under(0.8 * end),
+    under(0.59 * end),
+    under(0.35 * end),
+    under(0.13 * end),
+    under(24).add(v3(0, -5, 14)),
+    rear.cable.clone().add(v3(26, 62, 2)),
+    rear.cable,
+  ]);
+  for (const d of [0.59 * end, 0.13 * end])
+    addClip(group, m, top, d, -Math.PI / 2);
+}
+
+/** All-City Big Block of 2021, black on black */
+export const BIG_BLOCK_MODEL: TrackModel = {
+  finish: { metalness: 0.35, roughness: 0.28 },
+  frame: (m, g, skins, travel) =>
+    createMetalFrame(m, g, skins, travel, {
+      shape: BIG_BLOCK,
+      post: POST.radius,
+      headset: (group) =>
+        addCups(group, g, m, {
+          radius: 21.6,
+          height: 14,
+          spacers: STEM.base,
+          text: "CANE CREEK",
+        }),
+      bolts: { seat: [145, 209], down: [], material: "polished" },
+      beads: { shape: { size: [2, 0.8], pitch: 2.4 } },
+      puller: 40,
+      marks: (
+        frame,
+        fork,
+        { head, seat, down, top, chainStays, seatStays },
+      ) => {
+        frame.around(BADGE, head, 0.5 * head.length, Math.PI / 2, [61, 38], -1);
+        frame.around(TUBES, seat, 425, -Math.PI / 2, [35, 31], 1);
+        for (const [tube, from, to, height, edges, brand] of [
+          [top, 0.24, 0.85, 30, [0.5, -0.5]],
+          [down, 0.32, 0.92, 33, [0.8, 0.8], [0.26, 0.64]],
+          [seat, 0.52, 0.86, 30, [0, 0.3]],
+          [chainStays[0], 0.28, 0.66, 23, [0.6, -0.6]],
+          [seatStays[0], 0.24, 0.62, 16, [0.6, 0.6]],
+        ] as [typeof top, number, number, number, Pair, Pair?][]) {
+          const length = (to - from) * tube.length;
+          const [right, left] = panels(length / height, edges, brand);
+          const ends: Pair = [from * tube.length, to * tube.length];
+          frame.sides(right, tube, ends, height, { other: left });
+        }
+
+        const blade = bladePoint(g, FORK, 1);
+        const flat = (d: number) => blade.at(d).setZ(0);
+        const dir = flat(225).sub(flat(95)).normalize();
+        const [right, left] = panels(130 / 29, [0.4, -0.4]);
+        fork.both(right, flat(160), dir, [29, 130], "turned", { other: left });
+      },
+      more: (group, tubes) => {
+        addCrown(group, g, m, FORK, { length: 20, point: 20, corners: 5 });
+        addBrakes(group, m, g, tubes, { x: 0.5 * travel, y: 0 });
+      },
+    }),
+  seatpost: (m, p, g) => createPost(m, p, g, POST),
+  cockpit: (m, g) => {
+    const { stem, bar } = createStem(m, g, STEM);
+    const parts = new THREE.Group();
+    addBar(parts, m, bar, {
+      half: BAR,
+      radius: 11.1,
+      taper: [46, 100],
+      bare: "crank",
+    });
+    addGrips(parts, m, bar, BAR, { length: 116, radius: 15.4, rings: 2 });
+    addLevers(parts, m, bar, BAR, LEVERS);
+    return new THREE.Group().add(stem, mergeMeshes(parts));
+  },
+  saddle: (m) => createMetalSaddle(m, SADDLE),
+  saddlePosition: (p, g) => clampPosition(p, g, POST),
+};

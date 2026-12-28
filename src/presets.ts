@@ -119,6 +119,9 @@ export const PRESETS: readonly Preset[] = [
     size: "55",
     year: 2021,
     style: "track",
+    model: "big-block",
+    paint: "#0c0d0f",
+    slot: { min: 390, max: 414 },
     chainring: 46,
     sprocket: 17,
     params: {

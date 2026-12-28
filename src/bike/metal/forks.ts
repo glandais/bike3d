@@ -99,3 +99,106 @@ export function unibodyFork(g: BikeGeometry, shape: UnibodyFork): Tube[] {
   );
   return [race, blades];
 }
+
+export interface CrownFork {
+  /** How far the blades are ahead of the steering axis at the crown */
+  ahead: number;
+  /** Then more and more, from there; by default straight to the axle */
+  rake?: Sizes;
+  /** Half distance between the blades at the crown, and at the axle */
+  spread: [crown: number, axle: number];
+  /** Half sizes of the blades, for a distance from the crown */
+  fore: Sizes;
+  lateral: Sizes;
+  /**
+   * Half sizes of the crown between them, its middle below the race, and how
+   * far its shoulders are below the top of its arch
+   */
+  crown: { fore: number; up: number; below: number; arch: number };
+  /** Radius of the seat of the headset */
+  race: number;
+}
+
+/** The blades stop that far above the axle, at their flat ends */
+const TIP = 21;
+
+/** Middle of a blade, at a distance from the crown along the steering axis */
+export function bladePoint(g: BikeGeometry, shape: CrownFork, side: number) {
+  const { ahead, rake, spread } = shape;
+  const fromCrown = { x: g.f.x - g.c.x, y: g.f.y - g.c.y };
+  const length = fromCrown.x * g.steerAxis.x + fromCrown.y * g.steerAxis.y;
+  const offset = fromCrown.x * g.steerNormal.x + fromCrown.y * g.steerNormal.y;
+  const last = rake?.at(-1);
+  const curve = rake && splined(...rake);
+  const shift = (d: number) => {
+    if (!curve || !last) return ahead + (offset - ahead) * (d / length);
+    // Any other rake keeps the same bend
+    return ahead + ((offset - ahead) / last[1]) * curve((d / length) * last[0]);
+  };
+  const at3 = (d: number) =>
+    at(
+      along(along(g.c, g.steerAxis, d), g.steerNormal, shift(d)),
+      side * (spread[0] + (spread[1] - spread[0]) * (d / length)),
+    );
+  return { at: at3, length };
+}
+
+/** Steel fork: two blades in a crown, see crown.ts for its lugs */
+export function crownFork(g: BikeGeometry, shape: CrownFork): Tube[] {
+  const { crown, spread, race } = shape;
+  const normal = v3(g.steerNormal.x, g.steerNormal.y, 0);
+  const blades = [1, -1].map((side) => {
+    const { at: point, length } = bladePoint(g, shape, side);
+    const [from, to] = [crown.below - 4, length - TIP];
+    const curve = curveThrough(
+      Array.from({ length: 12 }, (_, i) =>
+        point(from + ((to - from) * i) / 11),
+      ),
+    );
+    const sized = (sizes: Sizes) => {
+      const size = splined(...sizes);
+      return (t: number) => size(from + t * (to - from));
+    };
+    return new Tube(curve, {
+      side: normal,
+      width: sized(shape.fore),
+      up: sized(shape.lateral),
+      fillet: 3,
+      segments: 60,
+      radial: 32,
+      samples: 60,
+    });
+  });
+  const middle = along(
+    along(g.c, g.steerAxis, crown.below),
+    g.steerNormal,
+    0.6 * shape.ahead,
+  );
+  const z = spread[0] + 2;
+  // Arched above the tire, with its shoulders below
+  const arch = [-1, -0.55, 0, 0.55, 1].map((part) =>
+    at(along(middle, g.steerAxis, crown.arch * (part ** 2 - 0.6)), part * z),
+  );
+  const bridge = new Tube(curveThrough(arch), {
+    side: normal,
+    width: crown.fore,
+    up: crown.up,
+    exponent: 2.6,
+    fillet: 5,
+    segments: 30,
+    radial: 36,
+  });
+  const seat = new Tube(
+    curveThrough([at(g.c), at(along(g.c, g.steerAxis, crown.below))]),
+    {
+      side: v3(0, 0, 1),
+      width: race,
+      up: race,
+      fillet: 5,
+      open: [true, false],
+      segments: 8,
+      radial: 44,
+    },
+  );
+  return [seat, bridge, ...blades];
+}

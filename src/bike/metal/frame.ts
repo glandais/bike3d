@@ -28,6 +28,8 @@ export interface FrameParts {
   beads?: { shape: BeadShape; ends?: [chain: number, seat: number] };
   /** Hole for a brake in the crown: how far it is below, and ahead */
   brakeHole?: [below: number, ahead: number];
+  /** Length of the screws which pull the axle, ahead of the steel plates */
+  puller?: number;
   marks: (frame: Printer, fork: Printer, tubes: MetalTubes) => void;
   /** Anything else */
   more?: (group: THREE.Group, tubes: MetalTubes) => void;
@@ -59,7 +61,7 @@ export function createMetalFrame(
   const details = new THREE.Group();
   if (shape.trackEnd.insert) {
     addTrackEnds(details, travel, materials, {
-      puller: false,
+      puller: parts.puller ?? 0,
       plates: "brushed",
     });
   }
