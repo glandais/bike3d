@@ -189,6 +189,50 @@ test("the chain is on two cogs during a shift, and waits for the pedals", () => 
   assert.equal(drive.cassette.newest, 6);
 });
 
+test("the rear derailleur shifts several cogs at once", () => {
+  for (const [from, to, most] of [
+    [3, 6, 0.6],
+    [6, 3, 0.8],
+    [2, 7, 0.8],
+    [7, 2, 1.1],
+  ]) {
+    const { drive, parts } = createDrive("shimano-105", 1, from);
+    ride(drive, 0.5, 90);
+    drive.configure(geometry, parts, 1, to);
+    const seen = new Set<number>();
+    let time = 0;
+    while (drive.cassette.newest !== to && time < 5) {
+      ride(drive, FRAME / 2, 90);
+      seen.add(drive.cassette.newest);
+      time += FRAME;
+    }
+    assert.ok(time < most, `${from} to ${to}: ${time} s`);
+    // The chain does not stop on each cog. Short shifts may, if no gate comes
+    if (Math.abs(to - from) > 3) {
+      assert.ok(!seen.has(from) || seen.size <= Math.abs(to - from), [...seen].join());
+    }
+    ride(drive, 1, 90);
+    assert.equal(drive.shifting, false);
+    assert.equal(drive.slack, 0);
+  }
+});
+
+test("sweeps the whole cassette without breaking the chain", () => {
+  for (const { id } of GROUPSETS) {
+    for (const start of [0.1, 0.2, 0.3]) {
+      const { drive, parts } = createDrive(id, 0, 0);
+      const last = parts.cassette.length - 1;
+      ride(drive, start, 90);
+      for (const cog of [last, 0]) {
+        drive.configure(geometry, parts, 0, cog);
+        ride(drive, 4.5, 90);
+        assert.equal(drive.shifting, false, `${id} ${cog}`);
+        assert.equal(drive.slack, 0, `${id} ${cog}`);
+      }
+    }
+  }
+});
+
 test("coasts, and pedals backwards without turning the wheel", () => {
   const { drive } = createDrive();
   const speed = drive.pose.wheelSpeed;

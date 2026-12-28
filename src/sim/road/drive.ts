@@ -22,6 +22,8 @@ import type { RoadParts } from "./parts.ts";
 const FULL_TURN = 2 * Math.PI;
 /** Largest rotation of the cranks in a step, rad */
 const MAX_TURN = 0.04;
+/** Largest correction of that rotation at once, as a part of it */
+const MAX_FIX = 0.5;
 /** Weight of the chain, N/m */
 const CHAIN_WEIGHT = 1.8;
 /** Time for the rider to reach the wanted cadence without load, s */
@@ -35,6 +37,17 @@ export const FRONT_CAGE = 4.2;
 const RING_THICKNESS = 1.9;
 /** Sideways motion of a pin when the chain advances by one link, mm */
 const LATERAL = 4;
+/** Cogs between the rear derailleur and the arriving links, at most */
+const LEAD = 3;
+/** Part of the way to a sprocket from which the chain can catch it */
+const CAUGHT = 0.7;
+/** The same when it skips others: the pulley has to be out of the way */
+const SKIPPED = 0.95;
+/**
+ * Between the pitch circles of the guide pulley and of a caught cog, mm, seen
+ * from the side: the next cog is caught while the pulley is still beside it.
+ */
+const CLEARANCE = { next: -1, skipped: 4 };
 /** From the axle of the bottom bracket: how far back the front cage is */
 export const FRONT_CAGE_X = 38;
 
@@ -300,8 +313,10 @@ export class RoadDrive {
     const { pose, rings, cassette, parts, rear } = this;
     const toward = (from: number, to: number, most: number) =>
       from + Math.max(-most, Math.min(most, to - from));
-    // One cog at a time: the derailleur does not go ahead of the chain
-    const next = cassette.newest + Math.sign(this.cog - cassette.newest);
+    // Straight to the wanted cog: the chain follows, as far as it can bend
+    const next =
+      cassette.newest +
+      Math.max(-LEAD, Math.min(LEAD, this.cog - cassette.newest));
     const laterals = [rear.z, this.frontZ];
     rear.z = toward(rear.z, parts.cassette[next].z, parts.rearSpeed * dt);
     this.frontZ = toward(
@@ -335,7 +350,9 @@ export class RoadDrive {
         const done = before.cassette - cassette.rotation;
         const missing = pose.wheelSpeed * dt - done;
         if (Math.abs(missing) < 1e-6 || done <= 0) break;
-        const more = (missing * turned) / done;
+        // Right after the chain has left a cog, it may hardly have turned
+        const part = Math.max(-MAX_FIX, Math.min(MAX_FIX, missing / done));
+        const more = part * turned;
         rings.rotation -= more;
         cassette.rotation -= missing;
         turned += more;
@@ -379,12 +396,37 @@ export class RoadDrive {
     ] as const) {
       const current = stack.newest;
       if (current === wanted) continue;
-      const next = current + Math.sign(wanted - current);
-      const way = wheels[next].z - wheels[current].z;
-      if ((z - wheels[current].z) / way < 0.7) continue;
-      if (stack.engage(next, entry, old)) changed = true;
+      const way = Math.sign(wanted - current);
+      // The farthest sprocket in front of the derailleur, if a gate leads to it
+      for (let next = wanted; next !== current; next -= way) {
+        const from = wheels[next - way].z;
+        const skips = next !== current + way;
+        const reached = (z - from) / (wheels[next].z - from);
+        if (reached < (skips ? SKIPPED : CAUGHT)) continue;
+        if (skips && !stack.canSkipTo(next)) continue;
+        // Otherwise the cage turns first, while the chain leaves the last cog
+        if (
+          stack === cassette &&
+          (skips || stack.shifting) &&
+          !this.clears(wheels[next].teeth, skips)
+        ) {
+          continue;
+        }
+        if (!stack.engage(next, entry, old)) continue;
+        changed = true;
+        break;
+      }
     }
     return changed;
+  }
+
+  /** The guide pulley has room below a cog, before the cage has turned */
+  private clears(teeth: number, skips: boolean): boolean {
+    const { guide } = this.pulleys(this.rear.cageAngle);
+    const { center } = this.cassette;
+    const distance = Math.hypot(guide.x - center.x, guide.y - center.y);
+    const room = distance - guide.radius - pitchRadius(teeth);
+    return room > (skips ? CLEARANCE.skipped : CLEARANCE.next);
   }
 
   private upper(): Tangent {

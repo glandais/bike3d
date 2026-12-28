@@ -18,11 +18,18 @@ const FULL_TURN = 2 * Math.PI;
 const MAX_GATES = 4;
 /** Between a tooth and its roller at the other end of a ramp, mm */
 const MAX_MISFIT = 0.4;
+/** Sideways, for each link between two sprockets, mm */
+const MAX_SLANT = 4.2;
+/** Links added to bend less, at most: with more, they would sag into the teeth */
+const MAX_EXTRA = 1;
 
-export interface Sprocket {
+interface Wheel {
   teeth: number;
   /** Lateral position, mm */
   z: number;
+}
+
+export interface Sprocket extends Wheel {
   /** Angle of a roller seat, when the stack is at 0 */
   offset: number;
 }
@@ -41,13 +48,21 @@ export interface Gate {
  * Between two sprockets, the chain is tangent to the small one. The ramps are
  * where this is a whole number of links.
  */
-function crossing(a: number, b: number): { links: number; angle: number } {
-  const [ra, rb] = [pitchRadius(a), pitchRadius(b)];
+function crossing(
+  a: Wheel,
+  b: Wheel,
+): { links: number; extra: number; angle: number } {
+  const [ra, rb] = [pitchRadius(a.teeth), pitchRadius(b.teeth)];
   const tangent = Math.sqrt(Math.abs(ra * ra - rb * rb));
-  const links = Math.max(1, Math.round(tangent / PITCH));
+  const shortest = Math.max(1, Math.round(tangent / PITCH));
+  // Sprockets which are far from each other need more links, to bend less
+  const links = Math.max(
+    shortest,
+    Math.ceil(Math.abs(b.z - a.z) / MAX_SLANT - 1e-9),
+  );
   const chord = links * PITCH;
   const cos = (ra * ra + rb * rb - chord * chord) / (2 * ra * rb);
-  return { links, angle: Math.acos(cos) };
+  return { links, extra: links - shortest, angle: Math.acos(cos) };
 }
 
 /** Turns each sprocket so that the climbs to the bigger one are perfect */
@@ -56,7 +71,7 @@ export function align(
 ): Sprocket[] {
   let offset = 0;
   return wheels.map((wheel, i) => {
-    if (i > 0) offset += crossing(wheels[i - 1].teeth, wheel.teeth).angle;
+    if (i > 0) offset += crossing(wheels[i - 1], wheel).angle;
     offset %= FULL_TURN / wheel.teeth;
     return { ...wheel, offset };
   });
@@ -69,7 +84,7 @@ export function align(
  */
 export function findGates(from: Sprocket, to: Sprocket): Gate[] {
   const count = Math.min(Math.abs(from.teeth - to.teeth), MAX_GATES);
-  const { links, angle } = crossing(from.teeth, to.teeth);
+  const { links, angle } = crossing(from, to);
   const step = FULL_TURN / to.teeth;
   const candidates = Array.from({ length: from.teeth }, (_, i) => {
     const ahead = from.offset + (i * FULL_TURN) / from.teeth;
@@ -226,6 +241,13 @@ export class Stack {
             };
     });
     return best!;
+  }
+
+  /** The chain bends enough to go there without the sprockets in between */
+  canSkipTo(wheel: number): boolean {
+    const from = this.sprockets[this.newest];
+    const to = this.sprockets[wheel];
+    return crossing(from, to).extra <= MAX_EXTRA;
   }
 
   /**
