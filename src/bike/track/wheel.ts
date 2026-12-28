@@ -3,6 +3,7 @@ import { RIM_RADIUS } from "../../geometry.ts";
 import { arcDecal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import type { BrakeRim } from "../metal/calipers.ts";
+import { MotionBlur, type Rod } from "../motion.ts";
 import { v3 } from "../shapes.ts";
 import {
   addMesh,
@@ -119,7 +120,8 @@ function addTyre(
 function addSpokes(
   wheel: THREE.Group,
   { chrome, brass, steel }: Materials,
-): void {
+): Rod[] {
+  const rods: Rod[] = [];
   const polar = (r: number, a: number, z: number) =>
     v3(r * Math.cos(a), r * Math.sin(a), z);
   const deg = Math.PI / 180;
@@ -170,6 +172,12 @@ function addSpokes(
       neck,
     ];
     addMesh(wheel, sweep(path, SPOKE_RADIUS, { sides: 6 }), chrome);
+    const width = 2 * SPOKE_RADIUS;
+    rods.push(
+      { from: bent(1.5, lying), to: middle, width, color: chrome.color },
+      { from: middle, to: neck, width, color: chrome.color },
+      { from: neck, to: b, width: 3.9, color: brass.color },
+    );
     addMesh(
       wheel,
       sweep(line(neck, b, 4), (t) => (t < 0.3 ? [1.5, 1.5] : [1.95, 1.95]), {
@@ -198,6 +206,7 @@ function addSpokes(
     const seat = b.clone().addScaledVector(out, 0.3);
     addMesh(wheel, aligned(eyelet, seat, out.negate()), steel);
   }
+  return rods;
 }
 
 /** High flange hub: thin barrel, cut-out flanges and dust caps */
@@ -264,7 +273,7 @@ function addHub(wheel: THREE.Group, materials: Materials): void {
 }
 
 /** Valve with its nut and its cap, square to the rim */
-function addValve(wheel: THREE.Group, materials: Materials): void {
+function addValve(wheel: THREE.Group, materials: Materials): Rod {
   const { brass, chrome } = materials;
   const a = Math.PI / SPOKES;
   const out = v3(-Math.cos(a), -Math.sin(a));
@@ -305,6 +314,9 @@ function addValve(wheel: THREE.Group, materials: Materials): void {
     ],
     brass,
   );
+  const from = out.clone().multiplyScalar(34 - RIM_INSIDE);
+  const to = out.clone().multiplyScalar(-RIM_INSIDE);
+  return { from, to, width: 5.5, color: chrome.color };
 }
 
 function addTexts(wheel: THREE.Group, tyreSize: Tyre): void {
@@ -345,9 +357,14 @@ export function createTrackWheel(
     lathe([...half.slice(0, -1), ...other.reverse()], SEGMENTS),
     materials.silver,
   );
-  addSpokes(wheel, materials);
   addHub(wheel, materials);
-  addValve(wheel, materials);
   addTexts(wheel, tyre);
-  return mergeMeshes(wheel);
+  mergeMeshes(wheel);
+  // Apart: they are blurred when the wheel turns
+  const sharp = new THREE.Group();
+  const rods = addSpokes(sharp, materials);
+  rods.push(addValve(sharp, materials));
+  wheel.add(mergeMeshes(sharp));
+  new MotionBlur(wheel, rods, [sharp]);
+  return wheel;
 }

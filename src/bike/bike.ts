@@ -21,6 +21,7 @@ import type { RoadParts } from "../sim/road/parts.ts";
 import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
+import { MotionBlur } from "./motion.ts";
 import type { RoadModel } from "./road-model.ts";
 import {
   createHandlebar,
@@ -510,6 +511,7 @@ export class Bike extends THREE.Group {
 
   /** What is shown, where it is, by layer of a drawing */
   solids(): Solid[] {
+    this.blur(0);
     return [
       ...[this.frame, this.rearPads].flatMap((o) => solidsOf("FRAME", o)),
       ...[this.seatpost, this.saddle, this.cockpit, this.cables].flatMap((o) =>
@@ -532,6 +534,7 @@ export class Bike extends THREE.Group {
 
   /** A copy of what is shown, for a glTF file */
   model(name: string): THREE.Group {
+    this.blur(0);
     const parts: [string, THREE.Object3D][] = [
       ["Frame", this.frame],
       ["Rear brake pads", this.rearPads],
@@ -572,11 +575,24 @@ export class Bike extends THREE.Group {
     return raycaster.intersectObjects(meshes, false)[0]?.point ?? null;
   }
 
-  /** Moves the parts; returns the distance covered by the bike, in mm */
+  /** angle: turned by the wheels since the last image */
+  private blur(angle: number): void {
+    for (const wheel of [this.frontWheel, this.rearWheel]) {
+      wheel.traverse((o) => {
+        if (o instanceof MotionBlur) o.show(angle);
+      });
+    }
+  }
+
+  /**
+   * Moves the parts; returns the distance covered by the bike, in mm. moving:
+   * its wheels are blurred.
+   */
   move(
     pose: DrivetrainPose,
     derailleurs: Derailleurs,
     display: Display,
+    moving: boolean,
   ): number {
     const { spec } = this;
     if (!spec) return 0;
@@ -601,6 +617,7 @@ export class Bike extends THREE.Group {
     const forward = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.previousWheel = pose.wheel;
     this.frontWheel.rotation.z -= forward;
+    this.blur(moving ? forward : 0);
 
     const { width, flatTop } = spec.parts.chain;
     const flat = style === "road" && flatTop;

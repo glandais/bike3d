@@ -3,6 +3,7 @@ import { RIM_RADIUS } from "../../geometry.ts";
 import { arcDecal, artwork, decal, type Drawing } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import type { BrakeRim } from "../metal/calipers.ts";
+import { MotionBlur, type Rod } from "../motion.ts";
 import {
   Part,
   bar,
@@ -237,7 +238,8 @@ export const ROAD_BRAKE_RIM: BrakeRim = {
   half: halfOf(ROAD_RIM),
 };
 
-export function addRim(part: Part, m: Materials, rim: Rim) {
+/** Returns its valve */
+export function addRim(part: Part, m: Materials, rim: Rim): THREE.Mesh {
   const rimDepth = halfOf(rim);
   const half = [...rim.profile, ...rim.inside];
   const profile: [number, number][] = [
@@ -283,14 +285,25 @@ export function addRim(part: Part, m: Materials, rim: Rim) {
   );
   valve.position.y = rim.inner + 0.6;
   valve.rotation.x = Math.PI / 2;
+  return valve;
 }
 
+/** With the valve, they are blurred when the wheel turns */
 export function addSpokes(
   part: Part,
   m: Materials,
   { flanges, spokes }: SpokedHub,
   rim: Rim,
+  valve: THREE.Mesh,
 ) {
+  const rods: Rod[] = [
+    {
+      from: v3(0, rim.inner - 32),
+      to: v3(0, rim.inner),
+      width: 5.5,
+      color: m.black.color,
+    },
+  ];
   const ends: THREE.Matrix4[] = [];
   const blades: THREE.Matrix4[] = [];
   const nipples: THREE.Matrix4[] = [];
@@ -328,6 +341,10 @@ export function addSpokes(
     // Flat blade, seen by its edge from the front
     blades.push(rodMatrix(at(0.08), at(0.92), 1.25, 0.6));
     nipples.push(rodMatrix(at(0.945), nipple, 1.9));
+    rods.push(
+      { from: elbow, to: at(0.945), width: 2.3, color: m.spoke.color },
+      { from: at(0.945), to: nipple, width: 3.8, color: m.alloy.color },
+    );
     heads.push(
       rodMatrix(
         polar(radius, hole, z - out * (FLANGE_HALF + 1)),
@@ -342,11 +359,10 @@ export function addSpokes(
     );
   }
   const cylinder = () => new THREE.CylinderGeometry(1, 1, 1, 7);
-  part.add(
-    instanced(cylinder(), m.spoke, [...ends, ...blades]),
-    instanced(cylinder(), m.spoke, heads),
-    instanced(cylinder(), m.alloy, nipples),
-  );
+  const bars = instanced(cylinder(), m.spoke, [...ends, ...blades]);
+  const threads = instanced(cylinder(), m.alloy, nipples);
+  part.add(bars, instanced(cylinder(), m.spoke, heads), threads);
+  return { rods, sharp: [bars, threads, valve] };
 }
 
 function addHub(part: Part, m: Materials, hub: HubSpec) {
@@ -578,9 +594,10 @@ export function createRoadWheel(
     angles: [Math.PI / 2, -Math.PI / 2],
     bars: true,
   });
-  addRim(part, m, ROAD_RIM);
-  addSpokes(part, m, hub, ROAD_RIM);
+  const valve = addRim(part, m, ROAD_RIM);
+  const { rods, sharp } = addSpokes(part, m, hub, ROAD_RIM, valve);
   addHub(part, m, hub);
   if (rotor) addRotor(part, m, hub.rotorZ);
+  new MotionBlur(part, rods, sharp);
   return part;
 }

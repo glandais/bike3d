@@ -35,6 +35,8 @@ export class Viewer {
   /** Since something moved, ms */
   private still = 0;
   private focus = v3();
+  /** In the last image, which was blurred */
+  private moving = false;
   private dirty = true;
   /** The sliders may move several times per frame: built when drawn */
   private pending: BikeSpec | null = null;
@@ -226,6 +228,9 @@ export class Viewer {
       followed = pin.add(this.bike.position);
     }
     const viewMoved = this.camera.update(dt, followed, linkAngle);
+    // The wheels are sharp again once they stop
+    if (this.moving && !moving) this.dirty = true;
+    this.moving = moving;
     if ((still || !moving) && !viewMoved && !this.dirty) {
       this.still += dt;
       // The next bike needs the processor
@@ -237,7 +242,9 @@ export class Viewer {
     this.still = 0;
     this.dirty = false;
     this.studio.showWheels(display.wheels);
-    if (!still) this.studio.roll(this.bike.move(pose, derailleurs, display));
+    if (!still) {
+      this.studio.roll(this.bike.move(pose, derailleurs, display, moving));
+    }
     this.draw();
     this.exposure.restart();
     this.container.classList.add("ready");

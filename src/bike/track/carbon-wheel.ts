@@ -1,5 +1,6 @@
 import type { Materials } from "../materials.ts";
 import { decal } from "../decals.ts";
+import { MotionBlur } from "../motion.ts";
 import {
   FLANGE_EDGE,
   FLANGE_HALF,
@@ -170,8 +171,9 @@ export function createCarbonTrackWheel(
     ],
     angles: [0.2],
   });
-  addRim(part, m, RIM);
-  addSpokes(part, m, hub, RIM);
+  const valve = addRim(part, m, RIM);
+  const { rods, sharp } = addSpokes(part, m, hub, RIM, valve);
   addHub(part, m, hub, rear);
+  new MotionBlur(part, rods, sharp);
   return part;
 }
