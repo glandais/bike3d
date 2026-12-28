@@ -37,7 +37,7 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   // Long strips just above the ground and on the sides: they draw the edges of
   // the black parts, and tell the flat ones from what is behind them
   softBox(v3(0, -1.5, 13), 20, 0.9, 2.6);
-  softBox(v3(-13, 2, 3), 0.8, 9, 18);
+  softBox(v3(-13, 2, 3), 0.5, 9, 6);
   softBox(v3(13, 2, 1), 0.8, 9, 18);
   softBox(v3(-5, 3, -12), 0.8, 10, 14);
   // Dark panels all around give their contrast to the metal parts, which would
@@ -97,7 +97,7 @@ export class Studio {
     key.shadow.normalBias = 0.6;
     key.shadow.radius = 3;
 
-    const rim = new THREE.DirectionalLight("#dce9ff", 1.5);
+    const rim = new THREE.DirectionalLight("#dce9ff", 0.9);
     rim.position.set(-900, 1200, -1500);
 
     this.floor = new Floor(key);
