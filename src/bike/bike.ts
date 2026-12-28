@@ -22,6 +22,7 @@ import { CHAIN_WIDTH, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
 import { MotionBlur } from "./motion.ts";
+import { receiveOcclusion, type Shaded } from "./occlusion.ts";
 import type { RoadModel } from "./road-model.ts";
 import {
   createHandlebar,
@@ -315,6 +316,64 @@ export class Bike extends THREE.Group {
       ].flatMap(([a, b]) => [at(a), at(b)]),
     );
     this.position.set(-g.bb.x, g.wheelRadius, 0);
+    this.traverse((o) => {
+      if (o instanceof THREE.Mesh)
+        [o.material].flat().forEach(receiveOcclusion);
+    });
+  }
+
+  /**
+   * Parts which do not move relative to each other: they shade each other. The
+   * tires turn without changing shape, so they shade the frame too.
+   */
+  shaded(): Shaded[] {
+    const fixed = [
+      this.frame,
+      this.seatpost,
+      this.rearPads,
+      this.cockpit,
+      this.cables,
+      this.saddle,
+    ];
+    const wheels = [this.frontWheel, this.rearWheel];
+    const group = (slots: THREE.Object3D[], around: THREE.Object3D[] = []) => {
+      const meshes = (of: THREE.Object3D[]) =>
+        of.flatMap((slot) => {
+          const found: THREE.Mesh[] = [];
+          slot.traverse((o) => {
+            if (!(o instanceof THREE.Mesh)) return;
+            // Bolts and spokes share the shape of a single one
+            if (o instanceof THREE.InstancedMesh || o instanceof MotionBlur) {
+              return;
+            }
+            found.push(o);
+          });
+          return found;
+        });
+      const receivers = meshes(slots);
+      const all = [...slots, ...around];
+      return {
+        key: JSON.stringify([
+          receivers.concat(meshes(around)).map(({ geometry }) => geometry.id),
+          // Alone, a part looks the same everywhere
+          all.length > 1 ? all.map(({ position }) => position.toArray()) : [],
+        ]),
+        receivers,
+        // The markings are on the surface of the parts
+        occluders: meshes(all).filter(
+          ({ material }) => ![material].flat().some((m) => m.transparent),
+        ),
+      };
+    };
+    this.updateMatrixWorld(true);
+    const moving = [
+      ...wheels,
+      this.crankset,
+      this.sprocket,
+      ...this.pedals,
+      ...[this.rearDerailleur, this.frontDerailleur].filter((o) => o.visible),
+    ];
+    return [group(fixed, wheels), ...moving.map((slot) => group([slot]))];
   }
 
   /** What a bike is made of; nothing changes until a part is built */

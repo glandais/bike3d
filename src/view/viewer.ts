@@ -15,6 +15,7 @@ import { type Progress, painted } from "../ui/progress.ts";
 import { Assembly } from "./assembly.ts";
 import { BikeCamera, type SharedView, type ViewName } from "./camera.ts";
 import { Exposure } from "./exposure.ts";
+import { Occlusion } from "./occlusion.ts";
 import { Studio } from "./studio.ts";
 
 /** How far from a thin part a double click still catches it, pixels */
@@ -32,6 +33,9 @@ export class Viewer {
   private readonly camera: BikeCamera;
   private readonly bike = new Bike();
   private readonly exposure: Exposure;
+  private readonly occlusion: Occlusion;
+  /** Parts were built since their shade was asked for */
+  private built = false;
   /** Since something moved, ms */
   private still = 0;
   private focus = v3();
@@ -62,6 +66,7 @@ export class Viewer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.append(this.renderer.domElement);
     this.exposure = new Exposure(this.renderer);
+    this.occlusion = new Occlusion(this.renderer);
     this.studio = new Studio(this.scene, this.renderer);
     this.camera = new BikeCamera(this.renderer.domElement);
     this.scene.add(this.bike);
@@ -182,7 +187,10 @@ export class Viewer {
   private build(spec: BikeSpec): void {
     const { geometry: g, params, style, parts } = spec;
     const cogs = parts.cassette;
+    // Before its parts are freed
+    this.occlusion.cancel();
     this.bike.update(spec);
+    this.built = true;
     this.camera.setLandmarks({
       hub: v3(-g.bb.x, g.wheelRadius),
       middle: g.wheelbase / 2 - g.bb.x,
@@ -227,12 +235,14 @@ export class Viewer {
       linkAngle = Math.atan2(next.y - pin.y, next.x - pin.x) + Math.PI;
       followed = pin.add(this.bike.position);
     }
+    if (this.occlusion.step(dt)) this.dirty = true;
     const viewMoved = this.camera.update(dt, followed, linkAngle);
     // The wheels are sharp again once they stop
     if (this.moving && !moving) this.dirty = true;
     this.moving = moving;
     if ((still || !moving) && !viewMoved && !this.dirty) {
-      this.still += dt;
+      // The long exposure waits for the shade between the parts
+      if (!this.occlusion.busy) this.still += dt;
       // The next bike needs the processor
       if (this.still > STILL && !still && !this.exposure.done) {
         this.expose(following);
@@ -248,6 +258,9 @@ export class Viewer {
     this.draw();
     this.exposure.restart();
     this.container.classList.add("ready");
+    // Once the parts are where they belong
+    if (this.built) this.occlusion.update(this.bike.shaded());
+    this.built = false;
     this.drawDuration = performance.now() - start;
   }
 

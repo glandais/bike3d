@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { HIDDEN } from "../bike/occlusion.ts";
 
 /** A part of the bike: a node of the model, which turns around its origin */
 export interface ModelPart {
@@ -24,6 +25,20 @@ function plain(material: THREE.Material, name: string): THREE.Material {
   }
   // Its direction comes from our shader, which stays here
   if (copy instanceof THREE.MeshPhysicalMaterial) copy.anisotropy = 0;
+  return copy;
+}
+
+/** Without what only our shaders read */
+function bare(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!geometry.hasAttribute(HIDDEN)) return geometry;
+  const copy = new THREE.BufferGeometry();
+  copy.setIndex(geometry.index);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    if (name !== HIDDEN) copy.setAttribute(name, attribute);
+  }
+  for (const { start, count, materialIndex } of geometry.groups) {
+    copy.addGroup(start, count, materialIndex);
+  }
   return copy;
 }
 
@@ -67,8 +82,9 @@ export function modelOf(
         : copyOf(o.material);
       const local = toPart.clone().multiply(o.matrixWorld);
       const count = o instanceof THREE.InstancedMesh ? o.count : 1;
+      const geometry = bare(o.geometry);
       for (let i = 0; i < count; i++) {
-        const mesh = new THREE.Mesh(o.geometry, material);
+        const mesh = new THREE.Mesh(geometry, material);
         if (o instanceof THREE.InstancedMesh) o.getMatrixAt(i, mesh.matrix);
         mesh.matrix.premultiply(local);
         mesh.matrixAutoUpdate = false;
