@@ -4,6 +4,7 @@ import {
   createState,
   type AxleSlot,
   type BikeModel,
+  type RoadState,
   type State,
 } from "./state.ts";
 import { calculateChainstay } from "./finder/finder.ts";
@@ -26,6 +27,8 @@ export interface Preset {
   sprocket?: number;
   /** The closest one in the list of groupsets, on a road bike */
   drivetrain?: RoadDrivetrain;
+  /** The gear it is shown in at first, on a road bike */
+  gear?: Readonly<Pick<RoadState, "ring" | "cog">>;
 }
 
 /**
@@ -174,7 +177,9 @@ export const PRESETS: readonly Preset[] = [
     style: "road",
     model: "tarmac-sl8",
     paint: "#5c5a56",
-    drivetrain: { groupset: "sram-rival", rings: 1, cassette: "10-36" },
+    drivetrain: { groupset: "sram-red", rings: 4, cassette: "10-28" },
+    // 54 × 12
+    gear: { ring: 1, cog: 2 },
     params: {
       stack: 544,
       reach: 384,
@@ -198,7 +203,9 @@ export const PRESETS: readonly Preset[] = [
     style: "road",
     model: "venge",
     paint: "#d2d7de",
-    drivetrain: { groupset: "sram-force", rings: 1, cassette: "10-33" },
+    drivetrain: { groupset: "shimano-dura-ace", rings: 2, cassette: "11-28" },
+    // 54 × 12
+    gear: { ring: 1, cog: 1 },
     params: {
       stack: 534,
       reach: 387,
@@ -417,5 +424,8 @@ export function putPreset(state: State, preset: Preset): void {
     bike.params.chainStay = chainstay;
     state.slot = slot ? { ...slot } : slotAround(params.chainStay);
   }
-  if (preset.drivetrain) Object.assign(state.road, preset.drivetrain);
+  if (preset.drivetrain) {
+    const { ring, cog } = createState().road;
+    Object.assign(state.road, preset.drivetrain, preset.gear ?? { ring, cog });
+  }
 }

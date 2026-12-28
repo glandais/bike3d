@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computeGeometry } from "../src/geometry.ts";
-import { GROUPSETS } from "../src/groupsets.ts";
+import { GROUPSETS, roadParts } from "../src/groupsets.ts";
 import {
   PRESETS,
   fitChain,
+  startState,
   tightChainstay,
   tightenChain,
 } from "../src/presets.ts";
@@ -66,6 +67,22 @@ test("the drivetrains of the road presets exist", () => {
     const groupset = GROUPSETS.find((g) => g.id === drivetrain?.groupset);
     assert.ok(groupset?.chainrings[drivetrain!.rings], name);
     assert.ok(groupset?.cassettes[drivetrain!.cassette], name);
+  }
+});
+
+test("the Tarmac SL8 and the Venge are shown in 54 × 12", () => {
+  const expected = {
+    "Specialized Tarmac SL8": ["sram-red", [41, 54], "10-28"],
+    "Specialized Venge": ["shimano-dura-ace", [40, 54], "11-28"],
+  };
+  for (const [name, drivetrain] of Object.entries(expected)) {
+    const preset = PRESETS.find((p) => p.name === name);
+    const { road } = startState("road", preset);
+    const { chainrings, cassette } = roadParts(road);
+    const rings = chainrings.map(({ teeth }) => teeth);
+    assert.deepEqual([road.groupset, rings, road.cassette], drivetrain);
+    assert.equal(rings[road.ring], 54);
+    assert.equal(cassette[road.cog].teeth, 12);
   }
 });
 

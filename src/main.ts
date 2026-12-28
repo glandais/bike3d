@@ -266,7 +266,8 @@ function applyPreset(name: string): void {
   } else {
     const { groupset, rings, cassette } = start.road;
     Object.assign(state.road, { groupset, rings, cassette });
-    if (!preset) Object.assign(state.road, start.road);
+    // Most real bikes keep the current gear
+    if (!preset || preset.gear) Object.assign(state.road, start.road);
     fitGear();
   }
   restart();
