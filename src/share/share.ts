@@ -113,7 +113,18 @@ function check(valid: unknown): asserts valid {
 const presetsOf = (style: BikeStyle) =>
   PRESETS.filter((p) => p.style === style);
 
-const MODELS: BikeModel[] = ["custom", "look-875"];
+/** New ones are added at the end; each style has its own numbers, up to 8 */
+export const MODELS: Record<BikeStyle, BikeModel[]> = {
+  track: [
+    "custom",
+    "look-875",
+    "langster",
+    "tipo-pista",
+    "big-block",
+    "steamroller",
+  ],
+  road: ["custom"],
+};
 
 /** Limits of the geometry, as wide as the sliders and the presets */
 const DIMENSIONS: [
@@ -263,7 +274,8 @@ function codeBike(
     bike.paint = `#${rgb.toString(16).padStart(6, "0")}`;
   } else bike.paint = expected.paint;
   if (io.pick(bike.model === expected.model ? 0 : 1, [31, 1])) {
-    const model = MODELS[io.digit(MODELS.indexOf(bike.model), 8)];
+    const models = MODELS[style];
+    const model = models[io.digit(models.indexOf(bike.model), 8)];
     check(model);
     bike.model = model;
   } else bike.model = expected.model;

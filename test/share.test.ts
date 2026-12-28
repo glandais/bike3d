@@ -4,7 +4,7 @@ import { createFinderState } from "../src/finder/wishes.ts";
 import { GROUPSETS } from "../src/groupsets.ts";
 import { PRESETS, startState } from "../src/presets.ts";
 import { fromText, toText } from "../src/share/code.ts";
-import { decode, encode, type Shared } from "../src/share/share.ts";
+import { decode, encode, MODELS, type Shared } from "../src/share/share.ts";
 import { createState } from "../src/state.ts";
 
 const shared = (changes: Partial<Shared> = {}): Shared => ({
@@ -130,6 +130,22 @@ test("a link gives the same state back", () => {
     assert.match(text, /^[0-9A-Za-z]*$/);
     assert.deepEqual(decode(text), before, `seed ${seed}: ${text}`);
   }
+});
+
+test("the model of a changed preset is in its link", () => {
+  for (const preset of PRESETS) {
+    const state = startState(preset.style, preset);
+    const bike = state.bikes[preset.style];
+    assert.ok(MODELS[preset.style].includes(bike.model), preset.name);
+    bike.preset = "";
+    // Close to other bikes, and far from all of them
+    for (const stack of [bike.params.stack + 1, 640]) {
+      bike.params.stack = Math.round(stack);
+      const link = decode(encode(shared({ state })))!;
+      assert.equal(link.state.bikes[preset.style].model, bike.model);
+    }
+  }
+  for (const models of Object.values(MODELS)) assert.ok(models.length <= 8);
 });
 
 test("the links are short", () => {
