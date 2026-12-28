@@ -153,7 +153,7 @@ function addHose(part: Part, m: Materials, points: THREE.Vector3[]) {
       segments: 28,
       radial: 10,
     }),
-    m.rubber,
+    m.housing,
   );
 }
 

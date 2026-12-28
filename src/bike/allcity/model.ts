@@ -1,19 +1,18 @@
 import * as THREE from "three";
 import type { BikeGeometry } from "../../geometry.ts";
+import { addZipTie } from "../housings.ts";
 import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
 import {
   type LeverShape,
-  addClip,
-  addHousing,
   addLevers,
   addRimBrakes,
-  leverCable,
   rearPads,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
 import { bladePoint } from "../metal/forks.ts";
 import { createMetalFrame } from "../metal/frame.ts";
 import { addCups } from "../metal/headset.ts";
+import { addTrackHousings } from "../metal/housings.ts";
 import type { TrackModel } from "../metal/model.ts";
 import {
   type PostShape,
@@ -23,8 +22,8 @@ import {
   createPost,
 } from "../metal/seat.ts";
 import { metalTubes } from "../metal/skins.ts";
-import { type StemShape, createStem, stemBar, tapered } from "../metal/stem.ts";
-import { at, v3 } from "../shapes.ts";
+import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import { v3 } from "../shapes.ts";
 import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
 import { mergeMeshes } from "../tubes.ts";
 import { BADGE, SHIELD, TUBES, panels } from "./artwork.ts";
@@ -113,6 +112,7 @@ const BAR: HalfBar = [
   [-68, 24, 302],
 ];
 const LEVERS: LeverShape = { z: 172, reach: 92, drop: 32, blade: "polished" };
+const COCKPIT = { stem: STEM, bar: BAR, levers: LEVERS, post: POST.radius };
 
 /** Middle of the track ends */
 const middle = (travel: number) => ({ x: travel / 2, y: 0 });
@@ -121,58 +121,30 @@ function addBrakes(
   group: THREE.Group,
   m: Parameters<TrackModel["frame"]>[0],
   g: BikeGeometry,
-  {
-    top,
-    seatStays,
-  }: Parameters<NonNullable<Parameters<typeof createMetalFrame>[4]["more"]>>[1],
+  tubes: Parameters<
+    NonNullable<Parameters<typeof createMetalFrame>[4]["more"]>
+  >[1],
   travel: number,
 ): void {
-  const { front, rear } = addRimBrakes(
+  const brakes = addRimBrakes(
     group,
     m,
     g,
     FORK,
-    seatStays,
+    tubes.seatStays,
     middle(travel),
     TRACK_BRAKE_RIM,
     true,
   );
 
-  const bar = stemBar(g, STEM);
-  const [right, left] = [1, -1].map((side) =>
-    leverCable(BAR, bar, LEVERS, side),
-  );
-  const head = at(g.s);
-  addHousing(group, m, [
-    left,
-    bar.clone().add(v3(36, -4, -94)),
-    bar.clone().add(v3(58, -62, -42)),
-    front.cable.clone().add(v3(32, 92, -28)),
-    front.cable.clone().addScaledVector(front.entry, 30),
-    front.cable,
-  ]);
-  // Under the top tube
-  const under = (d: number) => {
-    const { axis, out } = top.point(d / top.length, -Math.PI / 2);
-    return axis.add(out).addScaledVector(out, 2.6 / out.length());
-  };
-  const end = top.length;
-  addHousing(group, m, [
-    right,
-    bar.clone().add(v3(24, 2, 84)),
-    bar.clone().add(v3(34, -34, 12)),
-    head.clone().add(v3(24, -22, -24)),
-    under(end - 70).add(v3(0, -6, -8)),
-    under(0.8 * end),
-    under(0.59 * end),
-    under(0.35 * end),
-    under(0.13 * end),
-    under(24).add(v3(0, -5, 14)),
-    rear.cable.clone().add(v3(26, 62, 2)),
-    rear.cable,
-  ]);
-  for (const d of [0.59 * end, 0.13 * end])
-    addClip(group, m, top, d, -Math.PI / 2);
+  const end = tubes.top.length;
+  const ties = [0.13, 0.42, 0.72].map((part) => part * end);
+  addTrackHousings(group, m, g, tubes, brakes, COCKPIT, {
+    angle: -Math.PI / 2,
+    from: ties[0],
+    to: ties[2],
+  });
+  for (const d of ties) addZipTie(group, m, tubes.top, d, -Math.PI / 2);
 }
 
 /** All-City Big Block of 2021, black on black */

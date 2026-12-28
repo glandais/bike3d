@@ -309,7 +309,7 @@ const CUSTOM_HOOD: HoodShape = {
   text: "BIKE3D",
 };
 
-const CUSTOM_BAR: BarShape = {
+export const CUSTOM_BAR: BarShape = {
   points: BAR,
   lever: LEVER,
   angle: LEVER_ANGLE,

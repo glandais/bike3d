@@ -1,19 +1,19 @@
 import { headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
-import { addHoses, addTie } from "../carbon/hoses.ts";
 import { type AeroPost, createAeroPost } from "../carbon/seatpost.ts";
 import {
   type SaddleShape,
   clampPosition,
   createMetalSaddle,
 } from "../metal/seat.ts";
-import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import { createStem } from "../metal/stem.ts";
 import type { RoadModel } from "../road-model.ts";
-import { type BarShape, createHandlebar } from "../road/cockpit.ts";
-import { DI2_HOOD } from "../road/hoods.ts";
-import { Part, at, splined, turned, v3 } from "../shapes.ts";
+import { createHandlebar } from "../road/cockpit.ts";
+import { Part, at, turned, v3 } from "../shapes.ts";
 import { aligned } from "../tubes.ts";
 import { BAND, BRAND, LINE } from "./artwork.ts";
+import { BAR, STEM } from "./cockpit.ts";
+import { createHoses } from "./hoses.ts";
 import { TEAMMACHINE } from "./shape.ts";
 
 /** D-shaped, with its head behind it */
@@ -84,47 +84,6 @@ const SADDLE: SaddleShape = {
   rail: "crank",
 };
 
-const BAR: BarShape = {
-  points: [
-    [0, 0, 0],
-    [0, 0, 60],
-    [0, 0, 120],
-    [4, 0, 165],
-    [20, 0, 187],
-    [44, -1, 200],
-    [64, -7, 205],
-    [78, -20, 207],
-    [84, -38, 208],
-    [83, -58, 209],
-    [76, -78, 210],
-    [57, -102, 211],
-    [32, -119, 213],
-    [4, -128, 214],
-    [-16, -131, 215],
-    [-36, -133, 216],
-  ],
-  lever: [71, -13, 206],
-  angle: 0.13,
-  hood: DI2_HOOD,
-  bare: [
-    splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
-    splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
-  ],
-  taped: 0.16,
-  radius: splined([0, 14.8], [0.4, 14.4], [1, 14.4]),
-};
-
-const STEM: StemShape = {
-  length: 101,
-  lean: 8,
-  base: 7,
-  half: 19.5,
-  radius: 17,
-  extension: tapered([15, 16], [15, 17.5], 7),
-  face: 21,
-  bolts: [21.5, 13.5],
-};
-
 /** BMC Teammachine SLR of 2023, cream with black markings */
 export const TEAMMACHINE_MODEL: RoadModel = {
   finish: { metalness: 0.15, roughness: 0.42 },
@@ -175,39 +134,6 @@ export const TEAMMACHINE_MODEL: RoadModel = {
           aligned(cone, at(headTubeTop(g)), at(g.steerAxis).negate()),
           m.molded,
         );
-        // Of the rear brake and the derailleurs, then of the front brake
-        addHoses(part, m, g, [
-          [
-            [92, -6, 40],
-            [80, -10, 34],
-            [52, -18, 27],
-            [20, -28, 28],
-            [-18, -46, 29],
-            [-48, -76, 27],
-            [-72, -106, 17],
-            [-82, -120, 6],
-          ],
-          [
-            [98, -8, 50],
-            [84, -15, 40],
-            [54, -23, 32],
-            [20, -33, 32],
-            [-15, -51, 33],
-            [-42, -80, 31],
-            [-64, -110, 21],
-            [-76, -126, 9],
-          ],
-          [
-            [95, -8, -34],
-            [84, -24, -31],
-            [58, -58, -29],
-            [40, -92, -29],
-            [30, -128, -28],
-            [22, -156, -26],
-            [16, -170, -14],
-          ],
-        ]);
-        addTie(part, m, g, [20, -30.5, 30], [-18, -48]);
       },
     }),
   seatpost: (m, p, g) => createAeroPost(m, p, g, POST),
@@ -222,4 +148,5 @@ export const TEAMMACHINE_MODEL: RoadModel = {
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
   braze: true,
+  cables: createHoses,
 };

@@ -1,10 +1,13 @@
 import type * as THREE from "three";
 import type { BikeGeometry, GeometryParams, Point } from "../geometry.ts";
+import type { RoadParts } from "../sim/road/parts.ts";
 import type { Materials } from "./materials.ts";
 import type { Finish } from "./metal/model.ts";
 import type { Port } from "./road/derailleurs.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Skins } from "./road/skins.ts";
+
+export type Control = RoadParts["control"];
 
 /** Parts of a real road bike */
 export interface RoadModel {
@@ -18,6 +21,8 @@ export interface RoadModel {
     g: BikeGeometry,
   ) => THREE.Object3D;
   cockpit: (m: Materials, g: BikeGeometry, gps: GpsScreen) => THREE.Object3D;
+  /** Housings and hoses which are seen, with the brakes on the rims */
+  cables?: (m: Materials, g: BikeGeometry, control: Control) => THREE.Object3D;
   saddle: (m: Materials) => THREE.Object3D;
   saddlePosition: (p: GeometryParams, g: BikeGeometry) => Point;
   /** The front derailleur is on a hanger of the frame, not on a clamp */

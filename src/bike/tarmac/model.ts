@@ -1,3 +1,5 @@
+import * as THREE from "three";
+import type { BikeGeometry } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
 import { type AeroPost, createAeroPost } from "../carbon/seatpost.ts";
 import {
@@ -6,12 +8,15 @@ import {
   createMouldedStem,
 } from "../carbon/stem.ts";
 import { brand } from "../langster/artwork.ts";
+import { Loom, barSolid, tapeEnd } from "../housings.ts";
+import type { Materials } from "../materials.ts";
 import { clampPosition, createMetalSaddle } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
 import { type BarShape, createHandlebar } from "../road/cockpit.ts";
 import { SRAM_HOOD } from "../road/hoods.ts";
 import { POWER } from "../road/saddles.ts";
-import { Part, splined } from "../shapes.ts";
+import { Part, at, splined, v3 } from "../shapes.ts";
+import { mergeMeshes } from "../tubes.ts";
 import { NAME, headLogo } from "./artwork.ts";
 import { TARMAC } from "./shape.ts";
 
@@ -67,6 +72,29 @@ const BAR: BarShape = {
   taped: 0.17,
   radius: splined([0, 14.2], [0.3, 13.2], [1, 12.6]),
 };
+
+/** From the tape into the stem, close under the bar */
+function createHoses(m: Materials, g: BikeGeometry): THREE.Group {
+  const group = new THREE.Group();
+  const bar = barCenter(g, STEM.bar);
+  const loom = new Loom(group, m, [barSolid(bar, BAR)]);
+  for (const side of [1, -1]) {
+    const to = {
+      point: barCenter(g, [70, 8]).setZ(side * 8),
+      direction: at(g.steerNormal)
+        .multiplyScalar(-0.62)
+        .addScaledVector(at(g.steerAxis), -0.38)
+        .add(v3(0, 0, -0.68 * side))
+        .normalize(),
+    };
+    loom.lay({
+      from: tapeEnd(bar, BAR, side, 1.9),
+      to,
+      route: [barCenter(g, [84, -1]).setZ(side * 38)],
+    });
+  }
+  return mergeMeshes(group);
+}
 
 /** Tarmac integrated stem, over the hoses which come from the bar */
 const STEM: MouldedStem = {
@@ -179,4 +207,5 @@ export const TARMAC_MODEL: RoadModel = {
   saddle: (m) => createMetalSaddle(m, POWER),
   saddlePosition: (p, g) => clampPosition(p, g, POST),
   braze: true,
+  cables: createHoses,
 };

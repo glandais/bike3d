@@ -1,15 +1,25 @@
 import * as THREE from "three";
-import type { BikeGeometry } from "../../geometry.ts";
-import { barCenter } from "../carbon/stem.ts";
+import { along, type BikeGeometry } from "../../geometry.ts";
+import {
+  Loom,
+  SHIFT,
+  barSolid,
+  column,
+  rounded,
+  tapeEnd,
+  tubeSolid,
+} from "../housings.ts";
 import type { Materials } from "../materials.ts";
-import { addHousing, addRimBrakes } from "../metal/brakes.ts";
-import type { MetalTubes } from "../metal/frame.ts";
-import { chainStayOf } from "../metal/skins.ts";
+import { addRimBrakes } from "../metal/brakes.ts";
+import { chainStayOf, metalTubes } from "../metal/skins.ts";
+import { stemBar, stemFoot } from "../metal/stem.ts";
+import type { Control } from "../road-model.ts";
 import type { Tube } from "../road/blend.ts";
 import type { Port } from "../road/derailleurs.ts";
 import { ROAD_BRAKE_RIM } from "../road/wheel.ts";
 import { at, v3 } from "../shapes.ts";
-import { addMesh, curve, line, sweep } from "../tubes.ts";
+import { addMesh, curve, line, mergeMeshes, sweep } from "../tubes.ts";
+import { BAR, STEM } from "./cockpit.ts";
 import { FORK, PACER } from "./shape.ts";
 
 /* Brakes and cables outside of the frame, with their stops */
@@ -65,12 +75,14 @@ export function rearPort(g: BikeGeometry): Port {
   return { point: beside(stay, d - 5, REAR_ANGLE), axis: axis.normalize() };
 }
 
-export function addCables(
-  group: THREE.Group,
+/** Brakes and derailleurs, whose cables are outside of the frame */
+export function createCables(
   m: Materials,
   g: BikeGeometry,
-  { top, down, seatStays }: MetalTubes,
-): void {
+  control: Control,
+): THREE.Group {
+  const group = new THREE.Group();
+  const { head, top, down, seat, seatStays } = metalTubes(PACER, g, 0);
   const axle = { x: 0, y: 0 };
   const { front, rear } = addRimBrakes(
     group,
@@ -81,7 +93,6 @@ export function addCables(
     axle,
     ROAD_BRAKE_RIM,
   );
-  const bar = (u: number, v: number, z: number) => barCenter(g, [u, v]).setZ(z);
   const wire = (...points: THREE.Vector3[]) =>
     addMesh(
       group,
@@ -92,63 +103,118 @@ export function addCables(
       ),
       m.steel,
     );
-
-  addHousing(group, m, [
-    bar(94, 36, -50),
-    bar(106, 14, -32),
-    bar(84, -26, 4),
-    bar(58, -72, 26),
-    front.cable,
+  const bar = stemBar(g, STEM);
+  const from = (u: number, v: number, z: number) =>
+    bar
+      .clone()
+      .addScaledVector(at(g.steerNormal), u)
+      .addScaledVector(at(g.steerAxis), -v)
+      .setZ(z);
+  const steerer = at(g.s);
+  const loom = new Loom(group, m, [
+    ...[head, top, down, seat].map(tubeSolid),
+    ...seatStays.map(tubeSolid),
+    barSolid(bar, BAR),
+    // Stem, spacers and seatpost
+    rounded([bar, stemFoot(g, STEM)], 18),
+    rounded([steerer, stemFoot(g, STEM)], 19),
+    rounded([at(g.j), at(along(g.j, g.seatAxis, 60))], 15),
+    column(at(along(g.j, g.seatAxis, -9)), at(along(g.j, g.seatAxis, 9)), 21.6),
   ]);
+  const arm = rounded(
+    [front.bolt.clone().addScaledVector(front.out, 18), front.cable],
+    13,
+  );
+
+  // Front brake: behind the other ones, from the left lever
+  loom.lay({
+    from: tapeEnd(bar, BAR, -1, 1.9),
+    to: { point: front.cable, direction: front.entry.clone().negate() },
+    route: [
+      from(16, -22, -40),
+      from(22, -42, 10),
+      from(-8, -90, 38),
+      front.cable.clone().addScaledVector(front.entry, 45),
+    ],
+    ferrules: [false, true],
+  });
 
   // Rear brake: bare above the top tube, between two stops
   const above = Math.PI / 2;
   const ends = [84, top.length - 82];
   for (const d of ends) addStop(group, m, top, d, above);
   wire(beside(top, ends[0], above), beside(top, ends[1], above));
-  addHousing(group, m, [
-    bar(94, 36, 50),
-    bar(122, 14, 54),
-    bar(112, -20, 44),
-    bar(62, -36, 30),
-    bar(22, -31, 25),
-    bar(-12, -19, 21),
-    beside(top, ends[1] + 30, above, 6).setZ(8),
-    beside(top, ends[1] + 7, above),
-  ]);
-  addHousing(group, m, [
-    beside(top, ends[0] - 7, above),
-    beside(top, ends[0] - 32, above, 7).setZ(-5),
-    at(g.j).add(v3(8, 1, -25.5)),
-    at(g.j).add(v3(-34, -22, -31)),
-    rear.cable.clone().addScaledVector(rear.up, 40).add(v3(-6)),
-    rear.cable,
-  ]);
+  // Rubber rings, which keep the cable away from the paint
+  const long = ends[1] - ends[0];
+  for (const part of [0.36, 0.5, 0.64]) {
+    const d = ends[0] + part * long;
+    const dir = heading(top, d).multiplyScalar(1.6);
+    const place = beside(top, d, above);
+    addMesh(
+      group,
+      sweep(line(place.clone().sub(dir), place.clone().add(dir)), 2.4, {
+        sides: 16,
+      }),
+      m.rubber,
+    );
+  }
+  loom.lay({
+    from: tapeEnd(bar, BAR, 1, 1.9),
+    to: {
+      point: beside(top, ends[1] + 7, above),
+      direction: heading(top, ends[1]).negate(),
+    },
+    route: [
+      from(24, -14, 20),
+      from(16, -34, -34),
+      from(-46, -56, -42),
+      beside(top, ends[1] + 52, above, 14).setZ(-26),
+    ],
+    ferrules: [false, true],
+  });
+  loom.lay({
+    from: {
+      point: beside(top, ends[0] - 7, above),
+      direction: heading(top, ends[0]).negate(),
+    },
+    to: { point: rear.cable, direction: rear.entry.clone().negate() },
+    route: [
+      beside(top, ends[0] - 40, above, 9).setZ(-12),
+      at(g.j).add(v3(-4, -8, -27)),
+      rear.cable.clone().addScaledVector(rear.entry, 45),
+    ],
+    ferrules: [true, true],
+  });
+  if (control !== "cable") return mergeMeshes(group);
 
-  // Derailleurs: they cross in front of the head tube
+  // Derailleurs: each one goes around the front of the head tube and back
   const stop = down.length - 86;
   const guide = (side: number) => at(g.bb).add(v3(-2, -23.5, side * 7));
   for (const side of [1, -1]) {
     const angle = side > 0 ? -0.35 : Math.PI + 0.35;
     const place = beside(down, stop, angle);
     const dir = heading(down, stop);
-    const outer = side > 0 ? 0 : 6;
+    const outer = side > 0 ? 0 : 9;
     addAdjuster(group, m, down, stop, angle);
-    addHousing(group, m, [
-      bar(94, 36, -side * 46),
-      bar(122 + outer, 20, -side * 52),
-      bar(140 + outer, -22, -side * 40),
-      bar(128 + 1.6 * outer, -72, -side * 10),
-      bar(98 + 1.6 * outer, -103 - outer, side * 11),
-      // Above the arm of the front brake, on the right
-      bar(50, side > 0 ? -103 : -124, side * 21),
-      bar(4, side > 0 ? -117 : -127, side * 24.5),
-      place
-        .clone()
-        .addScaledVector(dir, 44)
-        .add(v3(0, 0, side * 2)),
-      place.clone().addScaledVector(dir, 13),
-    ]);
+    loom.lay({
+      from: tapeEnd(bar, BAR, side, 1.1),
+      to: {
+        point: place.clone().addScaledVector(dir, 13),
+        direction: dir.clone().negate(),
+      },
+      route: [
+        from(26 + outer, -10, side * 22),
+        from(38 + outer, -52, -side * 32),
+        from(8 + outer, -108, -side * 20),
+        place
+          .clone()
+          .addScaledVector(dir, 74)
+          .add(v3(8, 0, side * 8)),
+      ],
+      radius: SHIFT,
+      ferrules: [false, true],
+      avoid: [arm],
+    });
     wire(
       place,
       beside(down, 60, side > 0 ? -1.1 : Math.PI + 1.1, 3),
@@ -172,6 +238,7 @@ export function addCables(
     beside(stay, 0.45 * stay.length, -1.3, 4),
     beside(stay, REAR_STOP, REAR_ANGLE),
   );
+  return mergeMeshes(group);
 }
 
 /** Stop bolted on the down tube, with the barrel which adjusts the cable */

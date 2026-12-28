@@ -57,11 +57,15 @@ const slopeOf = (g: BikeGeometry, { lean }: StemShape) =>
 /** Middle of the bar, in the stem */
 export function stemBar(g: BikeGeometry, shape: StemShape): THREE.Vector3 {
   const slope = slopeOf(g, shape);
-  return at(along(g.s, g.steerAxis, -shape.base - shape.half)).addScaledVector(
+  return stemFoot(g, shape).addScaledVector(
     v3(Math.cos(slope), Math.sin(slope)),
     shape.length,
   );
 }
+
+/** Middle of its clamp on the steerer */
+export const stemFoot = (g: BikeGeometry, shape: StemShape): THREE.Vector3 =>
+  at(along(g.s, g.steerAxis, -shape.base - shape.half));
 
 /** Stem with four bolts on the bar and two on the steerer, and its top cap */
 export function createStem(

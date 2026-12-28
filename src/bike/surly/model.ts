@@ -1,19 +1,18 @@
 import * as THREE from "three";
-import { along, type BikeGeometry } from "../../geometry.ts";
+import type { BikeGeometry } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
 import {
   type LeverShape,
   addClip,
-  addHousing,
   addLevers,
   addRimBrakes,
-  leverCable,
   rearPads,
 } from "../metal/brakes.ts";
 import { addCrown } from "../metal/crown.ts";
 import { type MetalTubes, createMetalFrame } from "../metal/frame.ts";
 import { addCups } from "../metal/headset.ts";
+import { addTrackHousings } from "../metal/housings.ts";
 import type { TrackModel } from "../metal/model.ts";
 import {
   type PostShape,
@@ -23,8 +22,8 @@ import {
   createPost,
 } from "../metal/seat.ts";
 import { metalTubes } from "../metal/skins.ts";
-import { type StemShape, createStem, stemBar, tapered } from "../metal/stem.ts";
-import { at, disc, v3 } from "../shapes.ts";
+import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import { disc, v3 } from "../shapes.ts";
 import { SLOT_BEHIND } from "../track-ends.ts";
 import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
 import { addMesh, line, mergeMeshes, sweep } from "../tubes.ts";
@@ -114,6 +113,7 @@ const BAR: HalfBar = [
   [-122, 0, 288],
 ];
 const LEVERS: LeverShape = { z: 150, reach: 88, drop: 42, blade: "crank" };
+const COCKPIT = { stem: STEM, bar: BAR, levers: LEVERS, post: POST.radius };
 
 /** Middle of the track ends */
 const middle = (travel: number) => ({ x: travel / 2, y: 0 });
@@ -123,52 +123,27 @@ function addBrakes(
   group: THREE.Group,
   m: Materials,
   g: BikeGeometry,
-  { top, seatStays }: MetalTubes,
+  tubes: MetalTubes,
   travel: number,
 ): void {
-  const { front, rear } = addRimBrakes(
+  const brakes = addRimBrakes(
     group,
     m,
     g,
     FORK,
-    seatStays,
+    tubes.seatStays,
     middle(travel),
     TRACK_BRAKE_RIM,
     true,
   );
-  const bar = stemBar(g, STEM);
-  const [right, left] = [1, -1].map((side) =>
-    leverCable(BAR, bar, LEVERS, side),
-  );
-  addHousing(group, m, [
-    left,
-    bar.clone().add(v3(42, -14, -80)),
-    bar.clone().add(v3(48, -74, -42)),
-    front.cable.clone().add(v3(34, 88, -26)),
-    front.cable.clone().addScaledVector(front.entry, 30),
-    front.cable,
-  ]);
-  const over = (d: number) => {
-    const { axis, out } = top.point(d / top.length, Math.PI / 2);
-    return axis.add(out).addScaledVector(out, 2.6 / out.length());
-  };
-  const end = top.length;
-  addHousing(group, m, [
-    right,
-    bar.clone().add(v3(40, -14, 84)),
-    bar.clone().add(v3(20, -62, 44)),
-    at(along(g.s, g.steerAxis, 8)).add(v3(0, 0, 27)),
-    over(end - 78),
-    over(0.6 * end),
-    over(0.3 * end),
-    over(66).add(v3(0, 0, 4)),
-    at(along(g.j, g.seatAxis, -15)).add(v3(-6, 0, 24)),
-    rear.cable.clone().add(v3(24, 62, 4)),
-    rear.cable,
-  ]);
-  for (const part of [0.17, 0.5, 0.86]) {
-    addClip(group, m, top, part * end, Math.PI / 2);
-  }
+  const end = tubes.top.length;
+  const clips = [0.17, 0.5, 0.86].map((part) => part * end);
+  addTrackHousings(group, m, g, tubes, brakes, COCKPIT, {
+    angle: Math.PI / 2,
+    from: clips[0],
+    to: clips[2],
+  });
+  for (const d of clips) addClip(group, m, tubes.top, d, Math.PI / 2);
 }
 
 /** Surly Steamroller of 2018, yellow with black markings */

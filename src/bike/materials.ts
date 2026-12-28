@@ -118,6 +118,8 @@ export function createMaterials() {
     spoke: standard("#55585c", 0.35),
     black: standard("#17181a", 0.42, 0.7),
     rubber: standard("#17171a", 0.85, 0),
+    /** Smooth plastic of the housings and of the hoses */
+    housing: standard("#131315", 0.45, 0),
     /** Bottom of small holes */
     pit: standard("#050506", 1, 0),
     /** Soft rubber of the brake hoods */

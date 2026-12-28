@@ -14,6 +14,7 @@ import {
 } from "../../sim/road/housing.ts";
 import { HANGER, type Mechanism } from "../../sim/road/mechanism.ts";
 import type { RoadParts } from "../../sim/road/parts.ts";
+import { SHIFT } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import {
   Part,
@@ -182,7 +183,7 @@ export class RearDerailleurView extends Part {
     const curve = curveThrough([point, ...points.map((p) => v3(...p)), end]);
     this.solid(
       sweep(curve, { section: ellipse(radius), segments: 96, radial: 12 }),
-      m.rubber,
+      m.housing,
     );
     const sleeve = (
       p: THREE.Vector3,
@@ -209,7 +210,7 @@ export class RearDerailleurView extends Part {
     const { scale } = this.mechanism;
     const start = this.onBody(from);
     const end = this.onBody(back);
-    this.addLoop(m, end, end.clone().sub(start).normalize(), 2.3, HOUSING);
+    this.addLoop(m, end, end.clone().sub(start).normalize(), SHIFT, HOUSING);
     const wire = this.solid(new THREE.CylinderGeometry(1, 1, 1, 10), m.steel);
     wire.matrixAutoUpdate = false;
     this.cable = { wire, start, to: v3(to.x * scale, to.y * scale, to.z) };

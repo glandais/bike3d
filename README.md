@@ -20,6 +20,8 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 - Presets of ten real track and road bikes, from their published charts, drawn
   like the real ones: frame, fork, seatpost, cockpit; the Look and the Langster
   also have a modern track crankset and carbon track wheels
+- Housings and hoses routed like on the real bikes, which bend like elastic rods
+  and lie on the frame: when it changes, they are cut again
 
 ### Road drivetrain
 

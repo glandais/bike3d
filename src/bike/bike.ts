@@ -28,6 +28,7 @@ import {
   saddlePosition,
 } from "./road/cockpit.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
+import { createRoadHoses } from "./road/hoses.ts";
 import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
   createCassette,
@@ -163,6 +164,7 @@ export class Bike extends THREE.Group {
   private readonly rearPads = new Slot();
   private readonly rearAxle = new Slot();
   private readonly cockpit = new Slot();
+  private readonly cables = new Slot();
   private readonly saddle = new Slot();
   private readonly frontWheel = new Slot();
   private readonly rearWheel = new Slot();
@@ -188,6 +190,7 @@ export class Bike extends THREE.Group {
       this.rearPads,
       this.rearAxle,
       this.cockpit,
+      this.cables,
       this.saddle,
       this.frontWheel,
       this.rearWheel,
@@ -257,6 +260,7 @@ export class Bike extends THREE.Group {
     const model = trackModel(spec.model);
     if (model) this.updateRealFrame(spec, model);
     else this.updateSteelFrame(spec);
+    this.cables.build(["track"], () => only());
     this.rearAxle.build(["track"], () => only(createRearAxle(m)));
     const modern = model?.modern;
     for (const position of ["front", "rear"] as const) {
@@ -348,6 +352,11 @@ export class Bike extends THREE.Group {
       this.saddle.build(["road"], () => only(createSaddle(m)));
       this.saddle.position.copy(at(saddlePosition(p, g)));
     }
+    const { control } = parts;
+    const cables = model ? model.cables : createRoadHoses;
+    this.cables.build([spec.model, g, control], () =>
+      only(...(cables ? [cables(m, g, control)] : [])),
+    );
     const discs = !model?.rimBrakes;
     this.frontWheel.build(["road", p.tireWidth, discs], () =>
       only(createRoadWheel(m, "front", p.tireWidth, discs)),
@@ -430,7 +439,7 @@ export class Bike extends THREE.Group {
     this.frame.visible = this.rearPads.visible = display.frame;
     this.rearAxle.visible = display.wheels;
     this.cockpit.visible = this.saddle.visible = display.frame;
-    this.seatpost.visible = display.frame;
+    this.seatpost.visible = this.cables.visible = display.frame;
     this.frontWheel.visible = this.rearWheel.visible = display.wheels;
     this.skeleton.visible = display.debug;
     return forward * g.wheelRadius;

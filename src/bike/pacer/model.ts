@@ -12,15 +12,15 @@ import {
   createMetalSaddle,
   createPost,
 } from "../metal/seat.ts";
-import { type StemShape, createStem, tapered } from "../metal/stem.ts";
+import { createStem } from "../metal/stem.ts";
 import type { RoadModel } from "../road-model.ts";
-import { type BarShape, createHandlebar } from "../road/cockpit.ts";
-import { STI_HOOD } from "../road/hoods.ts";
-import { Part, at, disc, splined, v3 } from "../shapes.ts";
+import { createHandlebar } from "../road/cockpit.ts";
+import { Part, at, disc, v3 } from "../shapes.ts";
 import { BADGE, BRAND, TIRES, TUBES } from "../surly/artwork.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 import { LETTERS, NAME } from "./artwork.ts";
-import { addCables, rearPort } from "./cables.ts";
+import { createCables, rearPort } from "./cables.ts";
+import { BAR, STEM } from "./cockpit.ts";
 import { FORK, PACER } from "./shape.ts";
 
 /** Bent backwards below its clamp */
@@ -86,48 +86,6 @@ const SADDLE: SaddleShape = {
     [155, 12],
   ],
   rail: "polished",
-};
-
-const STEM: StemShape = {
-  length: 107,
-  lean: 5.6,
-  base: 47,
-  half: 20.5,
-  radius: 17.4,
-  extension: tapered([16, 15], [15.6, 17], 11),
-  face: 21,
-  bolts: [21, 14],
-  bolt: "polished",
-};
-
-const BAR: BarShape = {
-  points: [
-    [0, 0, 0],
-    [0, 0, 60],
-    [0, 0, 120],
-    [3, 0, 162],
-    [15, 0, 183],
-    [33, -2, 196],
-    [52, -9, 203],
-    [66, -22, 206],
-    [74, -38, 208],
-    [77, -55, 209],
-    [74, -73, 210],
-    [60, -94, 212],
-    [38, -108, 214],
-    [12, -116, 215],
-    [-20, -121, 216],
-    [-50, -124, 217],
-  ],
-  lever: [64, -15, 206],
-  angle: 0,
-  hood: STI_HOOD,
-  bare: [
-    splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
-    splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
-  ],
-  taped: 0.12,
-  radius: splined([0, 15.6], [0.4, 15], [1, 15]),
 };
 
 /** Quick release: nut on the right, lever on the left */
@@ -243,7 +201,6 @@ function addDetails(
     }),
     m.paint,
   );
-  addCables(group, m, g, tubes);
 }
 
 /** Surly Pacer of 2013, red with black markings */
@@ -305,5 +262,6 @@ export const PACER_MODEL: RoadModel = {
   saddlePosition: (p, g) => clampPosition(p, g, POST),
   seatTube: PACER.seatTube.width as number,
   rimBrakes: true,
+  cables: createCables,
   port: rearPort,
 };

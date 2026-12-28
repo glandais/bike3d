@@ -5,17 +5,12 @@ import {
   type BikeGeometry,
   type Point,
 } from "../../geometry.ts";
+import type { Held } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import type { Tube } from "../road/blend.ts";
 import { barrel, box, carve, melt, sculpt } from "../sculpt.ts";
 import { addSocketHead, at, v3 } from "../shapes.ts";
-import {
-  addMesh,
-  curve,
-  line,
-  mergeMeshes,
-  sweep,
-} from "../tubes.ts";
+import { addMesh, curve, line, mergeMeshes, sweep } from "../tubes.ts";
 import type { HalfBar } from "./bars.ts";
 import {
   type BrakeRim,
@@ -200,29 +195,6 @@ export function rearPads(
   return padsOf(m, g, rim, rearBrake(g, seatStays, middle, rim), axle);
 }
 
-/** Housing of a cable, through points */
-export function addHousing(
-  group: THREE.Group,
-  { tape, black }: Materials,
-  points: THREE.Vector3[],
-): void {
-  const path = curve(points, 30 * points.length);
-  addMesh(group, sweep(path, 2.4, { sides: 12 }), tape);
-  for (const [end, next] of [
-    [path[0], path[2]],
-    [path.at(-1)!, path.at(-3)!],
-  ]) {
-    const dir = next.clone().sub(end).normalize();
-    addMesh(
-      group,
-      sweep(line(end.clone(), end.clone().addScaledVector(dir, 11)), 3.1, {
-        sides: 14,
-      }),
-      black,
-    );
-  }
-}
-
 /** Clip around a tube which holds a housing, whose middle is that far */
 export function addClip(
   group: THREE.Group,
@@ -292,16 +264,19 @@ function leverFrame(half: HalfBar, bar: THREE.Vector3, shape: LeverShape) {
   return { p, dir, ahead, bar };
 }
 
-/** End of the housing at the lever; side 1: right */
+/** Start of the housing at the lever; side 1: right */
 export function leverCable(
   half: HalfBar,
   bar: THREE.Vector3,
   shape: LeverShape,
   side: number,
-): THREE.Vector3 {
-  const { p, ahead } = leverFrame(half, bar, shape);
-  p.addScaledVector(ahead, 28).add(v3(0, 0, -20));
-  return bar.clone().add(v3(p.x, p.y, side * p.z));
+): Held {
+  const { p, ahead, dir } = leverFrame(half, bar, shape);
+  p.addScaledVector(ahead, 28).addScaledVector(dir, -20);
+  return {
+    point: bar.clone().add(v3(p.x, p.y, side * p.z)),
+    direction: v3(-dir.x, -dir.y, -side * dir.z),
+  };
 }
 
 /** Two levers for two fingers, with their clamps */
