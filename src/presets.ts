@@ -219,6 +219,8 @@ export const PRESETS: readonly Preset[] = [
     size: "M",
     year: 2025,
     style: "road",
+    model: "scultura",
+    paint: "#b5782d",
     drivetrain: { groupset: "shimano-105", rings: 0, cassette: "11-36" },
     params: {
       stack: 584,

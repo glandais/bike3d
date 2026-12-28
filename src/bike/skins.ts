@@ -5,6 +5,7 @@ import { type CarbonShape, computeCarbonSkins } from "./carbon/skins.ts";
 import { TIPO_PISTA } from "./cinelli/shape.ts";
 import { LANGSTER } from "./langster/shape.ts";
 import { computeLookSkins } from "./look/skins.ts";
+import { SCULTURA } from "./merida/shape.ts";
 import { type MetalShape, computeMetalSkins } from "./metal/skins.ts";
 import { type Skins, computeSkins } from "./road/skins.ts";
 import { STEAMROLLER } from "./surly/shape.ts";
@@ -31,6 +32,7 @@ const METAL: Record<Exclude<RealTrackBike, "look-875">, MetalShape> = {
 const CARBON: Record<RealRoadBike, CarbonShape> = {
   "tarmac-sl8": TARMAC,
   venge: VENGE,
+  scultura: SCULTURA,
 };
 
 export function skinsOf({ model, geometry, travel }: SkinRequest): Skins {

@@ -1,5 +1,6 @@
 import type { RealRoadBike } from "../state.ts";
 import type { RoadModel } from "./road-model.ts";
+import { SCULTURA_MODEL } from "./merida/model.ts";
 import { VENGE_MODEL } from "./venge/model.ts";
 import { TARMAC_MODEL } from "./tarmac/model.ts";
 
@@ -7,4 +8,5 @@ import { TARMAC_MODEL } from "./tarmac/model.ts";
 export const ROAD_MODELS: Record<RealRoadBike, RoadModel> = {
   "tarmac-sl8": TARMAC_MODEL,
   venge: VENGE_MODEL,
+  scultura: SCULTURA_MODEL,
 };
