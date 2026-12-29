@@ -3,6 +3,7 @@ import { along, type BikeGeometry, type Point } from "../../geometry.ts";
 import { artwork } from "../decals.ts";
 import type { Materials } from "../materials.ts";
 import { createSaddle } from "../road/cockpit.ts";
+import { barrel, box, carve, melt, sculpt } from "../sculpt.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 import { LABEL } from "./artwork.ts";
@@ -37,7 +38,10 @@ function stretched(x: number, y: number): [number, number] {
 
 /** Black saddle on black rails, its origin is on its top above the clamp */
 export function createLookSaddle(m: Materials): THREE.Group {
-  const saddle = createSaddle({ ...m, alloy: m.anodized, steel: m.black });
+  const saddle = createSaddle(
+    { ...m, alloy: m.anodized, steel: m.black },
+    false,
+  );
   saddle.updateMatrixWorld(true);
   const p = new THREE.Vector3();
   const inverse = new THREE.Matrix4();
@@ -53,8 +57,6 @@ export function createLookSaddle(m: Materials): THREE.Group {
       }
       return;
     }
-    // The clamp is shared with the road bike
-    object.geometry = object.geometry.clone();
     const position = object.geometry.getAttribute("position");
     inverse.copy(object.matrixWorld).invert();
     for (let i = 0; i < position.count; i++) {
@@ -67,12 +69,70 @@ export function createLookSaddle(m: Materials): THREE.Group {
   return saddle;
 }
 
+const RAIL = 3.5;
+/** Half distance between the rails on the clamp */
+const RAILS = 22;
+/** The two bolts of the clamp, on both sides of its middle */
+const BOLT = 14;
+
+/** Cradle on the head, and a narrow yoke over the rails at each bolt */
+function addClamp(
+  group: THREE.Object3D,
+  { black, anodized }: Materials,
+  clamp: THREE.Vector3,
+): void {
+  const part = new THREE.Group();
+  const rails = [1, -1].map((s) =>
+    barrel([-90, 0, s * RAILS], [90, 0, s * RAILS], RAIL, 0.1),
+  );
+  const arms = (x: number, y: number, half: number) =>
+    [1, -1].map((s) =>
+      barrel([x - half, y, s * RAILS], [x + half, y, s * RAILS], 5.4, 1),
+    );
+  const cradle = carve(
+    0.6,
+    melt(
+      4,
+      ...arms(0, -1, 19.5),
+      box([0, -4.2, 0], [19.5, 2.4, RAILS], 1.4),
+      // Foot, in the hollow of the head
+      box([0, -9, 0], [17, 5, 8.5], 2.5),
+    ),
+    ...rails,
+    box([0, 20.4, 0], [90, 20, 60], 0.1),
+  );
+  addMesh(part, sculpt(cradle, [-23, -17, -30, 23, 3, 30], 0.9), black);
+  for (const x of [-BOLT, BOLT]) {
+    const yoke = carve(
+      0.6,
+      melt(4, ...arms(x, 1, 4.6), box([x, 4.4, 0], [4.6, 2.2, RAILS], 1.2)),
+      ...rails,
+      box([0, -20.4, 0], [90, 20, 60], 0.1),
+    );
+    addMesh(part, sculpt(yoke, [x - 8, -3, -30, x + 8, 10, 30], 0.8), black);
+    addMesh(part, sweep(line(v3(x, -14), v3(x, 8)), 2.5), anodized);
+    const nut = lathe(
+      [
+        [0, 0],
+        [4.4, 0],
+        [4.4, 3.2],
+        [0, 3.2],
+      ],
+      6,
+    );
+    addMesh(part, aligned(nut, v3(x, 6.4), v3(0, 1)), anodized);
+  }
+  part.position.copy(clamp);
+  group.add(part);
+}
+
 /** Round post, whose head is bent backwards under the rails */
 export function createLookSeatpost(
-  { crank, bareCarbon, black }: Materials,
+  m: Materials,
   rails: number,
   g: BikeGeometry,
 ): THREE.Group {
+  const { crank, bareCarbon, black } = m;
   const group = new THREE.Group();
   const clamp = clampPosition(rails, g);
   /** On the axis of the seat tube, at a height from the rails */
@@ -112,7 +172,8 @@ export function createLookSeatpost(
     bareCarbon,
   );
 
-  // Front bolt of the clamp, which comes out below the head
+  addClamp(group, m, at(clamp));
+  // Rear bolt of the clamp, which comes out below the head
   const bolt = lathe([
     [0, 0],
     [4.6, 0],
@@ -122,7 +183,7 @@ export function createLookSeatpost(
     [2, 7.5],
     [0, 7.5],
   ]);
-  addMesh(group, aligned(bolt, bend(-15, -22), v3(0, -1)), black);
+  addMesh(group, aligned(bolt, bend(-BOLT, -22), v3(0, -1)), black);
 
   // Upwards, on both sides
   const up = v3(g.seatAxis.x, g.seatAxis.y);

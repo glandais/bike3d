@@ -2,10 +2,12 @@ import * as THREE from "three";
 import { along, type BikeGeometry, type Point } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import {
+  type Solid,
   barrel,
   box,
   carve,
   melt,
+  pill,
   polygonField,
   sculpt,
   slab,
@@ -31,10 +33,12 @@ export interface PostShape {
   setback: number;
   /** Side view of the head below the rails, from the middle of the clamp */
   head: Pair[];
+  /** Tube bent backwards to the clamp, instead of a forged head: x, y, radius */
+  neck?: [x: number, y: number, radius: number][];
   /** The round post goes up to there, from the rails */
   top: number;
-  /** Bolts through the clamp: their place, and their heads below or above */
-  bolts: { x: number; from: number; to: number }[];
+  /** Bolts through the clamp: their place, from their nut to their head */
+  bolts: { x: number; from: number; to: number; hidden?: true }[];
   /** Hinge across the head */
   hinge?: Pair;
   material: keyof Materials;
@@ -55,6 +59,17 @@ const RAIL = 3.5;
 /** Half distance between the rails on the clamp */
 const RAILS = 22;
 
+/** Tube along a smooth line: x, y, radius */
+function bentTube(points: [number, number, number][]): Solid[] {
+  const path = new THREE.CatmullRomCurve3(points.map((p) => v3(...p)));
+  const dots = path.getPoints(16);
+  return dots
+    .slice(1)
+    .map(({ x, y, z }, i) =>
+      pill([dots[i].x, dots[i].y, 0], [x, y, 0], dots[i].z, z),
+    );
+}
+
 export function createPost(
   m: Materials,
   height: number,
@@ -73,7 +88,7 @@ export function createPost(
     0,
   ];
   const start = at(along(g.j, g.seatAxis, -40));
-  const below = clamp.clone().add(v3(...onAxis(-48)));
+  const below = clamp.clone().add(v3(...onAxis(-45)));
   addMesh(group, sweep(line(start, below), radius, { sides: 48 }), material);
 
   const xs = shape.head.map(([x]) => x);
@@ -87,15 +102,25 @@ export function createPost(
   const rails = [1, -1].map((side) =>
     barrel([-90, 0, side * RAILS], [90, 0, side * RAILS], RAIL, 0.1),
   );
+  const neck = shape.neck && bentTube(shape.neck);
+  // The bolts which go down have their heads against a flat boss
+  const down = shape.bolts.filter(({ hidden }) => !hidden);
   const head = carve(
     0.6,
     melt(
       5,
-      barrel(onAxis(-50), onAxis(shape.top), radius + 0.2, 1.6),
+      // Flush with the tube, which goes on inside it
+      melt(
+        0,
+        barrel(onAxis(-50), onAxis(shape.top), radius + 0.05, 1.6),
+        ...(neck ?? []),
+      ),
       slab(polygonField(shape.head, 2), -15, 15, 2),
       ...cradles,
+      ...down.map(({ x, to }) => barrel([x, to, 0], [x, -4, 0], 5.8, 0.6)),
       box([(x0 + 24) / 2, -3.4, 0], [(20 - x0) / 2, 2.6, RAILS], 1.4),
     ),
+    ...down.map(({ x, to }) => barrel([x, to - 5, 0], [x, to, 0], 5.4, 1)),
     ...rails,
     box([0, 20.6, 0], [90, 20, 60], 0.1),
   );
@@ -103,6 +128,10 @@ export function createPost(
   const nuts = shape.bolts.map(({ x, from, to }) => (from > to ? x : 0));
   const u0 = Math.min(x0 + 6, Math.min(...nuts) - 6);
   const u1 = Math.max(18, Math.max(...nuts) + 6);
+  // Between the arms which hold the rails and the bolts
+  const notches = [u0, u1].flatMap((x) =>
+    [1, -1].map((side) => box([x, 5, side * 12.8], [8, 12, 3.4], 3.2)),
+  );
   const upper = carve(
     0.6,
     melt(
@@ -113,6 +142,8 @@ export function createPost(
       box([(x0 + 24) / 2, 5, 0], [(18 - x0) / 2, 2.4, RAILS], 1.4),
       box([(u0 + u1) / 2, 5.6, 0], [(u1 - u0) / 2, 2.6, 8.5], 1.8),
     ),
+    ...notches,
+    ...down.map(({ x, from }) => barrel([x, from, -7], [x, from, 7], 4.4, 0.1)),
     ...rails,
     box([0, -20.4, 0], [90, 20.8, 60], 0.1),
   );
@@ -129,10 +160,10 @@ export function createPost(
     addSocketHead(top, v3(x, to), dir, [4.3, 4], [m[shape.bolt], m.black]);
     const nut = lathe(
       [
-        [0, -3],
-        [5, -3],
-        [5, 3],
-        [0, 3],
+        [0, -6.6],
+        [4.2, -6.6],
+        [4.2, 6.6],
+        [0, 6.6],
       ],
       24,
     );
@@ -145,7 +176,7 @@ export function createPost(
         v3(hinge[0], hinge[1], side * 15),
         v3(0, 0, side),
         [5.4, 1.6],
-        [m.anodized, m.black],
+        [m[shape.bolt], m.black],
       );
     }
   }

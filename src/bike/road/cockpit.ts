@@ -899,12 +899,12 @@ function saddleClamp(m: Materials): Part {
     const ears = [22, -22].map((z) => block([0, ear, z], [18, 4, 6.2], 3));
     const notches = [1, -1].flatMap((x) =>
       [1, -1].map((z) =>
-        barrel([x * 23, -70, z * 12], [x * 23, -30, z * 12], 10.5, 0.5),
+        barrel([x * 26, -70, z * 12], [x * 26, -30, z * 12], 10.5, 0.5),
       ),
     );
     return carve(
       1.5,
-      melt(5, block([0, middle, 0], [21, height, 24], 2.5), ...ears),
+      melt(5, block([0, middle, 0], [23, height, 24], 2.5), ...ears),
       ...notches,
       // Pocket between the bolts
       block([0, middle + Math.sign(middle - ear) * 5, 0], [7, 4, 9], 2),
@@ -917,13 +917,16 @@ function saddleClamp(m: Materials): Part {
   };
   const cradle = split(half(-52, -55, 3.3), 1);
   const bridge = split(half(-46, -43.4, 3.2), -1);
-  part.solid(sculpt(cradle, [-24, -62, -31, 24, -47, 31], 0.8), m.black);
-  part.solid(sculpt(bridge, [-24, -51, -31, 24, -37, 31], 0.8), m.black);
+  part.solid(sculpt(cradle, [-26, -62, -31, 26, -47, 31], 0.8), m.black);
+  part.solid(sculpt(bridge, [-26, -51, -31, 26, -37, 31], 0.8), m.black);
   return part;
 }
 
-/** Saddle, centered on the seatpost clamp; the origin is on its top */
-export function createSaddle(m: Materials): Part {
+/**
+ * Saddle, centered on the seatpost clamp; the origin is on its top. The clamp
+ * comes with it, unless the seatpost has its own.
+ */
+export function createSaddle(m: Materials, clamp = true): Part {
   const part = new Part();
   const middle = (SADDLE_REAR + SADDLE_FRONT) / 2;
   const length = (SADDLE_FRONT - SADDLE_REAR) / 2;
@@ -1098,12 +1101,13 @@ export function createSaddle(m: Materials): Part {
   nose.translate(100, -13, 0);
   part.solid(nose, m.carbon);
 
+  if (!clamp) return part;
   // Clamp: forged cradle on the post, upper bridge, and their two bolts
   part.add(keep("saddle clamp", () => saddleClamp(m)));
-  for (const x of [-15, 15]) {
+  for (const x of [-17, 17]) {
     // Tight: the head and its washer touch the cradle, the nut the yoke
     part.solid(rod(v3(x, -60, 0), v3(x, -36, 0), 2.5), m.steel);
-    part.solid(rod(v3(x, -59.6, 0), v3(x, -58.3, 0), 5.6), m.steel);
+    part.solid(rod(v3(x, -59.6, 0), v3(x, -58.3, 0), 5), m.steel);
     part.solid(rod(v3(x, -62, 0), v3(x, -59.6, 0), 4.4), m.steel);
     addSocketHead(part, v3(x, -62), v3(0, -1), [4.4, 3], [m.steel, m.black]);
     part.solid(rod(v3(x, -40.2, 0), v3(x, -37, 0), 4.4), m.steel);
@@ -1140,7 +1144,8 @@ export function createSeatpost(
       side: LATERAL,
       section: ellipse(
         splined([0, 12.6], [below(55), 12.6], [below(12), 17], [1, 17]),
-        splined([0, 18], [below(60), 18], [below(15), 13], [1, 13]),
+        // Between the two bolts of the clamp
+        splined([0, 18], [below(60), 18], [below(15), 9.8], [1, 9.8]),
         2.3,
       ),
       segments: 24,

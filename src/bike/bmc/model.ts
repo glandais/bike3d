@@ -40,8 +40,7 @@ const POST: AeroPost = {
     half: 12.4,
   },
   top: -7,
-  barrel: { radius: 9, y: -1, half: 25 },
-  bolts: [-14, 24],
+  clamp: { barrel: { radius: 9, y: -1, half: 25 }, bolts: [-14, 24] },
   material: "bareCarbon",
 };
 

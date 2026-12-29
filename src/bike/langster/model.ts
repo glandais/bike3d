@@ -32,8 +32,8 @@ const POST: PostShape = {
   ],
   top: -16,
   bolts: [
-    { x: -16, from: 8, to: -13 },
-    { x: 14, from: 8, to: -9 },
+    { x: -16, from: 7, to: -14 },
+    { x: 14, from: 7, to: -9, hidden: true },
   ],
   hinge: [25, -17],
   material: "crank",

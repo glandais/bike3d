@@ -55,8 +55,8 @@ const POST: PostShape = {
   ],
   top: -13,
   bolts: [
-    { x: -15, from: 9, to: -13 },
-    { x: 15, from: 9, to: -13 },
+    { x: -19, from: 7, to: -12 },
+    { x: 20, from: 7, to: -11 },
   ],
   material: "crank",
   bolt: "polished",
