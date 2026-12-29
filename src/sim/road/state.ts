@@ -8,7 +8,7 @@ import {
   nearestSeat,
 } from "../dynamics/drivetrain.ts";
 import type { Params } from "../dynamics/params.ts";
-import { createWheel, toothGap } from "../dynamics/wheel.ts";
+import { SEAT_ANGLE, createWheel, toothGap } from "../dynamics/wheel.ts";
 import type { Mechanism } from "./mechanism.ts";
 import type { RoadParts } from "./parts.ts";
 import { BETWEEN, type Stack } from "./stack.ts";
@@ -56,7 +56,11 @@ export class RoadState extends ChainState {
     p: Params,
   ) {
     const toothed = [...rings.sprockets, ...cassette.sprockets].map(
-      ({ teeth, offset }) => createWheel(teeth, p, { phase: offset }),
+      ({ teeth, offset }) =>
+        createWheel(teeth, p, {
+          phase: offset,
+          seatAngle: SEAT_ANGLE.derailleur,
+        }),
     );
     const pulleys = parts.pulleyTeeth.map((teeth) =>
       createWheel(teeth, p, { smooth: true }),

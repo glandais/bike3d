@@ -64,6 +64,30 @@ function ride(drive: RoadDrive, seconds: number, rpm = 80): void {
   }
 }
 
+test("does not skip teeth on the smallest cogs under the strongest push", () => {
+  for (const { id, usual, chainrings, cassettes } of RIDDEN) {
+    if (cassettes[usual.cassette][0] > 10) continue;
+    const top = chainrings[usual.rings].length - 1;
+    const { drive, parts } = createDrive(id, top, 0);
+    // From a stop: the legs push as hard as they can
+    drive.reset();
+    const [ring, cog] = [parts.chainrings[top].teeth, parts.cassette[0].teeth];
+    // Teeth which passed on the chainring, but not on the cog
+    const lead = () =>
+      (drive.pose.crank * ring - drive.pose.sprocket * cog) / (2 * Math.PI);
+    let last = lead();
+    let skipped = 0;
+    for (let t = 0; t < 3; t += FRAME) {
+      drive.step(FRAME, 60);
+      const now = lead();
+      // The angles are wrapped by whole turns
+      if (Math.abs(now - last) < 5) skipped += now - last;
+      last = now;
+    }
+    assert.ok(Math.abs(skipped) < 0.6, `${id}: ${skipped} teeth`);
+  }
+});
+
 test("goes through all the gears of every groupset", () => {
   for (const { id } of RIDDEN) {
     const { drive, parts } = createDrive(id, 0, 0);

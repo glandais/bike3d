@@ -3,9 +3,8 @@ import type { Params } from "./params.ts";
 /**
  * Chainring or sprocket. Its teeth follow ISO 606: an arc under the roller (the
  * seat), then a convex arc (the flank) up to the tip. Both radii are half way
- * between the smallest and the largest tooth gaps. The angle of the seat is the
- * largest one of the standard, which holds a worn chain best: with the middle
- * one, a chain worn by 2% and 6 mm too long skips on a sprocket of 10 teeth.
+ * between the smallest and the largest tooth gaps. The angle of the seat depends
+ * on the bike: see SEAT_ANGLE.
  */
 export interface ToothedWheel {
   teeth: number;
@@ -37,15 +36,24 @@ export interface ToothedWheel {
   sin: Float64Array;
 }
 
+/**
+ * Angle of a seat, degrees, before the part which depends on the teeth: from 120
+ * to 140 in the standard. The largest one holds a worn chain best: with the
+ * middle one, a chain worn by 2% and 6 mm too long skips on a sprocket of 10
+ * teeth. A derailleur keeps the chain tight, but around fewer teeth: there, with
+ * the largest one, the rollers end up on the tips of a cog of 9 or 10 teeth when
+ * the rider pushes hard, and the chain skips.
+ */
+export const SEAT_ANGLE = { fixed: 140, derailleur: 130 };
+
 export function createWheel(
   teeth: number,
   p: Params,
-  { phase = 0, smooth = false } = {},
+  { phase = 0, smooth = false, seatAngle = SEAT_ANGLE.fixed } = {},
 ): ToothedWheel {
   const radius = p.pitch / (2 * Math.sin(Math.PI / teeth));
   const step = (2 * Math.PI) / teeth;
-  // The standard goes from 120 to 140 degrees, minus 90 / teeth
-  const half = ((140 - 90 / teeth) * Math.PI) / 360;
+  const half = ((seatAngle - 90 / teeth) * Math.PI) / 360;
   const cosHalf = Math.cos(half);
   const sinHalf = Math.sin(half);
   const roller = 2 * p.rollerRadius;
