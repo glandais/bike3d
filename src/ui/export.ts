@@ -76,6 +76,7 @@ export function setupExport(
   const dimensions = { geometry: true, sizes: true };
   const options = byId("export-options");
   const button = byId<HTMLButtonElement>("export-button");
+  const working = new Set<HTMLButtonElement>();
   for (const view of VIEWS) {
     checkbox(options, {
       label: () => t.views[view],
@@ -83,7 +84,7 @@ export function setupExport(
       set: (v) => {
         if (v) chosen.add(view);
         else chosen.delete(view);
-        button.disabled = !chosen.size;
+        button.disabled = working.has(button) || !chosen.size;
       },
     })();
   }
@@ -104,6 +105,8 @@ export function setupExport(
     make: (task: Task) => Promise<void>,
   ) =>
     button.addEventListener("click", async () => {
+      const { activeElement } = document;
+      working.add(button);
       button.disabled = true;
       button.textContent = t.drawing.working;
       // Its own card comes first
@@ -117,8 +120,13 @@ export function setupExport(
       } finally {
         task.end();
       }
+      working.delete(button);
       button.textContent = label();
       button.disabled = !enabled();
+      // It lost the focus while it was disabled
+      if (activeElement === button && document.activeElement === document.body) {
+        button.focus();
+      }
     });
   onClick(
     button,
