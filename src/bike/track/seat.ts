@@ -8,6 +8,8 @@ import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 /** Between the rails, and from them to the origin of the saddle */
 const RAIL_Z = 22;
 const RAIL_Y = -40;
+/** Height of the rails above the centre of the clamp */
+const CLAMP_Y = 4;
 
 /**
  * Half of the leather seen from above, from the nose to the rear: x, z, x of
@@ -249,8 +251,20 @@ function addSaddle(saddle: THREE.Object3D, materials: Materials): void {
   addMesh(saddle, aligned(nut, v3(98, -10.5), v3(0.98, 0.19)), chrome);
 }
 
-/** Seat post, its clamp and the saddle */
-export function addSeat(
+/** The saddle, on the clamp of the seat post */
+export function createLeatherSaddle(
+  /** Centre of the clamp */
+  head: THREE.Vector3,
+  materials: Materials,
+): THREE.Group {
+  const saddle = new THREE.Group();
+  saddle.position.set(head.x + 4, head.y + CLAMP_Y - RAIL_Y, 0);
+  addSaddle(saddle, materials);
+  return saddle;
+}
+
+/** Seat post and its clamp */
+export function addSeatpost(
   frame: THREE.Object3D,
   /** Top of the seat tube */
   base: THREE.Vector3,
@@ -279,13 +293,8 @@ export function addSeat(
     silver,
   );
 
-  const saddle = new THREE.Group();
-  saddle.position.set(head.x + 4, head.y + 4 - RAIL_Y, 0);
-  addSaddle(saddle, materials);
-  frame.add(saddle);
-
   // Forged cradle under the rails, cap above them, and a bolt on each side
-  const rail = RAIL_Y + saddle.position.y - head.y;
+  const rail = CLAMP_Y;
   const rails = [1, -1].map((side) =>
     barrel([-90, rail, side * RAIL_Z], [90, rail, side * RAIL_Z], 3.5, 0.1),
   );

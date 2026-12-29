@@ -70,7 +70,12 @@ import {
   createTrackSprocket,
 } from "./track/drivetrain.ts";
 import { createQuillCockpit } from "./track/cockpit.ts";
-import { createRearAxle, createTrackFrame } from "./track/frame.ts";
+import {
+  createRearAxle,
+  createTrackFrame,
+  createTrackSaddle,
+  createTrackSeatpost,
+} from "./track/frame.ts";
 import { createTrackWheel } from "./track/wheel.ts";
 
 export interface BikeSpec {
@@ -514,21 +519,26 @@ export class Bike extends THREE.Group {
     ];
   }
 
-  /** The seatpost and the saddle are on the frame */
   private steelFrameParts(spec: BikeSpec): Part[] {
     const { params, geometry, travel } = trackFrame(spec);
     const rails = railsOf(spec);
+    const m = this.materials;
+    const seatKey = ["track", params, rails];
     return [
-      part("frame", this.frame, ["track", params, travel, rails], () =>
-        only(createTrackFrame(this.materials, params, geometry, travel, rails)),
+      part("frame", this.frame, ["track", params, travel], () =>
+        only(createTrackFrame(m, params, geometry, travel)),
       ),
       part("rearPads", this.rearPads, ["track"], () => only()),
       part("cockpit", this.cockpit, ["track", geometry, spec.cockpit], () =>
-        only(createQuillCockpit(this.materials, geometry, spec.cockpit)),
+        only(createQuillCockpit(m, geometry, spec.cockpit)),
       ),
       part("cables", this.cables, ["track"], () => only()),
-      part("saddle", this.saddle, ["track"], () => only()),
-      part("seatpost", this.seatpost, ["track"], () => only()),
+      part("saddle", this.saddle, seatKey, () =>
+        only(createTrackSaddle(m, params, geometry, rails)),
+      ),
+      part("seatpost", this.seatpost, seatKey, () =>
+        only(createTrackSeatpost(m, params, geometry, rails)),
+      ),
     ];
   }
 
@@ -565,12 +575,15 @@ export class Bike extends THREE.Group {
   private placeTrack(spec: BikeSpec): void {
     const { geometry: g, shift } = trackFrame(spec);
     this.frame.position.x = this.cables.position.x = shift;
-    this.cockpit.position.x = shift;
+    this.cockpit.position.x = this.seatpost.position.x = shift;
     const model = trackModel(spec.model);
-    if (!model) return;
+    if (!model) {
+      this.saddle.position.set(shift, 0, 0);
+      return;
+    }
     this.saddle.position.copy(at(model.saddlePosition(railsOf(spec), g)));
     this.saddle.position.x += shift;
-    this.seatpost.position.x = this.rearPads.position.x = shift;
+    this.rearPads.position.x = shift;
   }
 
   private roadParts(spec: BikeSpec): Part[] {

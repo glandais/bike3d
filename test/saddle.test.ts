@@ -47,9 +47,6 @@ function drawnHeight(
     paint,
   };
   const slots = [bike.saddle, bike.seatpost];
-  // There, the seatpost and the saddle are on the frame
-  const onFrame = style === "track" && model === "custom";
-  if (onFrame) slots.push(bike.frame);
   for (const part of bike.parts(spec)) {
     if (slots.includes(bike[part.name])) part.build();
   }
