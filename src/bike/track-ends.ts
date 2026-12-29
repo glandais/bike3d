@@ -59,15 +59,22 @@ export const SLOT_BEHIND = 8;
 export const SLOT = 5.2;
 export const PLATE = 14.2;
 
-/** Slope of a distance, as wide as for the normals of blend.ts */
-function gradient(solid: Solid, x: number, y: number, z: number) {
+/**
+ * Slope of a distance, exactly as for the normals of blend.ts: its corners are
+ * not symmetrical. side: -1 for what is then mirrored, as the tubes are not.
+ */
+function gradient(solid: Solid, { x, y, z }: THREE.Vector3, side: 1 | -1) {
   const e = 2;
-  const a = solid(x + e, y - e, z - e);
-  const b = solid(x - e, y - e, z + e);
-  const c = solid(x - e, y + e, z - e);
-  const d = solid(x + e, y + e, z + e);
-  return v3(a - b - c + d, d + c - a - b, b + d - a - c).normalize();
+  const f = side * e;
+  const a = solid(x + e, y - e, z - f);
+  const b = solid(x - e, y - e, z + f);
+  const c = solid(x - e, y + e, z - f);
+  const d = solid(x + e, y + e, z + f);
+  return v3(a - b - c + d, d + c - a - b, side * (b + d - a - c)).normalize();
 }
+
+/** Attribute with the normals of the mirror image, before it is mirrored */
+const MIRRORED = "mirroredNormal";
 
 /** The track ends go on that far over the start of the tubes, and above them */
 const OVERLAP = 8;
@@ -93,18 +100,25 @@ export function mouldTrackEnd({
   // The tubes go on alone, with the same surface and the same normals
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
+  const mirrored = normal.clone();
+  geometry.setAttribute(MIRRORED, mirrored);
   /** How far a vertex is beyond the start of the tubes */
   const beyond = Array.from({ length: position.count }, (_, i) =>
     beyondJoint(position.getX(i), position.getY(i)),
   );
-  const [tight, wide] = [v3(), v3()];
+  const [tight, place] = [v3(), v3()];
   beyond.forEach((d, i) => {
     const share = THREE.MathUtils.smoothstep(d, -14, OVERLAP - 3);
     if (share === 0 || d > OVERLAP + 2) return;
-    wide.fromBufferAttribute(position, i);
-    wide.copy(gradient(stays, wide.x, wide.y, wide.z));
-    tight.fromBufferAttribute(normal, i).lerp(wide, share).normalize();
-    normal.setXYZ(i, tight.x, tight.y, tight.z);
+    place.fromBufferAttribute(position, i);
+    for (const [normals, side] of [
+      [normal, 1],
+      [mirrored, -1],
+    ] as const) {
+      const wide = gradient(stays, place, side);
+      tight.fromBufferAttribute(normals, i).lerp(wide, share).normalize();
+      normals.setXYZ(i, tight.x, tight.y, tight.z);
+    }
   });
   const index = Array.from(geometry.index!.array);
   geometry.setIndex(
@@ -128,11 +142,11 @@ export function withBothSides(
     Array.from(other.getAttribute(name).array, (v, i) =>
       i % 3 === 2 ? -v : v,
     );
-  const join = (before: Float32Array, name: string) =>
+  const join = (before: Float32Array, name: string, turned = name) =>
     Float32Array.from([
       ...before,
       ...geometry.getAttribute(name).array,
-      ...mirrored(name),
+      ...mirrored(turned),
     ]);
   const right = Array.from(geometry.index!.array, (i) => count + i);
   const turned = other.index!.array;
@@ -143,7 +157,7 @@ export function withBothSides(
   });
   return {
     positions: join(positions, "position"),
-    normals: join(normals, "normal"),
+    normals: join(normals, "normal", MIRRORED),
     index: Uint32Array.from([...index, ...right, ...left]),
   };
 }

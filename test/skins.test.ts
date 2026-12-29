@@ -119,3 +119,31 @@ test("the Look can be drawn when its fork is far too long for its frame", () => 
   assert.ok(frame.positions.every(Number.isFinite));
   assert.ok(frame.normals.every(Number.isFinite));
 });
+
+test("the reflections go on from the track ends to the stays, on both sides", () => {
+  const { params } = PRESETS.find((p) => p.model === "steamroller")!;
+  const geometry = computeGeometry(params);
+  const { frame } = skinsOf({ model: "steamroller", geometry, travel: 40 });
+  const { positions, normals, index } = frame;
+  // Both meshes overlap along the seat stays, above the axles
+  const used = [...new Set(index)].filter((v) => {
+    const [x, y, z] = positions.slice(3 * v, 3 * v + 3);
+    return Math.hypot(x, y) < 100 && y > 30 && Math.abs(z) > 40;
+  });
+  for (const side of [1, -1]) {
+    const near = used.filter((v) => positions[3 * v + 2] * side > 0);
+    let pairs = 0;
+    for (const a of near) {
+      for (const b of near) {
+        // The track ends are after the tubes
+        if (b - a < 2000) continue;
+        const [p, q] = [a, b].map((v) => positions.slice(3 * v, 3 * v + 3));
+        if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.6) continue;
+        const [m, n] = [a, b].map((v) => normals.slice(3 * v, 3 * v + 3));
+        pairs++;
+        assert.ok(m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > 0.985);
+      }
+    }
+    assert.ok(pairs > 5, `${pairs} pairs`);
+  }
+});
