@@ -240,7 +240,8 @@ export class FinderUi {
       if (this.results.hasChildNodes()) this.render();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !isDialogOpen()) this.toggle(false);
+      if (e.key !== "Escape" || e.defaultPrevented || isDialogOpen()) return;
+      this.toggle(false);
     });
   }
 

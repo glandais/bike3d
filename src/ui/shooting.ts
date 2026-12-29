@@ -135,13 +135,18 @@ export function setupShooting({
 
   const photo = async () => {
     const task = progress.start(t.shooting.exposing);
+    // The one which is in front of the camera: it may be changed meanwhile
+    let bike: string | undefined;
     try {
       const blob = await viewer.photo(
         imageSize(format, sizes.photo),
         following(),
-        (share) => task.step("", share, IMAGE),
+        (share) => {
+          bike ??= name();
+          task.step("", share, IMAGE);
+        },
       );
-      download(fileName(name(), "png"), blob, blob.type);
+      download(fileName(bike ?? name(), "png"), blob, blob.type);
     } finally {
       task.end();
     }
@@ -208,6 +213,8 @@ export function setupShooting({
     if (!active || e.key !== "Escape" || e.defaultPrevented) return;
     // It closes the list of a field, or the help
     if (e.target instanceof HTMLSelectElement || isDialogOpen()) return;
+    // The finder, which is hidden, stays open
+    e.preventDefault();
     if (stop) stop.abort();
     else toggle();
   });

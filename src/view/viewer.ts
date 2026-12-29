@@ -108,6 +108,12 @@ export class Viewer {
       this.renderer.setSize(clientWidth, clientHeight);
     }
     this.camera.resize(clientWidth, clientHeight);
+    this.reframe();
+  }
+
+  /** A photo starts again: it would show the bike at both places */
+  private reframe(): void {
+    if (this.held) this.exposure.restart();
     this.invalidate();
   }
 
@@ -143,7 +149,7 @@ export class Viewer {
       style[key] = `${frame[key]}px`;
     }
     this.camera.setCrop(frame, shot.width);
-    this.invalidate();
+    this.reframe();
   }
 
   private endShot(): void {
@@ -278,6 +284,8 @@ export class Viewer {
   }
 
   private async show(spec: BikeSpec, other: boolean): Promise<void> {
+    // Or the photo would show both bikes
+    while (this.held) await new Promise(requestAnimationFrame);
     this.build(spec);
     this.invalidate();
     if (!other) return;
@@ -322,7 +330,7 @@ export class Viewer {
 
   /** What the panels hide on each side */
   setInsets(insets: Insets, strict = false): void {
-    if (this.camera.setInsets(insets, strict)) this.invalidate();
+    if (this.camera.setInsets(insets, strict)) this.reframe();
   }
 
   /** Asks for a new image, needed when nothing moves */
