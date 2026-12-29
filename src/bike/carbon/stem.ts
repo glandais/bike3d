@@ -14,7 +14,7 @@ import {
   polygonField,
   sculpt,
 } from "../sculpt.ts";
-import { Part, addSocketHead, at, splined, v3 } from "../shapes.ts";
+import { Part, addSocketHead, at, rod, splined, v3 } from "../shapes.ts";
 import { BAR_RADIUS, boltSeat, spotFaces } from "../stem-bolts.ts";
 
 type Pair = [number, number];
@@ -190,6 +190,16 @@ function onHeadTube(g: BikeGeometry): Part {
   return part;
 }
 
+/** Steerer: nothing is seen through the joints of the pieces under the stem */
+function addSteerer(part: Part, m: Materials, pieces: StemPiece[]): void {
+  const heights = pieces.flatMap(({ cover, outline }) =>
+    cover ? outline.map(([, y]) => y) : [],
+  );
+  if (!heights.length) return;
+  const top = Math.max(...heights) + 4;
+  part.solid(rod(v3(0, 1), v3(0, top), 13), m.black);
+}
+
 /** Only what is under the stem: the cover of the headset and the spacers */
 export function createStemBase(
   m: Materials,
@@ -202,6 +212,7 @@ export function createStemBase(
     const bounds = boundsOf(piece) as Parameters<typeof sculpt>[1];
     part.solid(sculpt(moulded(piece), bounds, 1), m[piece.material]);
   }
+  addSteerer(part, m, pieces);
   return part;
 }
 
@@ -218,6 +229,7 @@ export function createMouldedStem(
   { bar, pieces, clamp, marks }: MouldedStem,
 ): Part {
   const part = onHeadTube(g);
+  addSteerer(part, m, pieces);
   const { radius, half, tilt, bolts, slot } = clamp;
   const [by, bz] = bolts;
   const seat = boltSeat(by, HEAD);
