@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { along, type BikeGeometry, type Point } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import {
@@ -33,7 +34,10 @@ export interface PostShape {
   setback: number;
   /** Side view of the head below the rails, from the middle of the clamp */
   head: Pair[];
-  /** Tube bent backwards to the clamp, instead of a forged head: x, y, radius */
+  /**
+   * Tube bent backwards to the clamp, instead of a forged head: x, y, radius.
+   * It starts on the axis of the seat tube, for its first two points.
+   */
   neck?: [x: number, y: number, radius: number][];
   /** The round post goes up to there, from the rails */
   top: number;
@@ -62,7 +66,7 @@ const RAILS = 22;
 /** Tube along a smooth line: x, y, radius */
 function bentTube(points: [number, number, number][]): Solid[] {
   const path = new THREE.CatmullRomCurve3(points.map((p) => v3(...p)));
-  const dots = path.getPoints(16);
+  const dots = path.getSpacedPoints(48);
   return dots
     .slice(1)
     .map(({ x, y, z }, i) =>
@@ -102,7 +106,12 @@ export function createPost(
   const rails = [1, -1].map((side) =>
     barrel([-90, 0, side * RAILS], [90, 0, side * RAILS], RAIL, 0.1),
   );
-  const neck = shape.neck && bentTube(shape.neck);
+  // Its first two points are on the axis of the seat tube, whatever its angle
+  const neck =
+    shape.neck &&
+    bentTube(
+      shape.neck.map(([x, y, r], i) => [i < 2 ? onAxis(y)[0] : x, y, r]),
+    );
   // The bolts which go down have their heads against a flat boss
   const down = shape.bolts.filter(({ hidden }) => !hidden);
   const head = carve(
@@ -112,7 +121,7 @@ export function createPost(
       // Flush with the tube, which goes on inside it
       melt(
         0,
-        barrel(onAxis(-50), onAxis(shape.top), radius + 0.05, 1.6),
+        barrel(onAxis(-70), onAxis(shape.top), radius + 0.05, 1.6),
         ...(neck ?? []),
       ),
       slab(polygonField(shape.head, 2), -15, 15, 2),
@@ -207,6 +216,15 @@ export function createMetalSaddle(
   );
   const [x0, x1] = [top[0][0], top[top.length - 1][0]];
   const power = (v: number, n: number) => Math.sign(v) * Math.abs(v) ** n;
+  // Hollow below, between its wings
+  const { smoothstep, lerp } = THREE.MathUtils;
+  const hollow = (x: number, z: number) => {
+    const w = half(x);
+    const deep = lerp(0.3, 0.62, smoothstep(w, 22, 50));
+    const ends = smoothstep(x, x0 + 3, x0 + 20) * smoothstep(x1 - x, 12, 45);
+    const side = 1 - Math.min(1, Math.abs(z) / w) ** 4;
+    return deep * ends * side * (highest(x) - lowest(x));
+  };
   const rings = Array.from({ length: 61 }, (_, i) => {
     // Closer to each other at both round ends
     const x = (x0 + x1) / 2 - ((x1 - x0) / 2) * Math.cos((Math.PI * i) / 60);
@@ -224,29 +242,38 @@ export function createMetalSaddle(
         s > 0
           ? edge + (y1 - edge) * power(s, 0.62)
           : edge + (y0 - edge) * power(-s, 0.35);
-      return v3(x, near(y), -w * power(c, s > 0 ? 0.86 : 0.5));
+      const z = -w * power(c, s > 0 ? 0.86 : 0.7);
+      return v3(x, near(y) + (s < 0 ? hollow(x, z) : 0), z);
     });
   });
   const cover = loft(rings);
   addMesh(group, cover, m.saddle);
   marks?.(new Printer(group, cover));
 
-  const rear = Math.max(x0 + 22, -96);
+  // The rails end in moulded sockets, at the rear and under the nose
+  const rear = Math.max(x0 + 18, -100);
   const front = Math.min(x1 - 28, 108);
+  const inside = (x: number, z: number) => lowest(x) + hollow(x, z);
+  const [end, nose] = [inside(rear, 34) - 5, inside(front, 8) - 3];
+  const slope = Math.atan2(end - 5, -56 - rear);
+  const socket = (size: [number, number, number], p: THREE.Vector3, a = 0) => {
+    const block = new RoundedBoxGeometry(...size, 2, 3);
+    addMesh(group, block.rotateZ(a).translate(p.x, p.y, p.z), m.housing);
+  };
   for (const side of [1, -1]) {
     addMesh(
       group,
       sweep(
         curve(
           [
-            v3(rear, lowest(rear) + 5, side * 34),
+            v3(rear, end, side * 34),
             v3(-56, 5, side * 25),
             v3(-42, 0.4, side * 22.4),
             v3(-28, 0, side * RAILS),
             v3(36, 0, side * RAILS),
             v3(48, 2.6, side * 20.6),
             v3(front - 14, lowest(front) - 4, side * 9.6),
-            v3(front + 8, lowest(front + 8) + 4, side * 8),
+            v3(front + 4, nose, side * 8),
           ],
           80,
         ),
@@ -255,6 +282,8 @@ export function createMetalSaddle(
       ),
       m[rail],
     );
+    socket([24, 15, 15], v3(rear + 1, end + 1.5, side * 34), -0.6 * slope);
   }
+  socket([24, 11, 27], v3(front + 5, nose + 1), 0.15);
   return group;
 }
