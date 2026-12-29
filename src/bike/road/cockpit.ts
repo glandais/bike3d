@@ -769,8 +769,8 @@ export function createHeadsetCover(
   // Steerer: nothing is seen through the joints of the spacers
   column.solid(
     turned([
-      [0, COVER - 1],
-      [14.3, COVER - 1],
+      [0, -4],
+      [14.3, -4],
       [14.3, COVER + spacers + 4],
       [0, COVER + spacers + 4],
     ]),

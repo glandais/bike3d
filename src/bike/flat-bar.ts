@@ -117,8 +117,8 @@ function addPads(
   );
   const paddles = melt(
     1,
-    box([0, -8.5, -24.5], [11, 15.5, 1.8], 1.6),
-    box([0, 2, -30.5], [9, 15, 1.6], 1.4),
+    box([0, -12, -24.5], [11, 12, 1.8], 1.6),
+    box([0, 2, -29.7], [9, 15, 1.6], 1.4),
   );
   const frame = leverFrame(half, v3(), levers);
   frame.p.addScaledVector(frame.dir, -PADS);

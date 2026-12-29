@@ -197,7 +197,7 @@ function addSteerer(part: Part, m: Materials, pieces: StemPiece[]): void {
   );
   if (!heights.length) return;
   const top = Math.max(...heights) + 4;
-  part.solid(rod(v3(0, 1), v3(0, top), 13), m.black);
+  part.solid(rod(v3(0, -4), v3(0, top), 13), m.black);
 }
 
 /** Only what is under the stem: the cover of the headset and the spacers */
