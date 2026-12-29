@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import { barrel, box, carve, melt, sculpt } from "../sculpt.ts";
 import { addSocketHead, v3 } from "../shapes.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 
@@ -283,22 +284,49 @@ export function addSeat(
   addSaddle(saddle, materials);
   frame.add(saddle);
 
-  // Cradle under the rails, cap above them, and a bolt on each side
-  const cradle = (y: number, half: number, up: number) =>
+  // Forged cradle under the rails, cap above them, and a bolt on each side
+  const rail = RAIL_Y + saddle.position.y - head.y;
+  const rails = [1, -1].map((side) =>
+    barrel([-90, rail, side * RAIL_Z], [90, rail, side * RAIL_Z], 3.5, 0.1),
+  );
+  const ears = (y: number) =>
+    [1, -1].map((side) =>
+      barrel([-17, y, side * RAIL_Z], [17, y, side * RAIL_Z], 5.6, 1.4),
+    );
+  const [low, neck] = [along(v3(), -26), along(v3(), -5)];
+  const cradle = carve(
+    0.7,
+    melt(
+      5,
+      ...ears(rail - 1),
+      box([0, -2.4, 0], [16, 3.6, RAIL_Z], 2),
+      box([0, -5.3, 0], [26, 5.3, 6.5], 2.5),
+      barrel([low.x, low.y, 0], [neck.x, neck.y, 0], 11.9, 0.6),
+    ),
+    ...rails,
+    box([0, rail + 20.3, 0], [90, 20, 60], 0.1),
+  );
+  const cap = carve(
+    0.7,
+    melt(
+      4,
+      ...ears(rail + 1),
+      box([0, 7.4, 0], [15, 2.4, RAIL_Z], 1.6),
+      box([0, 7, 0], [26, 3, 6.5], 2),
+    ),
+    ...rails,
+    box([0, rail - 20.3, 0], [90, 20, 60], 0.1),
+  );
+  for (const [solid, from, to] of [
+    [cradle, -30, 7],
+    [cap, 1, 13],
+  ] as const) {
     addMesh(
       frame,
-      sweep(
-        line(v3(head.x, head.y + y, -30), v3(head.x, head.y + y, 30), 10),
-        (t) => {
-          const end = Math.sqrt(1 - Math.abs(2 * t - 1) ** 8 * 0.6);
-          return [half * end, up * end];
-        },
-        { ref: v3(1), roundness: 0.75 },
-      ),
+      sculpt(solid, [-29, from, -31, 29, to, 31], 0.9),
       silver,
-    );
-  cradle(-3.5, 17, 6.5);
-  cradle(8, 15, 4);
+    ).position.copy(head);
+  }
   for (const x of [-20, 20]) {
     const bolt = lathe(
       [
@@ -324,30 +352,6 @@ export function addSeat(
       v3(0, -1),
       [5, 5.4],
       [chrome, materials.black],
-    );
-    addMesh(
-      frame,
-      sweep(
-        line(
-          v3(head.x + Math.sign(x) * 9, head.y - 6),
-          v3(head.x + x * 1.25, head.y - 6),
-        ),
-        () => [6.5, 5],
-        { roundness: 0.7 },
-      ),
-      silver,
-    );
-    addMesh(
-      frame,
-      sweep(
-        line(
-          v3(head.x + Math.sign(x) * 9, head.y + 7.5),
-          v3(head.x + x * 1.25, head.y + 7.5),
-        ),
-        () => [6.5, 3],
-        { roundness: 0.7 },
-      ),
-      silver,
     );
   }
 }
