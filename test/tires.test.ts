@@ -97,3 +97,27 @@ for (const [name, { create, tire, rim, top }] of Object.entries(wheels)) {
     });
   }
 }
+
+test("the hubs have splines for a rotor with disc brakes only", () => {
+  // Widest point beside the left flange, without the rotor
+  const besideFlange = (position: "front" | "rear", rotor: boolean) => {
+    let widest = 0;
+    for (const o of createRoadWheel(m, position, 28, rotor).children) {
+      const { material, geometry } = o as THREE.Mesh;
+      if (material !== m.black || o instanceof THREE.InstancedMesh) continue;
+      const p = new THREE.Vector3();
+      const points = geometry.getAttribute("position");
+      const limit = position === "front" ? -37.5 : -44.5;
+      for (let i = 0; i < points.count; i++) {
+        p.fromBufferAttribute(points, i);
+        const r = Math.hypot(p.x, p.y);
+        if (p.z < limit && r < 100) widest = Math.max(widest, r);
+      }
+    }
+    return widest;
+  };
+  for (const position of ["front", "rear"] as const) {
+    assert.ok(besideFlange(position, false) < 15.5);
+    assert.ok(besideFlange(position, true) >= 17);
+  }
+});

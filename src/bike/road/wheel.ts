@@ -40,7 +40,10 @@ export interface SpokedHub {
 }
 
 interface HubSpec extends SpokedHub {
-  rotorZ: number;
+  /** None: the brakes are on the rims */
+  rotorZ?: number;
+  /** Radii of the body between the flanges, from the non drive side */
+  body: [number, number, number, number, number];
   halfWidth: number;
   /** Radius of the end caps */
   end: number;
@@ -53,6 +56,7 @@ const FRONT_HUB: HubSpec = {
     { z: 31, radius: 22 },
   ],
   rotorZ: FRONT_ROTOR_Z,
+  body: [17.5, 15.5, 15, 16.5, 19],
   halfWidth: 50,
   end: 9.5,
 };
@@ -64,6 +68,28 @@ const REAR_HUB: HubSpec = {
     { z: 14, radius: 28 },
   ],
   rotorZ: REAR_ROTOR_Z,
+  body: [17.5, 15.5, 15, 16.5, 19],
+  halfWidth: 71,
+  end: 9.5,
+};
+/** Without a rotor, the flanges are smaller and further apart */
+const FRONT_RIM_HUB: HubSpec = {
+  spokes: 24,
+  flanges: [
+    { z: -35, radius: 17 },
+    { z: 35, radius: 17 },
+  ],
+  body: [13, 12.2, 12, 12.2, 13],
+  halfWidth: 50,
+  end: 9.5,
+};
+const REAR_RIM_HUB: HubSpec = {
+  spokes: 24,
+  flanges: [
+    { z: -42, radius: 20 },
+    { z: 14, radius: 28 },
+  ],
+  body: [15.5, 14.5, 14, 16, 19],
   halfWidth: 71,
   end: 9.5,
 };
@@ -414,11 +440,11 @@ function addHub(part: Part, m: Materials, hub: HubSpec) {
   const [left, right] = hub.flanges;
   /** Between the flanges: thinner in the middle */
   const body: [number, number][] = [
-    [17.5, left.z + 7],
-    [15.5, left.z + 14],
-    [15, (left.z + right.z) / 2],
-    [16.5, right.z - 14],
-    [19, right.z - 7],
+    [hub.body[0], left.z + 7],
+    [hub.body[1], left.z + 14],
+    [hub.body[2], (left.z + right.z) / 2],
+    [hub.body[3], right.z - 14],
+    [hub.body[4], right.z - 7],
   ];
   const bodyRadius = (z: number) => {
     const i = Math.max(
@@ -435,7 +461,7 @@ function addHub(part: Part, m: Materials, hub: HubSpec) {
         "BIKE3D",
         (x, y) => {
           const z = (left.z + right.z) / 2 + x;
-          return polar(bodyRadius(z) + 0.12, turned - y / 15, z);
+          return polar(bodyRadius(z) + 0.12, turned - y / hub.body[2], z);
         },
         { height: 4.6, color: "#c4c7cb", font: "italic 800 $px sans-serif" },
       ),
@@ -447,18 +473,30 @@ function addHub(part: Part, m: Materials, hub: HubSpec) {
     [radius + FLANGE_EDGE, z],
     [radius + 3, z + FLANGE_HALF - 0.4],
   ];
+  /** Beside the left flange: splines of the rotor, or a small collar */
+  const collar: [number, number][] =
+    rotorZ === undefined
+      ? [
+          [end, left.z - 8],
+          [end + 1.5, left.z - 6],
+          [14, left.z - 5],
+          [15, left.z - FLANGE_HALF - 0.6],
+        ]
+      : [
+          [end, rotorZ - 7],
+          [17, rotorZ - 6],
+          [17, rotorZ + 3],
+          [19, rotorZ + 5],
+          [19, left.z - 5],
+          [left.radius - 4, left.z - FLANGE_HALF - 0.6],
+        ];
   part.solid(
     turned(
       [
         [6.2, -w],
         [end - 0.6, -w],
         [end, 0.6 - w],
-        [end, rotorZ - 7],
-        [17, rotorZ - 6],
-        [17, rotorZ + 3],
-        [19, rotorZ + 5],
-        [19, left.z - 5],
-        [left.radius - 4, left.z - FLANGE_HALF - 0.6],
+        ...collar,
         [left.radius, left.z - FLANGE_HALF],
         ...flange(left),
         [left.radius, left.z + FLANGE_HALF],
@@ -645,7 +683,10 @@ export function createRoadWheel(
   tireWidth: number,
   rotor = true,
 ): Part {
-  const hub = position === "front" ? FRONT_HUB : REAR_HUB;
+  const [front, rear] = rotor
+    ? [FRONT_HUB, REAR_HUB]
+    : [FRONT_RIM_HUB, REAR_RIM_HUB];
+  const hub = position === "front" ? front : rear;
   const part = new Part();
   addTire(part, tireWidth, ROAD_RIM, {
     casing: m.rubber,
@@ -657,7 +698,7 @@ export function createRoadWheel(
   const valve = addRim(part, m, ROAD_RIM);
   const { rods, sharp } = addSpokes(part, m, hub, ROAD_RIM, valve);
   addHub(part, m, hub);
-  if (rotor) addRotor(part, m, hub.rotorZ);
+  if (hub.rotorZ !== undefined) addRotor(part, m, hub.rotorZ);
   new MotionBlur(part, rods, sharp);
   return part;
 }
