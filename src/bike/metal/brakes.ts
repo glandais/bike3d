@@ -10,7 +10,7 @@ import type { Materials } from "../materials.ts";
 import type { Tube } from "../road/blend.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, line, sweep } from "../tubes.ts";
-import type { HalfBar } from "./bars.ts";
+import { type HalfBar, barPath } from "./bars.ts";
 import {
   type BrakeRim,
   createCaliper,
@@ -251,14 +251,15 @@ export function leverFrame(
   bar: THREE.Vector3,
   shape: LeverShape,
 ) {
+  const path = barPath(v3(), half, 1);
   const i = Math.max(
     1,
-    half.findIndex(([, , z]) => z >= shape.z),
+    path.findIndex(({ z }) => z >= shape.z),
   );
-  const [a, b] = [v3(...half[i - 1]), v3(...half[i])];
+  const [a, b] = [path[i - 1], path[i]];
   const p = a.clone().lerp(b, (shape.z - a.z) / (b.z - a.z));
   const lean = THREE.MathUtils.degToRad(shape.drop);
-  const dir = b.sub(a).normalize();
+  const dir = b.clone().sub(a).normalize();
   // Square to the bar
   const ahead = v3(Math.cos(lean), -Math.sin(lean));
   ahead.addScaledVector(dir, -ahead.dot(dir)).normalize();

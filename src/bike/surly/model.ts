@@ -122,7 +122,7 @@ const BAR: HalfBar = [
   [-56, 5, 210],
   [-122, 0, 288],
 ];
-const LEVERS: LeverShape = { z: 150, drop: 42 };
+const LEVERS: LeverShape = { z: 177, drop: 42 };
 
 /** Its own bar, and the drop bar which can replace it */
 function barsOf(cockpit: Cockpit) {
