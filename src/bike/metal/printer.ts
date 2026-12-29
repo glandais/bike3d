@@ -130,6 +130,9 @@ export class Printer {
     up: number,
   ): void {
     const radius = tube.point(d / tube.length, angle).out.length();
+    // The shortest head tubes are not as long as their badge
+    const room = 1.8 * Math.min(d, tube.length - d);
+    const share = Math.min(1, room / height);
     this.group.add(
       artwork(
         drawing,
@@ -140,8 +143,8 @@ export class Printer {
           );
           return axis.add(out.setLength(out.length() + 0.15));
         },
-        height,
-        width,
+        share * height,
+        share * width,
         { columns: 28, rows: 12 },
       ),
     );
