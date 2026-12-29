@@ -97,7 +97,7 @@ export const SCULTURA: CarbonShape = {
       [230, 46],
       [length - 90, 28],
       [length - 25, 18.5],
-      [length + 40, 15],
+      [length + 40, 6],
     ],
   },
   fork: {
