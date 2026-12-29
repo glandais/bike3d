@@ -44,8 +44,9 @@ export const BIG_BLOCK: MetalShape = {
   chainStay: {
     rear: [49, -12],
     tire: 1,
-    width: splined([0, 5.2], [0.2, 7], [0.5, 8.2], [1, 8.6]),
-    up: splined([0, 7], [0.2, 8.6], [0.6, 10.8], [1, 11]),
+    // Flattened a little beside the largest chainrings
+    width: splined([0, 5.2], [0.2, 7], [0.4, 7.6], [0.62, 7.2], [1, 8.6]),
+    up: splined([0, 7], [0.2, 8.6], [0.6, 11.4], [1, 11]),
     fillet: 1.6,
   },
   trackEnd: {

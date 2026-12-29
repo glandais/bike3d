@@ -4,6 +4,14 @@ import * as THREE from "three";
 import { skinsOf } from "../src/bike/skins.ts";
 import type { Surface } from "../src/bike/road/blend.ts";
 import { computeGeometry } from "../src/geometry.ts";
+import { BIG_BLOCK } from "../src/bike/allcity/shape.ts";
+import { TIPO_PISTA } from "../src/bike/cinelli/shape.ts";
+import { LANGSTER } from "../src/bike/langster/shape.ts";
+import { wholeStays } from "../src/bike/metal/skins.ts";
+import { STEAMROLLER } from "../src/bike/surly/shape.ts";
+import { teethShape } from "../src/bike/teeth.ts";
+import { HALF } from "../src/bike/track/drivetrain.ts";
+import { TRACK_CHAIN_LINE } from "../src/sim/chain.ts";
 import { PRESETS } from "../src/presets.ts";
 
 /**
@@ -147,3 +155,33 @@ test("the reflections go on from the track ends to the stays, on both sides", ()
     assert.ok(pairs > 5, `${pairs} pairs`);
   }
 });
+
+for (const [model, shape] of [
+  ["steamroller", STEAMROLLER],
+  ["big-block", BIG_BLOCK],
+  ["tipo-pista", TIPO_PISTA],
+  ["langster", LANGSTER],
+] as const) {
+  test(`the largest chainring turns beside the chain stay of the ${model}`, () => {
+    const { params } = PRESETS.find((p) => p.model === model)!;
+    const teeth = teethShape(70, undefined, "chainring").getPoints(4);
+    const tip = Math.max(...teeth.map((p) => p.length()));
+    const inside = TRACK_CHAIN_LINE - HALF;
+    for (const chainStay of [375, params.chainStay, 430]) {
+      const g = computeGeometry({ ...params, chainStay });
+      const [stay] = wholeStays(shape, g, 0).chainStays;
+      for (let i = 0; i <= 200; i++) {
+        for (let j = 0; j < 36; j++) {
+          const { axis, out } = stay.point(i / 200, (j * Math.PI) / 18);
+          const p = axis.add(out);
+          const around = Math.hypot(p.x - g.bb.x, p.y - g.bb.y) < tip;
+          assert.ok(!around || p.z < inside - 0.6, `${chainStay}: ${p.z}`);
+          // The usual tire has its room too
+          const tire = params.tireWidth / 2;
+          const ring = Math.hypot(p.x, p.y) - (g.wheelRadius - tire);
+          assert.ok(Math.hypot(ring, p.z) > tire + 1);
+        }
+      }
+    }
+  });
+}

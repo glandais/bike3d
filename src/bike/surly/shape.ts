@@ -58,9 +58,9 @@ export const STEAMROLLER: MetalShape = {
   chainStay: {
     rear: [32, -6],
     tire: 3,
-    // Flattened beside the tire
-    width: splined([0, 6.4], [0.3, 8.4], [0.6, 8.6], [0.78, 6.8], [1, 9]),
-    up: splined([0, 6.6], [0.3, 8.8], [0.6, 10.6], [0.78, 12.6], [1, 11]),
+    // Flattened beside the largest chainrings, then beside the tire
+    width: splined([0, 6.4], [0.3, 8.2], [0.62, 6.4], [0.78, 6.4], [1, 9]),
+    up: splined([0, 6.6], [0.3, 9], [0.62, 12], [0.78, 12.6], [1, 11]),
     fillet: 2,
   },
   trackEnd: {

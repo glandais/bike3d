@@ -171,7 +171,8 @@ function stays(shape: MetalShape, g: BikeGeometry, travel: number) {
             [6, 59.6],
             [36, 56.5],
             [90, 47.5 + 0.4 * wide],
-            [length - 184, 36 + wide],
+            // No tire there, but the largest chainrings
+            [length - 184, 34.8],
             [length - 111, 29.4 + wide],
             [length - 54, 25.8 + 0.5 * wide],
             [length, 20],
