@@ -101,7 +101,7 @@ export function createCarbonFrame(
   const [frame, fork] = [skins.frame, skins.fork].map(toGeometry);
   part.solid(frame, m.paint);
   part.solid(fork, m.paint);
-  const { blades, middle, length, mountDir } = carbonFork(shape, g);
+  const { blades, leftBlade, mountDir } = carbonFork(shape, g);
   const tubes = { ...carbonFrame(shape, g), blades };
 
   // Seal between the head tube and the fork
@@ -136,8 +136,8 @@ export function createCarbonFrame(
       addSocketHead(part, axis.add(out), out, [4.5, 1.8], [m.black, m.pit]);
     }
   }
-  addRearAxle(part, m, g, caliper);
-  addFrontAxle(part, m, g, mountDir, middle(length - 165, -49), caliper);
+  addRearAxle(part, m, g, caliper, tubes.leftStay);
+  addFrontAxle(part, m, g, mountDir, leftBlade, caliper);
   marks?.(new Printer(part, frame), new Printer(part, fork), tubes);
   more?.(part, tubes);
   return part;

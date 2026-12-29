@@ -228,6 +228,7 @@ export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
         radial: 32,
       }),
   );
+  const mount = stayMount(g);
   return {
     all: [
       head,
@@ -237,7 +238,7 @@ export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
       shell,
       ...stays,
       ...dropouts,
-      stayMount(g),
+      mount,
     ],
     head,
     down,
@@ -246,6 +247,8 @@ export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
     chainStay: stays[0],
     seatStay: stays[1],
     stayTop,
+    /** With the seat of the caliper */
+    leftStay: [stays[2], mount],
   };
 }
 
@@ -304,9 +307,12 @@ export function carbonFork({ fork }: CarbonShape, g: BikeGeometry) {
       }),
   );
   const mountDir = mountDirection(g, blades);
+  const mount = bladeMount(g, mountDir);
   return {
-    all: [crown, blades, ...dropouts, bladeMount(g, mountDir)],
+    all: [crown, blades, ...dropouts, mount],
     blades,
+    /** With the seat of the caliper */
+    leftBlade: [blades, mount],
     middle,
     length,
     mountDir,

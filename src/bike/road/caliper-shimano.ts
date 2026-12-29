@@ -357,8 +357,5 @@ function build(m: Materials, front: boolean): Part {
 
 export const SHIMANO: CaliperShape = {
   build,
-  hose: {
-    rear: [onHose(-1), onHose(6), [64, -3, 4.4], [84, -7.4, 1], [98, -11, -1]],
-    front: [onHose(-1), onHose(6), [62, -2.4, 2], [84, -5, -6]],
-  },
+  hose: [onHose(-1), onHose(8)],
 };

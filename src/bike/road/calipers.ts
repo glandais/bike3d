@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RoadParts } from "../../sim/road/parts.ts";
 import { type Point, along } from "../../geometry.ts";
+import { BRAKE } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import {
   type Part,
@@ -8,8 +9,11 @@ import {
   curveThrough,
   ellipse,
   keep,
+  splined,
   sweep,
 } from "../shapes.ts";
+import { sweep as tubeAround } from "../tubes.ts";
+import { type Tube, blendedDistance } from "./blend.ts";
 import type { CaliperShape } from "./caliper-parts.ts";
 import { SHIMANO } from "./caliper-shimano.ts";
 import { SRAM } from "./caliper-sram.ts";
@@ -32,8 +36,8 @@ export const caliperOf = ({ style }: Pick<RoadParts, "style">): CaliperName =>
 
 /**
  * Flat mount caliper around a rotor, and its hose. dir: from the axle, along
- * the stay or the blade which carries it; the caliper is on its left. inlet:
- * where the hose goes in the blade.
+ * the stay or the blade which carries it; the caliper is on its left. into:
+ * this stay or this blade, then what melts into it: the hose goes in there.
  */
 export function addCaliper(
   part: Part,
@@ -42,7 +46,7 @@ export function addCaliper(
   axle: Point,
   dir: Point,
   rotorZ: number,
-  inlet?: THREE.Vector3,
+  into: Tube[],
 ): void {
   const normal = { x: -dir.y, y: dir.x };
   const front = rotorZ === FRONT_ROTOR_Z;
@@ -54,16 +58,47 @@ export function addCaliper(
   caliper.rotation.z = Math.atan2(dir.y, dir.x);
   part.add(caliper);
 
-  const points = shape.hose[front ? "front" : "rear"].map(([x, y, z]) =>
+  const start = shape.hose.map(([x, y, z]) =>
     place(PISTON.x + x, MOUNT + y, z),
   );
-  if (inlet) points.push(inlet);
+  // Then to the middle of the tube
+  const [d, length] = front ? [160, 14] : [174, 30];
+  const ends = [d, d + length].map((far) => axisAt(into[0], axle, dir, far));
+  const hose = curveThrough([...start, ...ends]);
+  const inside = ({ x, y, z }: THREE.Vector3) => blendedDistance(into, x, y, z);
+  const size = hose.getLength();
+  let hole = 0.25 * size;
+  while (hole < size - 1 && inside(hose.getPointAt(hole / size)) > 0) hole++;
   part.solid(
-    sweep(curveThrough(points), {
-      section: ellipse(2.5),
-      segments: 28,
-      radial: 10,
-    }),
+    sweep(hose, { section: ellipse(BRAKE), segments: 28, radial: 10 }),
     m.housing,
   );
+  // Rubber around the hole, which the hose reaches nearly along the tube
+  const around = Array.from({ length: 15 }, (_, i) =>
+    hose.getPointAt(Math.min(1, (hole - 6 + 1.6 * i) / size)),
+  );
+  const swell = splined([0, 0.7], [0.3, 2.3], [0.6, 2.2], [1, 0.2]);
+  part.solid(
+    tubeAround(
+      around,
+      (t) => [BRAKE + swell(t), BRAKE + swell(t)],
+      { sides: 20 },
+    ),
+    m.rubber,
+  );
+}
+
+/** Middle of the left side of a tube, that far from an axle along it */
+function axisAt(
+  tube: Tube,
+  axle: Point,
+  dir: Point,
+  far: number,
+): THREE.Vector3 {
+  const axes = Array.from({ length: 241 }, (_, i) => tube.point(i / 240, 0).axis);
+  const gap = ({ x, y }: THREE.Vector3) =>
+    Math.abs((x - axle.x) * dir.x + (y - axle.y) * dir.y - far);
+  return axes
+    .filter(({ z }) => z < 0)
+    .reduce((best, p) => (gap(p) < gap(best) ? p : best));
 }

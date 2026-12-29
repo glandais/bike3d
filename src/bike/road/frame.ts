@@ -92,7 +92,7 @@ export function createRoadFrame(
     addSocketHead(part, axis.add(out), out, [4.5, 1.8], [m.steel, m.black]);
   }
 
-  addRearAxle(part, m, g, caliper);
+  addRearAxle(part, m, g, caliper, tubes.leftStay);
   addBottle(part, m, g, tubes);
   return part;
 }
@@ -103,6 +103,8 @@ export function addRearAxle(
   m: Materials,
   g: BikeGeometry,
   caliper: CaliperName,
+  /** Left chain stay: see addCaliper */
+  stay: Tube[],
 ): void {
   // Machined faces around the axle
   for (const z of [-82.6, 74]) {
@@ -121,7 +123,7 @@ export function addRearAxle(
   part.solid(disc(7.5, 82, 84, { hole: 4, chamfer: 0.6 }), m.black);
 
   // Flat mount caliper on the left chain stay
-  addCaliper(part, m, caliper, g.r, unit(g.r, g.bb), REAR_ROTOR_Z);
+  addCaliper(part, m, caliper, g.r, unit(g.r, g.bb), REAR_ROTOR_Z, stay);
 }
 
 /** Name on both sides of the down tube */
@@ -183,10 +185,9 @@ export function createRoadFork(
   caliper: CaliperName,
 ): Part {
   const part = new Part();
-  const { position, length, mountDir } = forkTubes(g);
+  const { mountDir, leftBlade } = forkTubes(g);
   part.solid(toGeometry(skin), m.paint);
-  const inlet = position(length - 165, -49);
-  addFrontAxle(part, m, g, mountDir, inlet, caliper);
+  addFrontAxle(part, m, g, mountDir, leftBlade, caliper);
   // Gap between the fork and the head tube, or lower cup of the headset
   const race = part.solid(
     disc(27, -0.8 - distance(g.c, g.h), 1, { chamfer: 0.2 }),
@@ -199,14 +200,14 @@ export function createRoadFork(
 
 /**
  * Thru axle, with its head on the left, and the caliper with its hose, which
- * goes in the blade at the last point
+ * goes in the blade
  */
 export function addFrontAxle(
   part: Part,
   m: Materials,
   g: BikeGeometry,
   mountDir: Point,
-  inlet: THREE.Vector3,
+  blade: Tube[],
   caliper: CaliperName,
 ): void {
   // Between machined faces
@@ -227,5 +228,5 @@ export function addFrontAxle(
   part.add(axle);
 
   // Behind the left blade
-  addCaliper(part, m, caliper, g.f, mountDir, FRONT_ROTOR_Z, inlet);
+  addCaliper(part, m, caliper, g.f, mountDir, FRONT_ROTOR_Z, blade);
 }

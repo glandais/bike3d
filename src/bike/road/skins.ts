@@ -266,6 +266,8 @@ export function frameTubes(g: BikeGeometry) {
     topTube,
     topStart,
     topEnd,
+    /** With the seat of the caliper */
+    leftStay: [stays[2], mount],
   };
 }
 
@@ -413,10 +415,11 @@ export function forkTubes(g: BikeGeometry) {
       }),
   );
   const mountDir = mountDirection(g, blades);
+  const mount = bladeMount(g, mountDir);
   return {
-    all: [race, blades, ...dropouts, bladeMount(g, mountDir)],
-    position,
-    length,
+    all: [race, blades, ...dropouts, mount],
+    /** With the seat of the caliper */
+    leftBlade: [blades, mount],
     mountDir,
   };
 }

@@ -16,8 +16,8 @@ export type Triple = [number, number, number];
 /** Shape of a caliper, on the fork or on the stay */
 export interface CaliperShape {
   build: (m: Materials, front: boolean) => Part;
-  /** Points of the hose, from its end to the stay or to the blade */
-  hose: { rear: Triple[]; front: Triple[] };
+  /** Start of the hose, which then goes to the stay or to the blade */
+  hose: [Triple, Triple];
 }
 
 /** Range on one side of the rotor: 1: the wheel, -1: outside */

@@ -160,17 +160,8 @@ function build(m: Materials, front: boolean): Part {
 
 export const USUAL: CaliperShape = {
   build,
-  hose: {
-    rear: [
-      [46, 4.6, -3],
-      [62, 5.4, -4],
-      [82, 0, -4.5],
-      [98, -11, -1],
-    ],
-    front: [
-      [46, 4.6, -3],
-      [66, 4.4, -5],
-      [86, -2, -9],
-    ],
-  },
+  hose: [
+    [46, 4.6, -3],
+    [58, 5, -3.6],
+  ],
 };

@@ -262,8 +262,5 @@ function build(m: Materials, front: boolean): Part {
 
 export const SRAM: CaliperShape = {
   build,
-  hose: {
-    rear: [onHose(-1), onHose(6), [66, -6.4, 4], [84, -9, 1], [98, -11, -1]],
-    front: [onHose(-1), onHose(6), [66, -5.4, 2], [86, -6.6, -6]],
-  },
+  hose: [onHose(-1), onHose(8)],
 };
