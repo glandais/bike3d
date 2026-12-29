@@ -283,10 +283,10 @@ const campagnoloCage =
       ),
       m.brushed,
     );
-    // Spacer behind, below the chain
-    const p = { x: -64.3, y: 89.3 };
+    // Spacer behind, below the chain even on 39 teeth beside 55
+    const p = { x: -68, y: 86.7 };
     cage.solid(
-      disc(3.4, -side - 5.6, side + 2, { chamfer: 0.3 }).translate(p.x, p.y, 0),
+      disc(2.4, -side - 5.6, side + 2, { chamfer: 0.3 }).translate(p.x, p.y, 0),
       m.black,
     );
     addBolt(cage, m, p, side + 3.4, 4, m.black);

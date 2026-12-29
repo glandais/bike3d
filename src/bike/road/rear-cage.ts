@@ -13,7 +13,7 @@ import {
   rod,
   v3,
 } from "../shapes.ts";
-import { barrel, melt, polygonField, sculpt, slab } from "../sculpt.ts";
+import { barrel, carve, melt, polygonField, sculpt, slab } from "../sculpt.ts";
 import { teethShape } from "../teeth.ts";
 import type { Outline } from "./derailleur-shapes.ts";
 import { addBolt, crowned, pierced, rounded, smooth } from "./forging.ts";
@@ -65,6 +65,15 @@ export interface CageLook {
   /** Cells of the mesh of the inner plate, when it is plain */
   innerCell?: number;
 }
+
+/**
+ * Lowest direction of the chain which comes to the tension pulley, from the one
+ * of the cage: on both biggest sprockets. The block behind the pulley stays
+ * below it.
+ */
+const LOWEST_CHAIN = 0.22;
+/** From the middle of the chain to this block: half a plate, and some play */
+const BELOW_CHAIN = 5;
 
 /** Plates and pulleys around the axle of the cage */
 export function createCage(
@@ -148,13 +157,20 @@ export function createCage(
     look.inner,
   );
   if (tail) {
+    const reached = pitchRadius(pulleyTeeth[1]) + BELOW_CHAIN;
+    const [sin, cos] = [Math.sin(LOWEST_CHAIN), Math.cos(LOWEST_CHAIN)];
+    const above: Field = (x, y) => reached - (x - cageLength) * sin + y * cos;
     part.solid(
       sculpt(
-        slab(
-          polygonField(fit(tail), 1.5),
-          -gap - 1.5,
-          gap + thickness + 1,
-          1.5,
+        carve(
+          0.5,
+          slab(
+            polygonField(fit(tail), 1.5),
+            -gap - 1.5,
+            gap + thickness + 1,
+            1.5,
+          ),
+          slab(above, -gap, gap, 0.3),
         ),
         [
           cageLength + 10,
