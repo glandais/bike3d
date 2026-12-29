@@ -4,7 +4,7 @@ import { create } from "./controls.ts";
 import { explainButton } from "./explain.ts";
 import { live } from "./texts.ts";
 
-type HudField = keyof typeof t.about.hud | "cadence";
+type HudField = keyof typeof t.about.hud | "cadence" | "power";
 
 export interface HudValues {
   speed: string;
@@ -23,6 +23,7 @@ const FIELDS: [HudField, () => string, (() => Explanation)?][] = [
   ["skids", () => t.hud.skids, () => t.about.hud.skids],
   ["tensions", () => t.hud.tensions, () => t.about.hud.tensions],
   ["cadence", () => t.controls.cadence],
+  ["power", () => t.controls.power],
 ];
 
 function write(element: Element, text: string): void {

@@ -1,6 +1,7 @@
 import type { BikeGeometry, BikeStyle } from "../geometry.ts";
 import { type Language, setLanguage } from "../i18n/i18n.ts";
 import type { ChainSetup, ChainStatus } from "./chain.ts";
+import type { Effort } from "./effort.ts";
 import { FixedDrive } from "./fixed.ts";
 import type { DrivetrainPose } from "./pose.ts";
 import { RoadDrive, type RearDerailleur } from "./road/drive.ts";
@@ -18,14 +19,17 @@ export type Order =
       ring: number;
       cog: number;
     }
-  /** From a standstill, at the speed of this cadence for the road bike */
-  | { do: "reset"; rpm: number }
+  /**
+   * At the speed to which the power leads; for a cadence, at its speed on the
+   * road bike, and from a standstill on the track bike
+   */
+  | { do: "reset"; effort: Effort }
   | {
       do: "step";
       style: BikeStyle;
       /** Simulated time, s */
       dt: number;
-      rpm: number;
+      effort: Effort;
       /** Asks for the values of the debug overlay, in this language */
       debug: Language | null;
     };
@@ -35,6 +39,9 @@ export interface TrackReport {
   pose: DrivetrainPose;
   moving: boolean;
   status: ChainStatus;
+  crankSpeed: number;
+  power: number;
+  stalled: boolean;
   upperTension: number;
   lowerTension: number;
   debug: string[];
@@ -56,6 +63,7 @@ export interface RoadReport {
   lowerTension: number;
   slack: number;
   rubbing: boolean;
+  stalled: boolean;
 }
 
 export interface Report {
@@ -79,20 +87,23 @@ export class Engine {
       case "road":
         road.configure(order.geometry, order.parts, order.ring, order.cog);
         return { road: this.ridden(), turn: 0 };
-      case "reset":
+      case "reset": {
+        const { effort } = order;
         fixed.reset();
+        if (typeof effort !== "number") fixed.launch(effort);
         road.reset();
-        road.launch(order.rpm);
+        road.launch(effort);
         return { track: this.track(false), road: this.ridden(), turn: 0 };
+      }
       case "step": {
-        const { style, dt, rpm, debug } = order;
+        const { style, dt, effort, debug } = order;
         if (style === "track") {
-          fixed.step(dt, rpm);
+          fixed.step(dt, effort);
           if (debug) setLanguage(debug);
           return { track: this.track(debug !== null), turn: 0 };
         }
         const { wheel } = road.pose;
-        road.step(dt, rpm);
+        road.step(dt, effort);
         // The wheel turns clockwise
         return { road: this.ridden(), turn: wheel - road.pose.wheel };
       }
@@ -101,10 +112,14 @@ export class Engine {
 
   private track(debug: boolean): TrackReport {
     const { pose, moving, status, upperTension, lowerTension } = this.fixed;
+    const { crankSpeed, power, stalled } = this.fixed;
     return {
       pose: { ...pose },
       moving,
       status,
+      crankSpeed,
+      power,
+      stalled,
       upperTension,
       lowerTension,
       debug: debug ? this.fixed.debugLines() : [],
@@ -127,6 +142,7 @@ export class Engine {
       lowerTension: road.lowerTension,
       slack: road.slack,
       rubbing: road.rubbing,
+      stalled: road.stalled,
     };
   }
 }

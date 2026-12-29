@@ -1,3 +1,5 @@
+import type { Effort, PowerEffort } from "./effort.ts";
+
 /** Roller chain pitch: half an inch, in mm */
 export const PITCH = 12.7;
 
@@ -55,8 +57,10 @@ export interface ChainSimulator {
   configure(setup: ChainSetup): void;
   /** Puts the chain back on the teeth, at rest */
   reset(): void;
+  /** Rides at once at the speed to which a power leads */
+  launch(effort: PowerEffort): void;
   /** Moves forward in time, dt in seconds of simulated time */
-  step(dt: number, rpm: number): void;
+  step(dt: number, effort: Effort): void;
   /** x, y of the pins */
   readonly pins: Float64Array;
   /** A roller seat of the chainring is at this angle */
@@ -65,6 +69,12 @@ export interface ChainSimulator {
   readonly sprocketAngle: number;
   /** Angular speed of the rear wheel, rad/s, positive when going forward */
   readonly wheelSpeed: number;
+  /** Same, of the cranks */
+  readonly crankSpeed: number;
+  /** Of the legs, W: negative when they hold back the bike */
+  readonly power: number;
+  /** The gear is too hard for the slope: the bike is stopped */
+  readonly stalled: boolean;
   /**
    * Load of each link, from pin i to i + 1: -1 squeezed, 0 idle, 1 pulls with
    * 2000 N or more. It grows like the square root of the tension: 0.35 for the

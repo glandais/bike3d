@@ -149,7 +149,7 @@ export function slider(
 
 export function checkbox(
   parent: HTMLElement,
-  { label, get, set, only, help }: Control<boolean>,
+  { label, get, set, only, shown, help }: Control<boolean>,
 ): Refresh {
   const input = create("input", { type: "checkbox" });
   const row = create(
@@ -161,7 +161,10 @@ export function checkbox(
   if (only) row.dataset.only = only;
   parent.append(row);
   input.addEventListener("change", () => set(input.checked));
-  return () => (input.checked = get());
+  return () => {
+    if (shown) row.hidden = !shown();
+    input.checked = get();
+  };
 }
 
 export interface SelectOptions extends Control<string> {

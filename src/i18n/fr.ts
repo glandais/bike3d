@@ -163,7 +163,12 @@ export const fr: Texts = {
   },
 
   controls: {
+    effort: "Effort",
+    efforts: { cadence: "Cadence", power: "Puissance et pente" },
+    autoShift: "Passage automatique des vitesses",
     cadence: "Cadence",
+    power: "Puissance",
+    grade: "Pente",
     time: "Temps",
     chainring: "Plateau",
     sprocket: "Pignon",
@@ -309,6 +314,8 @@ export const fr: Texts = {
     rubbing: "La chaîne frotte sur le grand plateau",
     gearLoose: "Chaîne trop longue pour ce braquet",
     gearShort: "Chaîne trop courte pour ce braquet",
+    hardGear: "Braquet trop dur pour cette puissance",
+    stalled: "Braquet trop dur pour cette pente\xa0: le vélo s’est arrêté",
   },
 
   debug: {
@@ -411,6 +418,20 @@ export const fr: Texts = {
       text: "Compare la longueur de la chaîne à la distance entre le boîtier et l’axe arrière. Trop détendue, elle peut sauter, ce qui est dangereux en pignon fixe\xa0; trop tendue, elle use les roulements. «\xa0Tendre\xa0» déplace la roue dans les pattes, et change le nombre de maillons quand cela ne suffit pas.",
     },
     controls: {
+      effort: {
+        text: "Soit les jambes tiennent une cadence sur le plat, quoi qu’il en coûte, soit elles donnent une puissance dans une pente\xa0: la vitesse et la cadence dépendent alors du braquet, du poids, de l’air et des pneus. Un vélo a de l’inertie\xa0: un changement met jusqu’à une minute à se stabiliser.",
+      },
+      autoShift: {
+        text: "Change de vitesse pour rester entre 70 et 100 tr/min. Choisir une vitesse le désactive.",
+      },
+      power: {
+        text: "Ce que les jambes donnent au plus. Elles ne poussent plus au-delà de 115 tr/min\xa0: en descente, un vélo de route passe alors en roue libre, tandis qu’en pignon fixe elles retiennent le vélo. À très basse cadence, c’est leur force qui limite.",
+        usual: "100 à 250 W pendant des heures, 1000 W quelques secondes",
+      },
+      grade: {
+        text: "Dénivelé pour 100 m de route, négatif en descente. Le cycliste et son vélo pèsent environ 80 kg. Le vélo reste dessiné sur un sol plat.",
+        usual: "5 à 8\xa0% dans un long col, plus de 10\xa0% dans un mur",
+      },
       cadence: {
         text: "Nombre de tours de manivelles par minute. En dessous de zéro, on pédale à l’envers\xa0: un pignon fixe recule alors, tandis qu’un vélo de route reste en roue libre.",
         usual:

@@ -38,6 +38,8 @@ import {
 import { fitSaddle, saddleLimits } from "./saddle.ts";
 import { decode, encode, type Shared } from "./share/share.ts";
 import { computeSkidPatches, TRACK_CHAIN_LINE } from "./sim/chain.ts";
+import type { Effort } from "./sim/effort.ts";
+import { chooseGear } from "./sim/road/auto-shift.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
 import { Ride } from "./sim/road/ride.ts";
 import { Simulation } from "./sim/simulation.ts";
@@ -73,6 +75,8 @@ const MAX_CHAINSTAY = 450;
 const MIN_SLOT = 2;
 /** A tab in the background does not catch up, ms */
 const MAX_FRAME = 100;
+/** Below this cadence, the gear is too hard for the power, rpm */
+const HARD_CADENCE = 40;
 /** Between two values on the GPS computer, ms */
 const GPS_PERIOD = 500;
 /** Between two updates of the address, ms; Safari refuses more than 3 per s */
@@ -125,6 +129,11 @@ const changes = new History(state, (s) =>
 
 const bike = () => state.bikes[state.style];
 const drive = () => simulation[state.style];
+/** What the rider does */
+const effort = (): Effort =>
+  state.byPower
+    ? { power: state.power, grade: state.grade / 100 }
+    : state.rpm;
 /** The one which is drawn */
 const saddleHeight = () => {
   const { model, params, saddleHeight } = bike();
@@ -372,12 +381,12 @@ function restart(): void {
   viewer.invalidate();
 }
 
-/** Another state, from a standstill */
+/** Another state, from the start of its ride */
 function start(next: State): void {
   state = next;
   restart();
   ride.reset();
-  simulation.reset(state.rpm);
+  simulation.reset(effort());
 }
 
 /** The part of a link which is not in the state */
@@ -538,6 +547,28 @@ function setupCockpit(): void {
 function setupControls(): void {
   const drivetrain = byId("drivetrain");
   const playback = byId("playback");
+  refreshers.push(
+    select(drivetrain, {
+      label: () => t.controls.effort,
+      help: () => t.about.controls.effort,
+      options: () => [
+        ["cadence", t.controls.efforts.cadence],
+        ["power", t.controls.efforts.power],
+      ],
+      get: () => (state.byPower ? "power" : "cadence"),
+      set: (v) => {
+        state.byPower = v === "power";
+        restart();
+      },
+    }),
+    checkbox(drivetrain, {
+      label: () => t.controls.autoShift,
+      help: () => t.about.controls.autoShift,
+      shown: () => state.byPower && state.style === "road",
+      get: () => state.autoShift,
+      set: (v) => (state.autoShift = v),
+    }),
+  );
   const dimension = (options: SliderOptions) =>
     refreshers.push(
       slider(drivetrain, {
@@ -555,8 +586,31 @@ function setupControls(): void {
       min: -120,
       max: 120,
       format: (v) => `${v} ${t.units.rpm}`,
+      shown: () => !state.byPower,
       get: () => state.rpm,
       set: (v) => (state.rpm = v),
+    }),
+    slider(playback, {
+      label: () => t.controls.power,
+      help: () => t.about.controls.power,
+      min: 0,
+      max: 1000,
+      step: 10,
+      format: (v) => `${v} W`,
+      shown: () => state.byPower,
+      get: () => state.power,
+      set: (v) => (state.power = v),
+    }),
+    slider(playback, {
+      label: () => t.controls.grade,
+      help: () => t.about.controls.grade,
+      min: -15,
+      max: 20,
+      step: 0.5,
+      format: (v) => t.units.percent(decimal(v)),
+      shown: () => state.byPower,
+      get: () => state.grade,
+      set: (v) => (state.grade = v),
     }),
     slider(playback, {
       label: () => t.controls.time,
@@ -888,6 +942,11 @@ function setupControls(): void {
 }
 
 const shifter = new Shifter(byId("gears"), ({ ring, cog }) => {
+  // The rider takes the levers back
+  if (state.autoShift) {
+    state.autoShift = false;
+    refresh();
+  }
   Object.assign(state.road, { ring, cog });
   update();
 });
@@ -930,13 +989,24 @@ function showHud(elapsed: number): void {
       const [upper, lower] = smoothTensions(elapsed);
       values.tensions = `${upper} / ${lower} N`;
     }
+    if (state.byPower) {
+      const shown = state.paused ? 0 : 1;
+      const rpm = (shown * fixed.crankSpeed * 30) / Math.PI;
+      // + 0 turns -0 into 0
+      values.cadence = `${Math.round(rpm) + 0} ${t.units.rpm}`;
+      values.power = `${Math.round(shown * fixed.power) + 0} W`;
+    }
     if (fixed.status === "loose") alerts.push(t.hud.chainLoose);
     if (state.debug) debug.push(...fixed.debug);
   } else {
     const rpm = state.paused ? 0 : (road.crankSpeed * 30) / Math.PI;
     const [upper, lower] = smoothTensions(elapsed);
-    values.cadence = `${rpm.toFixed(0)} ${t.units.rpm}`;
+    values.cadence = `${Math.round(rpm) + 0} ${t.units.rpm}`;
     values.tensions = `${upper} / ${lower} N`;
+    if (state.byPower) {
+      const { power } = ride.values(road, geometry.wheelRadius);
+      values.power = `${state.paused ? 0 : Math.round(power)} W`;
+    }
     if (road.rubbing) alerts.push(t.hud.rubbing);
     if (road.slack > 0) alerts.push(t.hud.gearLoose);
     if (road.slack < 0) alerts.push(t.hud.gearShort);
@@ -946,6 +1016,16 @@ function showHud(elapsed: number): void {
         t.debug.links(simulation.links),
         t.debug.lowerRun(road.lowerTension.toFixed(0)),
       );
+    }
+  }
+  if (state.byPower && !state.paused && state.power > 0) {
+    const { stalled, moving, crankSpeed, pose } = drive();
+    const cadence = (crankSpeed * 30) / Math.PI;
+    // Legs which rest behind a fast wheel are not slow
+    const pushed = track || crankSpeed * road.ratio > 0.97 * pose.wheelSpeed;
+    if (stalled) alerts.push(t.hud.stalled);
+    else if (moving && pushed && cadence < HARD_CADENCE) {
+      alerts.push(t.hud.hardGear);
     }
   }
   if (state.debug) {
@@ -989,23 +1069,41 @@ function showGps(now: number): void {
   viewer.showRide(values);
 }
 
+/** Keeps a good cadence, once the previous shift is done */
+function shiftByItself(): void {
+  const { road } = simulation;
+  if (!state.byPower || !state.autoShift || state.style !== "road") return;
+  if (!road.moving && !road.stalled) return;
+  const { ring, cog } = state.road;
+  if (road.ring !== ring || road.cog !== cog) return;
+  const gear = chooseGear(parts, { ring, cog }, road.pose.wheelSpeed);
+  if (gear.ring === ring && gear.cog === cog) return;
+  Object.assign(state.road, gear);
+  update();
+}
+
 let previous = performance.now();
 
 function frame(now: number): void {
   const elapsed = now - previous;
   previous = now;
-  const coasting = drive().moving;
-  const moving =
-    !state.paused && state.timeScale > 0 && (state.rpm !== 0 || coasting);
-  if (moving && elapsed > 0) {
+  const running = !state.paused && state.timeScale > 0;
+  const { moving: coasting, stalled } = drive();
+  const pedalling = state.byPower
+    ? state.power > 0 && !stalled
+    : state.rpm !== 0;
+  const moving = running && (pedalling || coasting);
+  // A stopped bike has to feel the slope or the gear which change
+  if ((moving || (running && state.byPower)) && elapsed > 0) {
     const dt = Math.min(elapsed, MAX_FRAME) / 1000;
     simulation.step(
       state.style,
       (dt * state.timeScale) / 100,
-      state.rpm,
+      effort(),
       state.debug ? currentLanguage() : null,
     );
   }
+  if (running) shiftByItself();
   // It stays still on the track bike
   ride.roll(simulation.takeTurn(), geometry.wheelRadius);
   showGps(now);
@@ -1040,7 +1138,7 @@ refreshers.push(refreshShooting);
 translatePage();
 setupControls();
 restart();
-simulation.reset(state.rpm);
+simulation.reset(effort());
 // The other bikes, once the first one does not need the processor any more. It
 // takes more than a minute on a phone, whose heat then slows the images down:
 // there, a bike is only computed when it is chosen.

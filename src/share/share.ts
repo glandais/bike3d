@@ -444,6 +444,17 @@ function codeSettings(io: Coder, state: State): void {
   ]);
 }
 
+/** Power and slope: wider than their sliders, which may change */
+function codeEffort(io: Coder, state: State): void {
+  const start = createState();
+  codeFields(io, [
+    flip(state, "byPower", start.byPower),
+    field(state, "power", () => start.power, numeric(0, 2000, 10)),
+    field(state, "grade", () => start.grade, numeric(-30, 30, 0.5)),
+    flip(state, "autoShift", start.autoShift),
+  ]);
+}
+
 const ORDERS = ["best", "gears", "parts", "skids"] as const;
 
 function codeFinder(io: Coder, finder: FinderState): void {
@@ -510,6 +521,7 @@ function codeShared(
   // Added later, in the same way
   codeSaddle(io, state, state.style);
   codeSaddle(io, state, hidden);
+  codeEffort(io, state);
 }
 
 /** Letters and digits; empty for the default state */

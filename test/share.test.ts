@@ -148,6 +148,10 @@ function randomState(seed: number, probability: number): Shared {
   for (const key of ["paused", "frame", "wheels", "debug"] as const) {
     maybe(() => (state[key] = !state[key]));
   }
+  maybe(() => (state.byPower = true));
+  maybe(() => (state.power = slide(0, 1000, 10)));
+  maybe(() => (state.grade = slide(-15, 20, 0.5)));
+  maybe(() => (state.autoShift = true));
   const finder = createFinderState();
   const { wishes } = finder;
   maybe(() => (wishes.ratio = [slide(1.5, 5, 0.1), slide(1.5, 5, 0.1)]));

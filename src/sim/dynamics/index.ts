@@ -1,5 +1,11 @@
 import { decimal, t } from "../../i18n/i18n.ts";
 import type { ChainSetup, ChainSimulator, ChainStatus } from "../chain.ts";
+import {
+  POWER_SMOOTHING,
+  steadyWheel,
+  type Effort,
+  type PowerEffort,
+} from "../effort.ts";
 import { COG, Drivetrain, RING } from "./drivetrain.ts";
 import { BREAKING_LOAD, Dynamics } from "./dynamics.ts";
 import { OverstretchedChain } from "./overstretched.ts";
@@ -78,6 +84,8 @@ export class DynamicChain implements ChainSimulator {
   crankAngle = 0;
   sprocketAngle = 0;
   wheelSpeed = 0;
+  crankSpeed = 0;
+  power = 0;
   upperTension = 0;
   lowerTension = 0;
   time = 0;
@@ -101,6 +109,15 @@ export class DynamicChain implements ChainSimulator {
     this.params = { ...DEFAULT_PARAMS, ...params };
     this.rider = new Rider(this.params);
     this.start(setup);
+  }
+
+  get stalled(): boolean {
+    return this.rider.stalled;
+  }
+
+  /** Turns of the wheel for one turn of the cranks */
+  private get ratio(): number {
+    return this.setup.chainring / this.setup.sprocket;
   }
 
   get status(): ChainStatus {
@@ -160,12 +177,25 @@ export class DynamicChain implements ChainSimulator {
     const { a } = dynamics.drivetrain;
     a.fill(Math.PI / 2);
     dynamics.rest();
-    this.time = this.late = 0;
+    this.time = this.late = this.power = 0;
     this.lay(0, REST);
     this.publish();
   }
 
-  step(dt: number, rpm: number): void {
+  launch(effort: PowerEffort): void {
+    const { dynamics, rider, params, ratio } = this;
+    const { drivetrain: d } = dynamics;
+    const wheel = -steadyWheel(effort, params, ratio, false);
+    d.w[COG] = wheel;
+    rider.heed(effort, ratio, wheel, false);
+    rider.start(wheel / ratio);
+    rollLikeBelt(d, true);
+    if (!this.overstretched) dynamics.restart();
+    this.power = wheel ? effort.power : 0;
+    this.publish();
+  }
+
+  step(dt: number, effort: Effort): void {
     if (!(dt > 0)) return;
     const { dynamics } = this;
     this.late = Math.min(this.late + dt, MAX_STEP);
@@ -173,7 +203,7 @@ export class DynamicChain implements ChainSimulator {
     const end = dynamics.iterations + (BUDGET * dt) / links;
     // The rounding of the sum of the steps must not skip a substep
     while (this.late >= dynamics.h - 1e-12) {
-      this.substep(rpm);
+      this.substep(effort);
       this.late -= dynamics.h;
       this.time += dynamics.h;
       if (dynamics.iterations > end) {
@@ -282,7 +312,15 @@ export class DynamicChain implements ChainSimulator {
     if (effort === REST) dynamics.hold();
   }
 
-  private substep(rpm: number): void {
+  private substep(effort: Effort): void {
+    const { dynamics, rider } = this;
+    const { drivetrain: d } = dynamics;
+    this.move(rider.heed(effort, this.ratio, d.w[COG], false));
+    const power = rider.torque * d.w[RING];
+    this.power += (power - this.power) * (dynamics.h / POWER_SMOOTHING);
+  }
+
+  private move(rpm: number): void {
     const { overstretched, dynamics, rider, params } = this;
     if (overstretched) {
       overstretched.substep(rider, params, rpm, dynamics.h);
@@ -334,6 +372,7 @@ export class DynamicChain implements ChainSimulator {
       this.showAtTarget();
     }
     this.wheelSpeed = -w[COG];
+    this.crankSpeed = -w[RING];
     this.publishTensions();
   }
 

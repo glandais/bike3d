@@ -177,7 +177,12 @@ export const en = {
   },
 
   controls: {
+    effort: "Effort",
+    efforts: { cadence: "Cadence", power: "Power and slope" },
+    autoShift: "Automatic shifting",
     cadence: "Cadence",
+    power: "Power",
+    grade: "Slope",
     time: "Time",
     chainring: "Chainring",
     sprocket: "Sprocket",
@@ -327,6 +332,8 @@ export const en = {
     rubbing: "The chain rubs the big chainring",
     gearLoose: "Chain too long for this gear",
     gearShort: "Chain too short for this gear",
+    hardGear: "Gear too hard for this power",
+    stalled: "Gear too hard for this slope: the bike has stopped",
   },
 
   debug: {
@@ -427,6 +434,20 @@ export const en = {
       text: "Compares the length of the chain with the distance between the bottom bracket and the rear axle. Too loose, the chain can come off, which is dangerous on a fixed gear; too tight, it wears the bearings. “Tighten” moves the wheel in the track ends, and changes the number of links when that is not enough.",
     },
     controls: {
+      effort: {
+        text: "Either the legs hold a cadence on a flat road, whatever it takes, or they give a power on a slope: the speed and the cadence then come from the gear, the weight, the air and the tires. A bike has inertia: a change takes up to a minute to settle.",
+      },
+      autoShift: {
+        text: "Shifts to keep between 70 and 100 rpm. Choosing a gear turns it off.",
+      },
+      power: {
+        text: "What the legs give at most. They cannot push above 115 rpm: in a descent a road bike then freewheels, while on a fixed gear they hold back the bike. At a very low cadence, their strength is the limit.",
+        usual: "100 to 250 W for hours, 1000 W for a few seconds",
+      },
+      grade: {
+        text: "Height gained for 100 m of road, negative in a descent. The rider and the bike weigh about 80 kg. The bike stays drawn on a flat floor.",
+        usual: "5 to 8% in a long pass, over 10% in a steep wall",
+      },
       cadence: {
         text: "Turns of the cranks per minute. Below zero, the rider pedals backwards: a fixed gear then rides backwards, while a road bike freewheels.",
         usual: "80 to 100 rpm on the road, well over 120 in a track sprint",

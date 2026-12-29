@@ -1,5 +1,6 @@
 import { COG, RING, type Drivetrain } from "./drivetrain.ts";
 import type { Params } from "./params.ts";
+import { slopeTorque } from "../effort.ts";
 import { aeroDrag, rollingDrag, type Rider } from "./rider.ts";
 
 /**
@@ -28,9 +29,10 @@ export class OverstretchedChain {
     rider.h = h;
     rider.follow(rpm, w);
     const inertia = p.crankInertia + p.wheelInertia * ratio * ratio;
-    const torque = rider.push(w[RING]) + aeroDrag(p, w[RING] * ratio) * ratio;
+    const road = aeroDrag(p, w[RING] * ratio) + slopeTorque(p, rider.grade);
+    const torque = rider.push(w[RING]) + road * ratio;
     const stopping = -(inertia * w[RING]) / h - torque;
-    const drag = rollingDrag(p, stopping / ratio) * ratio;
+    const drag = rollingDrag(p, stopping / ratio, rider.brakes) * ratio;
     w[RING] += (h * (torque + drag)) / inertia;
     rider.learn(w);
     a[RING] += h * w[RING];

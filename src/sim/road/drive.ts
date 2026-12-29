@@ -2,6 +2,7 @@ import type { BikeGeometry, Point } from "../../geometry.ts";
 import { PITCH, pitchRadius } from "../chain.ts";
 import { COG, NOWHERE, RING } from "../dynamics/drivetrain.ts";
 import { Rider } from "../dynamics/rider.ts";
+import { POWER_SMOOTHING, steadyWheel, type Effort } from "../effort.ts";
 import type { DrivetrainPose } from "../pose.ts";
 import { RoadDynamics } from "./dynamics.ts";
 import { Lateral, type LateralGuides } from "./lateral.ts";
@@ -67,8 +68,6 @@ const WARM_UP_FRAMES = 20;
 const STILL = 1e-3;
 /** Load shown at 1, N: as on the track bike */
 const FULL_LOAD = 2000;
-/** Smoothing of the power of the rider, s: a few turns of the cranks */
-const POWER_SMOOTHING = 1;
 /** Search of the equilibrium of a chain which is laid on the teeth */
 const REST = { step: 2e-3, iterations: 600, softness: 0.025, pull: null };
 
@@ -272,6 +271,11 @@ export class RoadDrive {
     );
   }
 
+  /** The gear is too hard for the slope: the bike is stopped */
+  get stalled(): boolean {
+    return this.rider.stalled;
+  }
+
   /** The chain touches the big chainring while on the small one */
   get rubbing(): boolean {
     return this.lateral.rubbing;
@@ -298,26 +302,35 @@ export class RoadDrive {
     );
   }
 
-  /** Puts the bike at the speed of a cadence */
-  launch(rpm: number): void {
+  /** Puts the bike at the speed of a cadence, or where a power leads it */
+  launch(effort: Effort): void {
+    const { params, ratio } = this;
     const { w } = this.state;
-    w[RING] = (-rpm * FULL_TURN) / 60;
-    w[WHEEL] = Math.min(0, w[RING] * this.ratio);
+    if (typeof effort === "number") {
+      w[RING] = (-effort * FULL_TURN) / 60;
+      w[WHEEL] = Math.min(0, w[RING] * ratio);
+    } else {
+      w[WHEEL] = -steadyWheel(effort, params, ratio, true);
+      const rests = this.rider.heed(effort, ratio, w[WHEEL], true) === 0;
+      w[RING] = rests ? 0 : w[WHEEL] / ratio;
+    }
     this.roll();
     this.power = 0;
     this.publish();
   }
 
   /** dt in seconds */
-  step(dt: number, rpm: number): void {
+  step(dt: number, effort: Effort): void {
     if (!(dt > 0)) return;
+    // The chain only shifts when it turns: a stopped rider does it by hand
+    if (this.rider.brakes > 0 && this.shifting) this.lay(this.ring, this.cog);
     const { dynamics } = this;
     this.late = Math.min(this.late + dt, MAX_STEP);
     const budget = Math.max(LEAST_BUDGET, (BUDGET * dt) / this.links);
     const end = dynamics.iterations + budget;
     // The rounding of the sum of the steps must not skip a substep
     while (this.late >= dynamics.h - 1e-12) {
-      this.substep(rpm);
+      this.substep(effort);
       this.late -= dynamics.h;
       this.time += dynamics.h;
       if (dynamics.iterations > end) {
@@ -331,9 +344,10 @@ export class RoadDrive {
     this.publish();
   }
 
-  private substep(rpm: number): void {
+  private substep(effort: Effort): void {
     const { dynamics, state, lateral, params, rider } = this;
     const { h } = dynamics;
+    const rpm = rider.heed(effort, this.ratio, state.w[WHEEL], true);
     this.moveDerailleurs(h);
     lateral.step(state, this.guides, params.pinMass, h);
     this.slant();

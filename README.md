@@ -39,7 +39,7 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 - Shifts simulated link by link: the derailleurs push the chain sideways, and it
   climbs or falls where the teeth match, without going through the others
 - GPS computer on the handlebar with the speed, the cadence, the distance and
-  the power of the legs, on the flat without wind
+  the power of the legs, without wind
 - Rear derailleurs shaped after the real ones, with their cable, wire or battery
 
 ![Rear derailleurs](docs/derailleurs.jpg)
@@ -55,6 +55,17 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
   changes the number of links when that is not enough
 
 ![Chain of the track bike](docs/chain.jpg)
+
+### Cadence, or power and slope
+
+With **Effort**, in the **Drivetrain** tab, the rider either holds a cadence on
+the flat, or gives a power on a slope: the speed then comes from the gear, the
+weight, the air and the tires, with the inertia of the bike and of its wheels.
+
+- The legs push up to 115 rpm: then a road bike freewheels, and a fixed gear is
+  held back, which pulls the lower run
+- A gear too hard for the slope stops the bike
+- The road bike can shift by itself, to keep a good cadence
 
 ### Chainring finder
 
@@ -137,7 +148,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
   bike, `road/` the one of the road bike, with the derailleurs and the shifts;
-  both have the same solver. `simulation.ts` runs them in a worker, beside the
+  both have the same solver. `effort.ts` is what the rider and the slope do.
+  `simulation.ts` runs them in a worker, beside the
   page
 - `src/finder/`: chainring finder
 - `src/bike/`: procedural 3D parts, `track/` and `road/`, then the real bikes:

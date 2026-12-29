@@ -8,6 +8,7 @@ import {
   type TrackReport,
   type TrackSetup,
 } from "./engine.ts";
+import type { Effort } from "./effort.ts";
 import type { DrivetrainPose } from "./pose.ts";
 import { RoadDrive } from "./road/drive.ts";
 import type { Mechanism } from "./road/mechanism.ts";
@@ -49,6 +50,9 @@ export class Simulation {
     pose: still(),
     moving: false,
     status: "ok",
+    crankSpeed: 0,
+    power: 0,
+    stalled: false,
     upperTension: 0,
     lowerTension: 0,
     debug: [],
@@ -74,6 +78,7 @@ export class Simulation {
     lowerTension: 0,
     slack: 0,
     rubbing: false,
+    stalled: false,
   };
   /** Only sizes the parts of the road bike, at once: it does not move */
   private readonly sized = new RoadDrive();
@@ -132,19 +137,24 @@ export class Simulation {
     this.send({ do: "road", geometry, parts, ring, cog });
   }
 
-  /** From a standstill, at the speed of this cadence for the road bike */
-  reset(rpm: number): void {
+  /** Starts again: see the order */
+  reset(effort: Effort): void {
     this.epoch++;
     this.late = this.turned = 0;
-    this.send({ do: "reset", rpm });
+    this.send({ do: "reset", effort });
   }
 
   /** dt: simulated time, s; debug: language of the values of the overlay */
-  step(style: BikeStyle, dt: number, rpm: number, debug: Language | null) {
+  step(
+    style: BikeStyle,
+    dt: number,
+    effort: Effort,
+    debug: Language | null,
+  ): void {
     this.late = Math.min(this.late + dt, MAX_LATE);
     if (this.steps >= MOST_STEPS) return;
     if (this.worker) this.steps++;
-    this.send({ do: "step", style, dt: this.late, rpm, debug });
+    this.send({ do: "step", style, dt: this.late, effort, debug });
     this.late = 0;
   }
 

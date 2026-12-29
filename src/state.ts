@@ -61,6 +61,14 @@ export interface State {
   /** Drivetrain of the road bike */
   road: RoadState;
   rpm: number;
+  /** The rider gives a power on a slope, instead of holding the cadence */
+  byPower: boolean;
+  /** W */
+  power: number;
+  /** Slope, in %: positive uphill */
+  grade: number;
+  /** The road bike shifts by itself, when the rider gives a power */
+  autoShift: boolean;
   /** Speed of the time, in % */
   timeScale: number;
   paused: boolean;
@@ -103,6 +111,10 @@ export const createState = (style: BikeStyle = "track"): State => ({
     cog: 5,
   },
   rpm: 80,
+  byPower: false,
+  power: 200,
+  grade: 0,
+  autoShift: false,
   timeScale: 100,
   paused: false,
   frame: true,

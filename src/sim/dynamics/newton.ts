@@ -3,7 +3,8 @@ import { RING, type ChainState } from "./drivetrain.ts";
 import { Joints } from "./joints.ts";
 import { Links } from "./links.ts";
 import type { Params } from "./params.ts";
-import { Rider, aeroDrag, rollingDrag, rollingTorque } from "./rider.ts";
+import { rollingTorque, slopeTorque } from "../effort.ts";
+import { Rider, aeroDrag, rollingDrag } from "./rider.ts";
 import { Scheme } from "./scheme.ts";
 import type { CyclicSystem } from "./solver.ts";
 
@@ -96,9 +97,9 @@ export abstract class ChainDynamics<D extends ChainState = ChainState> {
   private overload = 0;
   /** The past is smooth: BDF2 and the predictor may use it */
   protected smooth = false;
-  /** The rear wheel is stopped, held by the rolling resistance */
+  /** The rear wheel is stopped, held by the rolling resistance or the brakes */
   private stopped = false;
-  /** Torque of the rolling resistance, N m */
+  /** Torque of the rolling resistance and of the brakes, N m */
   private rolling = 0;
   /** Of the bike, felt by the chain which moves with it, m/s² */
   private bikeAcceleration = 0;
@@ -239,17 +240,18 @@ export abstract class ChainDynamics<D extends ChainState = ChainState> {
   }
 
   /**
-   * Rolling resistance of the next substep: it stops the wheel when it is strong
-   * enough for its speed and for the torque of the chain.
+   * Rolling resistance and brakes of the next substep: they stop the wheel when
+   * they are strong enough for its speed, the slope and the torque of the chain.
    */
   private roll(): void {
-    const { drivetrain: d, p } = this;
+    const { drivetrain: d, p, rider } = this;
     const { h } = this.scheme;
     const speed = d.w[this.rear];
-    const pushed = this.wheelTorque() + aeroDrag(p, speed);
+    const slope = slopeTorque(p, rider.grade);
+    const pushed = this.wheelTorque() + aeroDrag(p, speed) + slope;
     const stopping = -(p.wheelInertia * speed) / h - pushed;
-    this.rolling = rollingDrag(p, stopping);
-    this.stopped = Math.abs(stopping) < rollingTorque(p);
+    this.rolling = rollingDrag(p, stopping, rider.brakes);
+    this.stopped = Math.abs(stopping) < rollingTorque(p) + rider.brakes;
   }
 
   /** At rest: the rider balances the chain, so that the crank does not move */
@@ -477,7 +479,8 @@ export abstract class ChainDynamics<D extends ChainState = ChainState> {
     }
     rotors[RING] += rider.push(w[RING]);
     if (!rider.saturated) rotorDiagonal[RING] += p.cadenceGain * now;
-    rotors[this.rear] += aeroDrag(p, w1[this.rear]) + this.rolling;
+    rotors[this.rear] +=
+      aeroDrag(p, w1[this.rear]) + this.rolling + slopeTorque(p, rider.grade);
     if (this.stopped) rotorDiagonal[this.rear] = HELD;
   }
 

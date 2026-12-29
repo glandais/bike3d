@@ -6,6 +6,7 @@ import {
   type ChainStatus,
 } from "./chain.ts";
 import { DynamicChain, warmUp } from "./dynamics/index.ts";
+import type { Effort, PowerEffort } from "./effort.ts";
 import type { DrivetrainPose } from "./pose.ts";
 
 /** Fixed gear: puts the simulated chain, which is in its own plane, on the bike */
@@ -46,9 +47,15 @@ export class FixedDrive {
     this.place();
   }
 
+  /** Rides at once at the speed to which a power leads */
+  launch(effort: PowerEffort): void {
+    this.chain?.launch(effort);
+    this.place();
+  }
+
   /** dt in seconds */
-  step(dt: number, rpm: number): void {
-    this.chain?.step(dt, rpm);
+  step(dt: number, effort: Effort): void {
+    this.chain?.step(dt, effort);
     this.place();
   }
 
@@ -72,6 +79,21 @@ export class FixedDrive {
 
   get slackTension(): number {
     return this.chain?.slackTension ?? 0;
+  }
+
+  /** rad/s, positive when going forward */
+  get crankSpeed(): number {
+    return this.chain?.crankSpeed ?? 0;
+  }
+
+  /** Of the legs, W: negative when they hold back the bike */
+  get power(): number {
+    return this.chain?.power ?? 0;
+  }
+
+  /** The gear is too hard for the slope: the bike is stopped */
+  get stalled(): boolean {
+    return this.chain?.stalled ?? false;
   }
 
   /** Even without pedalling: the bike slows down, the chain swings */

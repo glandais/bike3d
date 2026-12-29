@@ -818,7 +818,7 @@ dd,
 
 #playback .slider {
   flex: 0 1 220px;
-  min-width: 0;
+  min-width: 170px;
   margin: 0;
 }
 
@@ -1164,9 +1164,26 @@ summary {
   }
 }
 
+@container (max-width: 640px) {
+  /* Power, slope and time do not fit on a line */
+  #playback {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+
+  #playback .slider {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+}
+
 @container (max-width: 480px) {
   #dock {
     width: 100%;
+  }
+
+  #playback .slider {
+    flex-basis: 120px;
   }
 
   #playback .name {

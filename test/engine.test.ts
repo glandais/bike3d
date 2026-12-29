@@ -18,7 +18,7 @@ test("the orders move the bike like the simulation itself", () => {
   drive.launch(80);
   const engine = new Engine();
   engine.run({ do: "road", geometry, parts, ring: 1, cog: 5 });
-  engine.run({ do: "reset", rpm: 80 });
+  engine.run({ do: "reset", effort: 80 });
   const from = drive.pose.wheel;
   let turned = 0;
   for (let i = 0; i < 30; i++) {
@@ -27,7 +27,7 @@ test("the orders move the bike like the simulation itself", () => {
       do: "step",
       style: "road",
       dt: 1 / 60,
-      rpm: 80,
+      effort: 80,
       debug: null,
     });
     turned += turn;
