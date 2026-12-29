@@ -14,7 +14,6 @@ import { clampPosition, createMetalSaddle } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
 import { createRoadCockpit } from "../road-cockpit.ts";
 import type { BarShape } from "../road/cockpit.ts";
-import { SRAM_HOOD } from "../road/hoods.ts";
 import { POWER } from "../road/saddles.ts";
 import { addSocketHead, at, splined, v3 } from "../shapes.ts";
 import { headLogo } from "../tarmac/artwork.ts";
@@ -64,7 +63,6 @@ const BAR: BarShape = {
   ],
   lever: [70, -7, 208],
   angle: 0,
-  hood: SRAM_HOOD,
   bare: [
     splined([0, 15.9], [0.18, 16], [0.36, 23], [0.86, 22.5], [1, 14.5]),
     splined([0, 15.9], [0.18, 15.6], [0.36, 9.5], [0.86, 9], [1, 11.5]),
@@ -219,10 +217,11 @@ export const VENGE_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit) => {
+  cockpit: (m, g, gps, cockpit, hood) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
+      hood,
       usual: USUAL,
       stem: () => ({
         stem: createMouldedStem(m, g, stem),

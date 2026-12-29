@@ -34,6 +34,7 @@ import {
   tapered,
 } from "../metal/stem.ts";
 import { CUSTOM_BAR, createHandlebar, fitBar } from "../road/cockpit.ts";
+import { CUSTOM_HOOD } from "../road/hoods.ts";
 import { disc, v3 } from "../shapes.ts";
 import { SLOT_BEHIND } from "../track-ends.ts";
 import { TRACK_BRAKE_RIM } from "../track/wheel.ts";
@@ -236,7 +237,7 @@ export const STEAMROLLER_MODEL: TrackModel = {
     const { stem, bar } = createStem(m, g, fitStem(STEM, cockpit));
     const { half, levers, drops } = barsOf(cockpit);
     if (cockpit.kind === "drop") {
-      const road = createHandlebar(m, null, drops);
+      const road = createHandlebar(m, null, drops, CUSTOM_HOOD);
       road.position.copy(bar);
       return new THREE.Group().add(stem, road);
     }

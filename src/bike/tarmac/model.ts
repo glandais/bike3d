@@ -19,7 +19,6 @@ import {
   createStemHoses,
 } from "../road-cockpit.ts";
 import type { BarShape } from "../road/cockpit.ts";
-import { SRAM_HOOD } from "../road/hoods.ts";
 import { POWER } from "../road/saddles.ts";
 import { at, splined } from "../shapes.ts";
 import { NAME, headLogo } from "./artwork.ts";
@@ -69,7 +68,6 @@ const BAR: BarShape = {
   ],
   lever: [68, -5, 205],
   angle: 0,
-  hood: SRAM_HOOD,
   bare: [
     splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
     splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
@@ -193,10 +191,11 @@ export const TARMAC_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit) => {
+  cockpit: (m, g, gps, cockpit, hood) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
+      hood,
       usual: USUAL,
       stem: () => ({
         stem: createMouldedStem(m, g, stem),

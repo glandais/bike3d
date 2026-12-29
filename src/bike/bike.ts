@@ -39,6 +39,7 @@ import {
   saddlePosition,
 } from "./road/cockpit.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
+import { hoodOf } from "./road/hoods.ts";
 import { createRoadHoses } from "./road/hoses.ts";
 import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
@@ -577,6 +578,9 @@ export class Bike extends THREE.Group {
     const m = this.materials;
     const model = roadModel(spec.model);
     const { control } = parts;
+    const hood = hoodOf(parts);
+    // A flat bar has its own levers
+    const levers = cockpit.kind === "flat" ? null : hood;
     const hoses = model ? model.cables : createRoadHoses;
     // Inside of a one-piece cockpit
     const cables = cockpit.kind === "integrated" ? undefined : hoses;
@@ -602,8 +606,11 @@ export class Bike extends THREE.Group {
             part("seatpost", this.seatpost, [spec.model, g, rails], () =>
               only(model.seatpost(m, rails, g)),
             ),
-            part("cockpit", this.cockpit, [spec.model, g, cockpit], () =>
-              only(model.cockpit(m, g, this.gps, cockpit)),
+            part(
+              "cockpit",
+              this.cockpit,
+              [spec.model, g, cockpit, levers],
+              () => only(model.cockpit(m, g, this.gps, cockpit, hood)),
             ),
             part("saddle", this.saddle, [spec.model], () =>
               only(model.saddle(m)),
@@ -613,7 +620,7 @@ export class Bike extends THREE.Group {
             part("seatpost", this.seatpost, ["road", g, rails], () =>
               only(createSeatpost(m, rails, g)),
             ),
-            part("cockpit", this.cockpit, ["road", g, cockpit], () =>
+            part("cockpit", this.cockpit, ["road", g, cockpit, levers], () =>
               only(this.customCockpit(spec)),
             ),
             part("saddle", this.saddle, ["road"], () => only(createSaddle(m))),
@@ -656,11 +663,16 @@ export class Bike extends THREE.Group {
     ];
   }
 
-  private customCockpit({ geometry: g, cockpit }: BikeSpec): THREE.Group {
+  private customCockpit({
+    geometry: g,
+    cockpit,
+    parts,
+  }: BikeSpec): THREE.Group {
     const m = this.materials;
     return createRoadCockpit(m, g, this.gps, cockpit, {
       bar: CUSTOM_BAR,
       usual: COCKPITS.road.usual,
+      hood: hoodOf(parts),
       stem: () => ({
         stem: createStem(m, g, cockpit),
         bar: at(handlebarCenter(g, cockpit)),

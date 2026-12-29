@@ -248,9 +248,10 @@ export const PACER_MODEL: RoadModel = {
       more: (group, tubes) => addDetails(group, m, g, tubes),
     }),
   seatpost: (m, rails, g) => createPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit) =>
+  cockpit: (m, g, gps, cockpit, hood) =>
     createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
+      hood,
       usual: COCKPITS.pacer.usual,
       stem: () => createStem(m, g, fitStem(STEM, cockpit)),
       top: at(g.s),

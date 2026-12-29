@@ -25,7 +25,6 @@ import {
   createStemHoses,
 } from "../road-cockpit.ts";
 import type { BarShape } from "../road/cockpit.ts";
-import { DI2_HOOD } from "../road/hoods.ts";
 import { barrel, box } from "../sculpt.ts";
 import { at, splined } from "../shapes.ts";
 import { BRAND, LOGO } from "./artwork.ts";
@@ -113,7 +112,6 @@ const BAR: BarShape = {
   ],
   lever: [68, -11, 206],
   angle: 0,
-  hood: DI2_HOOD,
   bare: [
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
@@ -258,10 +256,11 @@ export const SCULTURA_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, rails, g) => createPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit) => {
+  cockpit: (m, g, gps, cockpit, hood) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
+      hood,
       usual: USUAL,
       stem: () => ({
         stem: createMouldedStem(m, g, stem),

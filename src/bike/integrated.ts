@@ -145,7 +145,8 @@ export function createIntegratedCockpit(
   const bar = createHandlebar(
     m,
     gps ?? null,
-    fitBar({ ...BAR, hood }, INTEGRATED_SIZES, cockpit),
+    fitBar(BAR, INTEGRATED_SIZES, cockpit),
+    hood,
   );
   bar.position.copy(center);
   group.add(stem, bar);

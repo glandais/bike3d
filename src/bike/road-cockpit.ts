@@ -7,6 +7,7 @@ import { createIntegratedCockpit } from "./integrated.ts";
 import type { Materials } from "./materials.ts";
 import { type BarShape, createHandlebar, fitBar } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
+import { HOODS, type HoodName } from "./road/hoods.ts";
 import { at, v3 } from "./shapes.ts";
 import { mergeMeshes } from "./tubes.ts";
 
@@ -16,6 +17,8 @@ interface OwnParts {
   /** Bar of the bike, and its sizes */
   bar: BarShape;
   usual: BarSizes;
+  /** Levers of the groupset, on a drop bar */
+  hood: HoodName;
   /** With its spacers */
   stem: () => { stem: THREE.Object3D; bar: THREE.Vector3 };
   /** Under a one-piece cockpit: top of the head tube, and where it sits */
@@ -30,11 +33,11 @@ export function createRoadCockpit(
   g: BikeGeometry,
   gps: GpsScreen,
   cockpit: Cockpit,
-  { bar: shape, usual, stem: create, top, base, cover }: OwnParts,
+  { bar: shape, usual, hood: name, stem: create, top, base, cover }: OwnParts,
 ): THREE.Group {
   const group = new THREE.Group();
+  const hood = HOODS[name];
   if (cockpit.kind === "integrated") {
-    const { hood } = shape;
     if (cover) group.add(cover());
     const place = { top, base, spacers: !cover, hood, gps };
     return group.add(createIntegratedCockpit(m, g, cockpit, place));
@@ -43,7 +46,7 @@ export function createRoadCockpit(
   const bar =
     cockpit.kind === "flat"
       ? createFlatBar(m, cockpit, { road: gps })
-      : createHandlebar(m, gps, fitBar(shape, usual, cockpit));
+      : createHandlebar(m, gps, fitBar(shape, usual, cockpit), hood);
   bar.position.copy(center);
   return group.add(stem, bar);
 }

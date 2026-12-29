@@ -1,6 +1,5 @@
 import { type StemShape, tapered } from "../metal/stem.ts";
 import type { BarShape } from "../road/cockpit.ts";
-import { DI2_HOOD } from "../road/hoods.ts";
 import { splined } from "../shapes.ts";
 
 export const STEM: StemShape = {
@@ -35,7 +34,6 @@ export const BAR: BarShape = {
   ],
   lever: [71, -13, 206],
   angle: 0.13,
-  hood: DI2_HOOD,
   bare: [
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),

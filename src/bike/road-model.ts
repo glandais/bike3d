@@ -6,6 +6,7 @@ import type { Materials } from "./materials.ts";
 import type { Finish } from "./metal/model.ts";
 import type { Port } from "./road/derailleurs.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
+import type { HoodName } from "./road/hoods.ts";
 import type { Skins } from "./road/skins.ts";
 
 export type Control = RoadParts["control"];
@@ -23,6 +24,8 @@ export interface RoadModel {
     g: BikeGeometry,
     gps: GpsScreen,
     cockpit: Cockpit,
+    /** Levers of the groupset */
+    hood: HoodName,
   ) => THREE.Object3D;
   /**
    * Housings and hoses which are seen, with the brakes on the rims. A one-piece

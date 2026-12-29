@@ -11,6 +11,14 @@ import {
 import { barFit } from "../bar-fit.ts";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import {
+  type Blade,
+  type Ray,
+  type Station,
+  etched,
+  hollowBlade,
+} from "./blade.ts";
+import { common } from "./forging.ts";
 import type { GpsScreen } from "./gps-screen.ts";
 import {
   barrel,
@@ -40,7 +48,6 @@ import {
 import { spotFaces } from "../stem-bolts.ts";
 
 const LATERAL = v3(0, 0, 1);
-const smooth = THREE.MathUtils.smoothstep;
 /** Height of the cover of the headset, and of the stem */
 export const COVER = 5;
 const STEM_HEIGHT = 40;
@@ -78,8 +85,6 @@ export interface BarShape {
   angle: number;
   /** How much they lean outwards, in radians */
   tilt?: number;
-  /** Without it, there are no levers */
-  hood?: HoodShape;
   /** Half sizes without tape, along its first part and across it */
   bare: [along: (t: number) => number, across: (t: number) => number];
   material?: keyof Materials;
@@ -109,12 +114,14 @@ export function fitBar(
 export function createHandlebar(
   m: Materials,
   gps: GpsScreen | null,
-  shape = CUSTOM_BAR,
+  shape: BarShape,
+  /** Without it, there are no levers */
+  hood?: HoodShape,
 ): Part {
   const part = new Part();
-  const { points, lever: place, angle, tilt = 0, hood, bare } = shape;
+  const { points, lever: place, angle, tilt = 0, bare } = shape;
   const { taped: from } = shape;
-  const shapes = hood && leverShapes(hood);
+  const shapes = hood && leverShapes(hood, shape);
   for (const side of [1, -1]) {
     const bar = curveThrough(points.map(([x, y, z]) => v3(x, y, side * z)));
     part.solid(
@@ -200,56 +207,79 @@ export function createHandlebar(
   return part;
 }
 
-/** Side view of the hood, from its mouth on the bar to the tip of the horn */
-const HOOD: [number, number][] = [
-  [-15, 14],
-  [8, 15.5],
-  [30, 13],
-  [50, 12],
-  [67, 18],
-  [81, 30],
-  [94, 38],
-  [106, 37],
-  [117, 27],
-  [121, 13],
-  [115, 0],
-  [105, -12],
-  [98, -27],
-  [84, -31],
-  [58, -28],
-  [30, -28],
-  [8, -25],
-  [-9, -14],
-];
-
-/** What is not covered by the rubber: it holds the pivot of the lever */
-const BRACKET: [number, number][] = [
-  [68, -40],
-  [66, -24],
-  [74, -9],
-  [92, -5],
-  [108, 7],
-  [130, 14],
-  [130, -40],
-];
-const PIVOT: [number, number] = [82, -18];
+type Pair = [x: number, y: number];
 
 /** Moulded parts of the right lever, seen from its side */
 export interface HoodShape {
-  outline: [number, number][];
-  bracket: [number, number][];
+  /** From the top of its mouth, forwards; it ends with the mouth, upwards */
+  outline: Pair[];
+  /** How many points of it, at its end, follow the tape */
+  mouth?: number;
+  bracket: Pair[];
   pivot: [number, number];
-  /** Half width along x, and how much it leans towards the middle of the bar */
-  width: (x: number) => number;
-  lean: (x: number) => number;
+  /** Half width, and how much it leans towards the middle of the bar */
+  width: (x: number, y: number) => number;
+  lean: (x: number, y: number) => number;
+  /** Radius of the edges, when it is not the same everywhere */
+  edge?: (x: number, y: number) => number;
   /** Depth of the ribs on the sides of the grip */
   ribs?: (x: number, y: number) => number;
+  lever: PlainLever | TracedLever;
+}
+
+/** Paddles in one block, and a blade whose section hardly changes */
+export interface PlainLever {
   /** Paddles behind the blade, and the gap between two of them */
-  buttons: [number, number][];
-  gap?: [number, number][];
+  buttons: Pair[];
+  gap?: Pair[];
   /** Middle of the blade, downwards */
   blade: [x: number, y: number, z: number][];
   text?: string;
+}
+
+/** A plate behind the blade */
+export interface Paddle {
+  outline: Pair[];
+  /** Its outer face, across the bike, and the lines moulded in it */
+  outer: (x: number, y: number) => number;
+  lines?: Ray[][];
+  thickness: number;
+  /** Radius of its edges */
+  round?: number;
+  /** Part which goes under another one, which is so much lower */
+  under?: { outline: Pair[]; by: number };
+}
+
+/** Each part has its own shape, from photos */
+export interface TracedLever {
+  /** Pieces of the bracket, with a joint between them */
+  pieces: Pair[][];
+  /** Room of the blade under them, and its half width */
+  slot?: { outline: Pair[]; half: number };
+  /** Moulded in the rubber */
+  lines: Ray[][];
+  blade: {
+    stations: Station[];
+    /** Length of its rounded ends */
+    ends: [top: number, tip: number];
+    /** Part of its length where its outer side is lighter */
+    painted: [number, number];
+    /** Marking, on its front or on its outer side; at: along it */
+    text: {
+      on: "front" | "side";
+      at: number;
+      height: number;
+      color?: string;
+    };
+  };
+  paddles: Paddle[];
+  /** Pins and screws, from one end to the other */
+  pins: {
+    from: [number, number, number];
+    to: [number, number, number];
+    radius: number;
+    material: keyof Materials;
+  }[];
 }
 
 /** Same shape for the other hand */
@@ -262,84 +292,10 @@ function mirrored(source: THREE.BufferGeometry): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Values of a slow function, computed only once */
-function tabulated(f: (x: number) => number, from: number, to: number) {
-  const count = 256;
-  const step = (to - from) / count;
-  const values = Float64Array.from({ length: count + 1 }, (_, i) =>
-    f(from + i * step),
-  );
-  return (x: number) => {
-    const k = Math.min(Math.max((x - from) / step, 0), count);
-    const i = Math.min(Math.floor(k), count - 1);
-    return values[i] + (values[i + 1] - values[i]) * (k - i);
-  };
-}
-
-/** Half width of the hood; its horn leans towards the middle of the bar */
-const hoodWidth = tabulated(
-  splined([-15, 16], [15, 17], [45, 14.8], [92, 16.5], [121, 13]),
-  -20,
-  126,
-);
-const hoodLean = tabulated(
-  splined([-15, 0], [55, 0], [95, -4], [121, -6]),
-  -20,
-  126,
-);
-
-const CUSTOM_HOOD: HoodShape = {
-  outline: HOOD,
-  bracket: BRACKET,
-  pivot: PIVOT,
-  width: hoodWidth,
-  lean: hoodLean,
-  // Where the palm and the fingers are
-  ribs: (x, y) => {
-    const u = x * 0.35 + y;
-    return y < -1 && u < 4 && u > -22 && x > 2 && x < 60
-      ? 0.7 *
-          (0.5 + 0.5 * Math.cos((u * 2 * Math.PI) / 5)) ** 2 *
-          smooth(x, 2, 14) *
-          (1 - smooth(x, 44, 60)) *
-          smooth(-y, 1, 4)
-      : 0;
-  },
-  buttons: [
-    [86, -48],
-    [79, -48],
-    [66, -55],
-    [57, -64],
-    [54, -82],
-    [58, -98],
-    [65, -101],
-    [74, -84],
-  ],
-  gap: [
-    [50, -74.6],
-    [90, -60.6],
-    [90, -61.5],
-    [50, -75.5],
-  ],
-  // Wraps the fingers, then curls forwards at its end
-  blade: [
-    [93, -14, -3.5],
-    [92.5, -31, -3],
-    [88, -48, -1],
-    [81, -66, 2],
-    [74, -84, 6],
-    [68.5, -99, 9.5],
-    [66.5, -110, 12],
-    [68, -120, 14],
-  ],
-  text: "BIKE3D",
-};
-
 export const CUSTOM_BAR: BarShape = {
   points: BAR,
   lever: LEVER,
   angle: LEVER_ANGLE,
-  hood: CUSTOM_HOOD,
   bare: [
     splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
     splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
@@ -350,7 +306,7 @@ export const CUSTOM_BAR: BarShape = {
 
 /** Bounds of some points, with some room around them */
 const around = (
-  points: [number, number][],
+  points: Pair[],
   room: number,
 ): [x0: number, y0: number, x1: number, y1: number] => {
   const [xs, ys] = [0, 1].map((k) => points.map((p) => p[k]));
@@ -362,58 +318,202 @@ const around = (
   ];
 };
 
-function leverShapes(shape: HoodShape) {
-  const { width: hoodWidth, lean: hoodLean, ribs: grooves } = shape;
-  const outline = polygonField(
-    new THREE.CatmullRomCurve3(
-      shape.outline.map(([x, y]) => v3(x, y)),
-      true,
-    )
-      .getPoints(64)
-      .slice(0, -1)
-      .map(({ x, y }): [number, number] => [x, y]),
+/** Without the points which are on a straight line between others */
+function simplified(points: Pair[]): Pair[] {
+  const [[ax, ay], [bx, by]] = [points[0], points[points.length - 1]];
+  const length = Math.hypot(bx - ax, by - ay) || 1;
+  const off = points.map(([x, y]) =>
+    Math.abs(((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length),
   );
-  const edge = 11;
+  const far = off.indexOf(Math.max(...off));
+  if (off[far] < 0.08) return [points[0], points[points.length - 1]];
+  return [
+    ...simplified(points.slice(0, far + 1)).slice(0, -1),
+    ...simplified(points.slice(far)),
+  ];
+}
+
+/** The lip of a hood may be this far from the tape: its edge is round */
+const OPEN = 5.1;
+/** The same for the rest of its mouth */
+const CLOSED = 1;
+
+/**
+ * The rubber of the mouth goes down to the tape, when the bar has not the bend
+ * which its shape was drawn for: the rest of the hood stays the same.
+ */
+function seated({ outline, mouth }: HoodShape, bar: BarShape): Pair[] {
+  if (!mouth) return outline;
+  const { points, taped, radius, lever, angle, tilt = 0 } = bar;
+  const place = new THREE.Object3D();
+  place.position.set(...lever);
+  place.rotation.set(-tilt, 0, angle);
+  place.updateMatrix();
+  const toLever = place.matrix.invert();
+  const curve = curveThrough(points.map((p) => v3(...p)));
+  const tape = Array.from({ length: 121 }, (_, i) => {
+    const t = i / 120;
+    return {
+      p: curve.getPointAt(t).applyMatrix4(toLever),
+      r: radius(Math.max(0, (t - taped) / (1 - taped))) + 0.5,
+    };
+  });
+  /** From a point to the tape, when it is too far from it */
+  const drop = ([x, y]: Pair, open: number): Pair => {
+    let [far, dx, dy] = [Infinity, 0, 0];
+    for (const { p, r } of tape) {
+      const d = Math.hypot(p.x - x, p.y - y, p.z);
+      if (d - r >= far) continue;
+      [far, dx, dy] = [d - r, (p.x - x) / d, (p.y - y) / d];
+    }
+    const by = Math.max(0, far - open);
+    return [dx * by, dy * by];
+  };
+  const last = outline.length - mouth;
+  const lip = drop(outline[0], OPEN);
+  return outline.map(([x, y], i) => {
+    const k = i === 1 ? 0.45 : 1;
+    const [dx, dy] = i < 2 ? lip : i < last ? [0, 0] : drop([x, y], CLOSED);
+    return [x + k * dx, y + k * dy];
+  });
+}
+
+/** Smooth outline of a hood */
+function outlineOf(outline: Pair[], lever: HoodShape["lever"]): Pair[] {
+  const curve = new THREE.CatmullRomCurve3(
+    outline.map(([x, y]) => v3(x, y)),
+    true,
+  );
+  const points = curve
+    .getPoints("pieces" in lever ? 8 * outline.length : 64)
+    .slice(0, -1)
+    .map(({ x, y }): [number, number] => [x, y]);
+  if (!("pieces" in lever)) return points;
+  const half = points.length / 2;
+  return [
+    ...simplified(points.slice(0, half + 1)).slice(0, -1),
+    ...simplified([...points.slice(half), points[0]]).slice(0, -1),
+  ];
+}
+
+function leverShapes(shape: HoodShape, bar: BarShape) {
+  const { width: hoodWidth, lean: hoodLean, ribs: grooves, lever } = shape;
+  const { edge: radius = () => 11 } = shape;
+  const outline = polygonField(outlineOf(seated(shape, bar), lever));
+  // Seen from the side, which is asked again by the next cells across
+  let [lastX, lastY] = [NaN, NaN];
+  let [edge, d, lean, width, rib] = [0, 0, 0, 0, 0];
   const hood: Solid = (x, y, across) => {
-    const d = edge - outline(x, y);
-    const h = Math.abs(across - hoodLean(x)) - hoodWidth(x) + edge;
+    if (x !== lastX || y !== lastY) {
+      [lastX, lastY] = [x, y];
+      edge = radius(x, y);
+      d = edge - outline(x, y);
+      lean = hoodLean(x, y);
+      width = hoodWidth(x, y);
+      rib = grooves ? grooves(x, y) : 0;
+    }
+    const h = Math.abs(across - lean) - width + edge;
     // Ribs on both sides of the grip
-    const ribs = grooves && h > edge * 0.6 ? grooves(x, y) : 0;
-    return corner(d, h) - edge + ribs;
+    return corner(d, h) - edge + (h > edge * 0.6 ? rib : 0);
   };
   const bracket = polygonField(shape.bracket);
   const [x0, y0, x1, y1] = around(shape.outline, 5);
+  const bounds = [x0, y0, -26, x1, y1, 26] as const;
   const rubber = sculpt(
     carve(1, hood, slab(bracket, -40, 40, 0.1)),
-    [x0, y0, -26, x1, y1, 26],
+    [...bounds],
     1.25,
   );
+  if ("pieces" in lever)
+    return { rubber, ...tracedShapes(hood, lever, [...bounds]) };
   const holder = sculpt(
     (x, y, across) => Math.max(hood(x, y, across) + 0.7, 0.3 - bracket(x, y)),
-    [x0, y0, -26, x1, y1, 26],
+    [...bounds],
     1.1,
   );
   // Shift buttons behind the blade: two plates, the lower one is ribbed
-  const buttons = polygonField(shape.buttons, 1.5);
+  const buttons = polygonField(lever.buttons, 1.5);
   const middle = 3.5;
   const flat = slab(buttons, middle - 4.5, middle + 4.5, 2);
   const ribbed: Solid = (x, y, across) => {
     const u = y - 0.35 * x;
     const grip =
-      shape.gap && u < -87 && x < 70
+      lever.gap && u < -87 && x < 70
         ? 0.35 * Math.cos((u * 2 * Math.PI) / 2.6)
         : 0;
     return flat(x, y, across) + grip;
   };
-  const [u0, v0, u1, v1] = around(shape.buttons, 5);
+  const [u0, v0, u1, v1] = around(lever.buttons, 5);
   const plates = sculpt(
-    shape.gap
-      ? carve(0.6, ribbed, slab(polygonField(shape.gap), -20, 20, 0.1))
+    lever.gap
+      ? carve(0.6, ribbed, slab(polygonField(lever.gap), -20, 20, 0.1))
       : ribbed,
     [u0, v0, middle - 8, u1, v1, middle + 8],
     0.8,
   );
-  return { rubber, holder, buttons: plates };
+  return { rubber, molded: [holder, plates], blade: null, lines: null };
+}
+
+/** Clear joint between the pieces of a hood */
+const JOINT = 0.35;
+
+function tracedShapes(
+  hood: Solid,
+  { pieces, slot, lines, blade, paddles }: TracedLever,
+  bounds: [number, number, number, number, number, number],
+) {
+  const room =
+    slot && slab(polygonField(slot.outline), -slot.half, slot.half, 1);
+  const covers = pieces.map((outline) => {
+    const inside = polygonField(outline);
+    const piece = common(
+      1.2,
+      (x, y, z) => hood(x, y, z) + 0.15,
+      // Closed below the surface, where another piece starts
+      (x, y, z) =>
+        Math.max(JOINT - inside(x, y), -0.8) -
+        (JOINT + 0.8) * THREE.MathUtils.smoothstep(-hood(x, y, z), 1, 2),
+    );
+    const [x0, y0, x1, y1] = around(outline, 3);
+    return sculpt(
+      room ? carve(0.8, piece, room) : piece,
+      [
+        Math.max(x0, bounds[0]),
+        Math.max(y0, bounds[1]),
+        bounds[2] + 6,
+        Math.min(x1, bounds[3]),
+        Math.min(y1, bounds[4]),
+        bounds[5] - 6,
+      ],
+      1.15,
+    );
+  });
+  const plates = paddles.map(
+    ({ outline, outer, lines, thickness, round = 1, under }) => {
+      const plate = (points: Pair[], by: number): Solid => {
+        const flat = slab(polygonField(points, round), -thickness, -by, round);
+        return (x, y, z) => flat(x, y, z - outer(x, y));
+      };
+      const all = under ? [...outline, ...under.outline] : outline;
+      const [x0, y0, x1, y1] = around(all, 4);
+      const heights = all.map(([x, y]) => outer(x, y));
+      const face = plate(outline, 0);
+      const solid = under
+        ? melt(0, face, plate(under.outline, under.by))
+        : face;
+      const low = Math.min(...heights) - thickness - 3;
+      const high = Math.max(...heights) + 3;
+      return {
+        solid: sculpt(solid, [x0, y0, low, x1, y1, high], 0.8),
+        lines: lines && etched(face, lines, 0.6),
+      };
+    },
+  );
+  return {
+    molded: [...covers, ...plates.map(({ solid }) => solid)],
+    blade: hollowBlade(blade.stations, blade.ends, blade.painted),
+    lines: [etched(hood, lines), ...plates.flatMap(({ lines }) => lines ?? [])],
+  };
 }
 
 /** Hydraulic brake and shift lever; the origin is on the bar */
@@ -423,16 +523,39 @@ function createLever(
   hood: HoodShape,
   shapes: ReturnType<typeof leverShapes>,
 ): Part {
-  const { pivot, width: hoodWidth, lean: hoodLean, text } = hood;
+  const { lever } = hood;
   const part = new Part();
-  const z = (v: number) => side * v;
   const shape = (geometry: THREE.BufferGeometry) =>
     side > 0 ? geometry : mirrored(geometry);
   part.solid(shape(shapes.rubber), m.hood);
-  part.solid(shape(shapes.holder), m.molded);
-  part.solid(shape(shapes.buttons), m.molded);
+  for (const molded of shapes.molded) part.solid(shape(molded), m.molded);
+  if ("pieces" in lever) {
+    const { blade, lines } = shapes;
+    part.solid(shape(blade!.body), m.anodized);
+    part.solid(shape(blade!.outside), m.alloy);
+    for (const line of lines!)
+      part.solid(shape(line), m.pit).castShadow = false;
+    for (const { from, to, radius, material } of lever.pins) {
+      const [a, b] = [from, to].map(([x, y, z]) => v3(x, y, side * z));
+      part.solid(rod(a, b, radius), m[material]);
+    }
+    part.add(bladeMarking(blade!, lever.blade.text, side));
+    return part;
+  }
+  addPivot(part, m, side, hood);
+  addPlainBlade(part, m, side, lever);
+  return part;
+}
+
+/** Both ends of the pivot of the blade, on the sides of the hood */
+function addPivot(
+  part: Part,
+  m: Materials,
+  side: number,
+  { pivot, width, lean }: HoodShape,
+): void {
   for (const s of [1, -1]) {
-    const seat = z(hoodLean(pivot[0])) + s * (hoodWidth(pivot[0]) - 0.7);
+    const seat = side * lean(...pivot) + s * (width(...pivot) - 0.7);
     part.solid(
       rod(v3(...pivot, seat - 3 * s), v3(...pivot, seat + 0.4 * s), 3.6),
       m.black,
@@ -445,9 +568,38 @@ function createLever(
       [m.steel, m.rubber],
     );
   }
+}
 
-  // Forged blade
-  const spine = curveThrough(hood.blade.map(([x, y, d]) => v3(x, y, z(d))));
+const MARKING = { color: "#a9acb0", font: "italic 800 $px sans-serif" };
+
+/** Along a hollow blade, read from its top */
+function bladeMarking(
+  blade: Blade,
+  { on, at, height, color = MARKING.color }: TracedLever["blade"]["text"],
+  side: number,
+): THREE.Object3D {
+  return decal(
+    "BIKE3D",
+    (x, y) => {
+      const t = at + x / blade.length;
+      const p =
+        on === "front"
+          ? blade.front(t, -side * y)
+          : blade.side(t, 0.5 + (side * y) / 11);
+      return p.setZ(side * p.z);
+    },
+    { ...MARKING, height, color },
+  );
+}
+
+/** Forged blade */
+function addPlainBlade(
+  part: Part,
+  m: Materials,
+  side: number,
+  { blade, text }: PlainLever,
+): void {
+  const spine = curveThrough(blade.map(([x, y, d]) => v3(x, y, side * d)));
   const width = splined([0, 11], [0.2, 10.5], [0.6, 8.6], [0.9, 7], [1, 4]);
   const depth = splined([0, 7], [0.2, 6], [0.75, 5], [0.92, 4.2], [1, 2.4]);
   part.solid(
@@ -459,7 +611,7 @@ function createLever(
     }),
     m.anodized,
   );
-  if (!text) return part;
+  if (!text) return;
   const total = spine.getLength();
   part.add(
     decal(
@@ -474,11 +626,9 @@ function createLever(
           .addScaledVector(front, depth(t) * (1 - k) ** (1 / 2.4) + 0.15)
           .add(v3(0, 0, y));
       },
-      { height: 8, color: "#a9acb0", font: "italic 800 $px sans-serif" },
+      { height: 8, ...MARKING },
     ),
   );
-
-  return part;
 }
 
 /** Out-front mount with a GPS computer; ring: around the bar */

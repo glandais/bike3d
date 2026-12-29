@@ -9,6 +9,7 @@ import { createState } from "../../state.ts";
 import { Bike, type BikeSpec, skinRequest } from "../bike.ts";
 import { moulds } from "../sculpt.ts";
 import { type Skins, skinsOf } from "../skins.ts";
+import { hoodOf } from "./hoods.ts";
 import type { Prepared } from "./prepare.ts";
 
 /* Builds the carbon bikes once, only to keep their slow shapes */
@@ -62,12 +63,20 @@ const road = specOf(first);
 const skins = sendSkins(road);
 bike.update({ ...road, skins });
 
+/** What changes the derailleurs and the levers */
+const kind = (parts: RoadParts) =>
+  [parts.derailleur, parts.control, hoodOf(parts)].join();
+const done = new Set([kind(first)]);
+
 // The real bikes
 for (const preset of PRESETS) {
-  const { style, model, slot = state.slot } = preset;
+  const { style, model, slot = state.slot, drivetrain } = preset;
   if (!model) continue;
+  // The derailleurs and the levers of its groupset
+  const parts = drivetrain ? roadParts(drivetrain) : first;
+  done.add(kind(parts));
   const spec: BikeSpec = {
-    ...road,
+    ...specOf(parts),
     style,
     model,
     slot,
@@ -79,9 +88,7 @@ for (const preset of PRESETS) {
   bike.update({ ...spec, skins: sendSkins(spec) });
 }
 
-// Then the other derailleurs, for when another groupset is chosen
-const kind = ({ derailleur, control }: RoadParts) => derailleur + control;
-const done = new Set([kind(first)]);
+// Then the other derailleurs and levers, for when another groupset is chosen
 for (const { id, usual } of GROUPSETS) {
   const parts = roadParts({ groupset: id, ...usual });
   if (done.has(kind(parts))) continue;
