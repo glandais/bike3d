@@ -96,7 +96,7 @@ const SADDLE: SaddleShape = {
   ],
   rail: "anodized",
   marks: (saddle) => {
-    saddle.both(SADDLE_BRAND, v3(24, 32), v3(0.995, 0.1), [11, 32]);
+    saddle.both(SADDLE_BRAND, v3(24, 36), v3(0.995, 0.1), [11, 32]);
   },
 };
 
