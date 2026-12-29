@@ -64,6 +64,13 @@ export class Merged extends StandIn {
     this.receiveShadow = true;
     this.rough.setAttribute("position", geometry.attributes.position);
     this.rough.setIndex(this.levels[Math.min(1, coarser.length)].index);
+    // three only frees what the geometry has then: not its other levels
+    geometry.addEventListener("dispose", () => {
+      this.levels.forEach(({ index }, i) =>
+        geometry.setAttribute(`level${i}`, index),
+      );
+      this.rough.dispose();
+    });
   }
 
   /** Leaves out what is not seen; eye: in the scene, angle: of a pixel, rad */

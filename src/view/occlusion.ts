@@ -297,8 +297,10 @@ void main() {
       const full = new Uint8Array(count);
       for (let i = 0; i < count; i++, at += 4) full[i] = pixels[at];
       unbury(full, geometry.index?.array ?? null);
-      const hidden = new Uint8Array(count);
-      const attribute = new THREE.BufferAttribute(hidden, 1, true);
+      // Another one would leave the previous one on the graphics card
+      const attribute =
+        (geometry.getAttribute(HIDDEN) as THREE.BufferAttribute | undefined) ??
+        new THREE.BufferAttribute(new Uint8Array(count), 1, true);
       geometry.setAttribute(HIDDEN, attribute);
       fades.push({ attribute, full, age: 0 });
       yield 0;

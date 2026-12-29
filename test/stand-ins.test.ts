@@ -126,6 +126,32 @@ test("a merged part has fewer triangles from afar", () => {
   assert.equal(from(100), all);
 });
 
+test("a merged part frees all its levels", () => {
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 200, 100).deleteAttribute("uv"),
+    material,
+  );
+  ball.receiveShadow = true;
+  const node = new THREE.Group().add(ball);
+  const merged = finish(merge(mergeable({ node, meshes: [ball] })[0]));
+  const used = new Set<unknown>();
+  for (const distance of [100, 1000, 2000, 5000]) {
+    merged.choose(new THREE.Vector3(distance, 0, 0), 0.001);
+    used.add(merged.geometry.index);
+  }
+  assert.ok(used.size > 1);
+  // As three does: what the geometry has when it is disposed
+  const freed = new Set<unknown>();
+  for (const geometry of [merged.geometry, merged.rough]) {
+    geometry.addEventListener("dispose", ({ target }) => {
+      freed.add(target.index);
+      for (const one of Object.values(target.attributes)) freed.add(one);
+    });
+  }
+  merged.geometry.dispose();
+  assert.ok([...used, merged.rough.index].every((index) => freed.has(index)));
+});
+
 test("the grooves of a turned metal keep their axis", () => {
   const turned = new THREE.MeshPhysicalMaterial({ anisotropy: 0.6 });
   const [a, b, c] = [0, 0, 30].map((x) => box(x, turned));
