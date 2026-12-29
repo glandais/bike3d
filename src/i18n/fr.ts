@@ -53,6 +53,7 @@ export const fr: Texts = {
   close: "Fermer",
   linkCopied: "Lien copié",
   copyAddress: "Copiez l’adresse de cette page pour la partager",
+  wrongLink: "Ce lien ne décrit aucun vélo",
 
   views: {
     title: "Vues",

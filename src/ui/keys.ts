@@ -1,6 +1,15 @@
 import { byId } from "./controls.ts";
 import { hasPopover } from "./explain.ts";
 
+/** What is typed in this field is not entered yet: it has its own undo */
+function isEditing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement &&
+    ["text", "number"].includes(target.type) &&
+    target.dataset.shown !== target.value
+  );
+}
+
 /** The control which has the focus needs the keys for itself */
 function needsKeys(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) {
@@ -33,20 +42,19 @@ export function setupKeys({
 }: Actions): void {
   document.addEventListener("keydown", (e) => {
     const { target } = e;
-    if (e.defaultPrevented || e.altKey || needsKeys(target) || isDialogOpen()) {
-      return;
-    }
+    if (e.defaultPrevented || e.altKey || isDialogOpen()) return;
     const act = (action: () => void) => {
       e.preventDefault();
       action();
     };
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
+      if (isEditing(target)) return;
       if (key === "z") act(e.shiftKey ? redo : undo);
       else if (key === "y") act(redo);
       return;
     }
-    if (e.repeat) return;
+    if (e.repeat || needsKeys(target)) return;
     // On a button, the space bar presses it
     const onControl =
       target instanceof HTMLElement &&

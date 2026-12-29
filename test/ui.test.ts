@@ -63,3 +63,15 @@ test("the states of the history do not follow the current one", () => {
   history.record(state, null, 1);
   assert.equal(history.undo()?.v, 1);
 });
+
+test("a control which is quickly back where it was leaves nothing to undo", () => {
+  const history = createHistory();
+  const control = {};
+  assert.equal(history.record({ v: 1, gear: 0 }, control, 0), true);
+  assert.equal(history.record({ v: 0, gear: 0 }, control, 100), true);
+  assert.equal(history.canUndo, false);
+  assert.equal(history.canRedo, false);
+  assert.equal(history.record({ v: 0, gear: 0 }, null, 200), false);
+  history.record({ v: 2, gear: 0 }, control, 300);
+  assert.equal(history.undo()?.v, 0);
+});

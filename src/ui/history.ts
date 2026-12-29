@@ -25,15 +25,24 @@ export class History<T> {
     return this.index < this.entries.length - 1;
   }
 
-  /** To call after each action, even if it changed nothing; now in ms */
-  record(value: T, source: unknown, now: number): void {
-    if (this.key(value) === this.key(this.entries[this.index])) return;
+  /**
+   * To call after each action, even if it changed nothing; now in ms. Tells
+   * whether something changed.
+   */
+  record(value: T, source: unknown, now: number): boolean {
+    if (this.key(value) === this.key(this.entries[this.index])) return false;
     const merged =
       source !== null &&
       source === this.source &&
       now - this.time < MERGE &&
       this.canUndo;
     if (!merged) this.index++;
+    else if (this.key(value) === this.key(this.entries[this.index - 1])) {
+      // The control is back where it was: there is nothing to undo
+      this.entries.length = this.index--;
+      this.source = null;
+      return true;
+    }
     this.entries.length = this.index;
     this.entries.push(structuredClone(value));
     if (this.entries.length > LIMIT + 1) {
@@ -42,6 +51,7 @@ export class History<T> {
     }
     this.source = source;
     this.time = now;
+    return true;
   }
 
   undo(): T | null {

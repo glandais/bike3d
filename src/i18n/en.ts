@@ -67,6 +67,7 @@ export const en = {
   close: "Close",
   linkCopied: "Link copied",
   copyAddress: "Copy the address of this page to share it",
+  wrongLink: "This link does not describe a bike",
 
   views: {
     title: "Views",

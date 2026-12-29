@@ -267,7 +267,7 @@ function showPresets(): void {
   );
   byId<HTMLSelectElement>("preset").value = changed ? CHANGED : preset;
   byId("preset-details").hidden = !origin;
-  byId("restore").hidden = !changed;
+  byId("restore").hidden = !changed && bike().paint === origin?.paint;
   if (!origin) return;
   const { size, year, kind } = origin;
   byId("preset-text").textContent = t.presets.details(
@@ -344,9 +344,10 @@ function refresh(): void {
     .setAttribute("href", state.paused ? "#icon-play" : "#icon-pause");
 }
 
-function record(source: unknown = null): void {
-  changes.record(state, source, performance.now());
+function record(source: unknown = null): boolean {
+  const changed = changes.record(state, source, performance.now());
   showChanges();
+  return changed;
 }
 
 function showChanges(): void {
@@ -745,8 +746,9 @@ function setupControls(): void {
       slider(byId("geometry-rear"), {
         label: () => t.controls[key],
         help: () => t.about.controls[key],
-        min: MIN_CHAINSTAY,
-        max: MAX_CHAINSTAY,
+        // The other end stays within the limits too
+        min: MIN_CHAINSTAY + (end === "max" ? MIN_SLOT : 0),
+        max: MAX_CHAINSTAY - (end === "min" ? MIN_SLOT : 0),
         only: "track",
         format: (v) => `${v} mm`,
         get: () => state.slot[end],
@@ -836,6 +838,7 @@ function setupControls(): void {
   setupExplanations();
   byId("paint").addEventListener("input", (e) => {
     bike().paint = (e.target as HTMLInputElement).value;
+    showPresets();
     update();
   });
   byId("play").addEventListener("click", playPause);
@@ -896,8 +899,9 @@ function setupControls(): void {
   byId("reset").addEventListener("click", () => {
     viewer.setView("bike");
     start(defaultState(state.style));
-    record();
-    notify(t.resetDone, { label: t.undo, run: undo });
+    // Without a change, it would undo the previous one
+    const undone = record() ? { label: t.undo, run: undo } : undefined;
+    notify(t.resetDone, undone);
   });
   setupExport(
     {
@@ -1154,12 +1158,17 @@ layout = setupPanels(shooting.setInsets);
 // Nothing is empty any more in the panels
 document.documentElement.classList.remove("starting");
 if (opened) showShared(opened);
+else notify(t.wrongLink);
 setInterval(updateAddress, ADDRESS_PERIOD);
 // Another link was put in the address of the page
 window.addEventListener("hashchange", () => {
   const shared = readAddress();
-  if (!shared) return;
   address = location.hash.slice(1);
+  if (!shared) {
+    // The address of the bike which stays comes back
+    notify(t.wrongLink);
+    return;
+  }
   start(shared.state);
   showShared(shared);
   record();

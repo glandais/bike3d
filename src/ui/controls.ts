@@ -101,6 +101,8 @@ export function slider(
   parent.append(row);
   const write = () => {
     field.value = format(get());
+    // The keys of the page still work while nothing else is typed
+    field.dataset.shown = field.value;
     input.setAttribute("aria-valuetext", field.value);
   };
   const refresh = () => {

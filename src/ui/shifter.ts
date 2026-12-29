@@ -74,7 +74,7 @@ export class Shifter {
       const change = keys[e.key];
       const { target } = e;
       const busy =
-        target instanceof HTMLInputElement ||
+        (target instanceof HTMLInputElement && target.type !== "checkbox") ||
         target instanceof HTMLSelectElement;
       if (!change || busy || element.hidden || e.ctrlKey || e.altKey) return;
       if (e.defaultPrevented || isDialogOpen()) return;
