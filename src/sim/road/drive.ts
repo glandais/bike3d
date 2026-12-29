@@ -199,7 +199,11 @@ export class RoadDrive {
     rear.z = parts.cassette[biggest].z;
     rear.cageAngle = -1.3;
     for (let i = 0; i < 6; i++) {
-      this.mechanism = createMechanism(parts, rear.cageAngle);
+      this.mechanism = createMechanism(
+        parts,
+        rear.cageAngle,
+        this.rings.center,
+      );
       rear.cageAngle = this.restOn(0, biggest).cageAngle;
     }
   }

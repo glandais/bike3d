@@ -19,7 +19,9 @@ const FRAME = 1 / 240;
 const RIDDEN = SLOW
   ? GROUPSETS
   : GROUPSETS.filter(({ id }) =>
-      ["shimano-105", "shimano-claris", "sram-xplr", "campagnolo-13"].includes(id),
+      ["shimano-105", "shimano-claris", "sram-xplr", "campagnolo-13"].includes(
+        id,
+      ),
     );
 
 function createDrive(groupset = "shimano-105", ring = 1, cog = 5) {
@@ -155,8 +157,8 @@ test("the rear derailleur stays below the chainstay", () => {
         const p = turn({ x: x * size, y: y * size }, tilt);
         const [px, py] = [axle.x + p.x, axle.y + p.y];
         const below = (bb.y * px - bb.x * py) / length;
-        // 9 mm: half height of the chainstay
-        assert.ok(below > 9 + 1, `${id} ${cassette}: ${below}`);
+        // 18 mm: the deepest chainstay, of the carbon frames
+        assert.ok(below > 18, `${id} ${cassette}: ${below}`);
       }
     }
   }
@@ -179,7 +181,12 @@ test("the guide pulley follows the cassette", () => {
           assert.ok(gap > 0.5 && gap < 43, name);
           // The B screw is set on the smallest chainring and the biggest cog
           if (!ring && cog === last) {
-            assert.ok(Math.abs(gap - parts.cogGap) < 1, name);
+            assert.ok(gap > parts.cogGap - 1, name);
+            // Further from a small cassette, when the chainstay stops the screw:
+            // the gap of SRAM is published
+            const more =
+              teeth === parts.maxCog ? 1 : parts.style === "sram" ? 3 : 11;
+            assert.ok(gap < parts.cogGap + more, name);
           }
         }),
       );

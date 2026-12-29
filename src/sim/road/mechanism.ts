@@ -38,15 +38,29 @@ interface Layout {
   maxTilt: number;
   /** The fixed pivots are further out than usual */
   out?: number;
+  /** Highest points of the moving body, from the axle of the cage */
+  tops: Point[];
 }
+
+/**
+ * From the line of the chainstay down to the moving body on the smallest cog,
+ * mm: the stays of the carbon frames are up to 18 mm deep there.
+ */
+export const BELOW_STAY = 20;
+/** The same to the teeth of the guide pulley, inside of the stay, mm */
+const PULLEY_BELOW_STAY = 17;
 
 const SRAM: Layout = {
   fixed: { x: -38.5, y: -55 },
   moving: { x: 16, y: -60 },
   cage: { x: 27, y: -62.5 },
   offset: 0,
-  slant: 0.74,
+  slant: 0.6,
   maxTilt: 0.6,
+  tops: [
+    { x: 0.5, y: 34.5 },
+    { x: 12, y: 29 },
+  ],
 };
 
 const LAYOUTS: Record<RearModel, Layout> = {
@@ -58,6 +72,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     offset: 12,
     slant: 0.8,
     maxTilt: 0.1,
+    tops: [{ x: 9, y: 21.5 }],
   },
   classic: {
     fixed: { x: -12.6, y: -38.3 },
@@ -70,6 +85,11 @@ const LAYOUTS: Record<RearModel, Layout> = {
     slant: 0.75,
     out: 4,
     maxTilt: 0.6,
+    // The last one: the cage around the guide pulley, on the smallest cog
+    tops: [
+      { x: -13.5, y: 26.1 },
+      { x: 0, y: 36 },
+    ],
   },
   sram: SRAM,
   red: SRAM,
@@ -84,6 +104,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     usual: -0.1,
     slant: 0,
     maxTilt: 0.2,
+    tops: [{ x: -7.5, y: 18 }],
   },
   "record-12": {
     fixed: { x: -88, y: -44 },
@@ -92,6 +113,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     offset: 0,
     slant: 0.78,
     maxTilt: 0.6,
+    tops: [{ x: -21.5, y: 27 }],
   },
   "record-13": {
     fixed: { x: -65, y: -36 },
@@ -100,6 +122,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     offset: 0,
     slant: 0.78,
     maxTilt: 0.6,
+    tops: [{ x: -12, y: 42.5 }],
   },
   ekar: {
     fixed: { x: -23, y: -49 },
@@ -110,6 +133,7 @@ const LAYOUTS: Record<RearModel, Layout> = {
     usual: -0.6,
     slant: 0.2,
     maxTilt: 0.3,
+    tops: [{ x: -14, y: 38.5 }],
   },
 };
 /** The links go inwards by that length, in the middle of their stroke */
@@ -228,15 +252,18 @@ function solve(f: (x: number) => number, low: number, high: number): number {
 
 /**
  * The size of the derailleur leaves the wanted gap below the biggest cog it
- * accepts; for a smaller cassette, the B screw brings it nearer.
+ * accepts; for a smaller cassette, the B screw brings it nearer, but not into
+ * the chainstay.
  */
 export function createMechanism(
   parts: RoadParts,
   /** On the biggest cog */
   cageAngle: number,
+  /** Bottom bracket, from the axle of the wheel */
+  bb: Point,
 ): Mechanism {
   const { cassette, pulleyTeeth, cogGap, maxCog, maxCogGap } = parts;
-  const { maxTilt } = LAYOUTS[parts.derailleur];
+  const { maxTilt, tops } = LAYOUTS[parts.derailleur];
   const big = cassette[cassette.length - 1];
   const excess = (
     teeth: number,
@@ -261,6 +288,27 @@ export function createMechanism(
     lowest,
     maxTilt,
   );
+  // On the smallest cog, the moving body is the highest
+  const room = (scale: number, tilt: number) => {
+    const m = build(parts, scale, tilt);
+    const { axle } = moveMechanism(m, cassette[0].z);
+    const below = (x: number, y: number) =>
+      (bb.y * (axle.x + x) - bb.x * (axle.y + y)) / Math.hypot(bb.x, bb.y);
+    const body = tops.map((top) => {
+      const { x, y } = turn({ x: top.x * scale, y: top.y * scale }, tilt);
+      return below(x, y) - BELOW_STAY;
+    });
+    // The guide pulley may turn around the axle of the cage
+    if (!m.offset && !m.side) {
+      const tip = pitchRadius(pulleyTeeth[0]) + TOOTH;
+      body.push(below(0, 0) - tip - PULLEY_BELOW_STAY);
+    }
+    return Math.min(...body);
+  };
+  if (room(scale, tilt) < 0) {
+    const held = solve((t) => room(scale, t), lowest, tilt);
+    return build(parts, scale, held);
+  }
   if (tilt < maxTilt - 1e-3) return build(parts, scale, tilt);
   // Too long for this cassette: a shorter derailleur is needed
   const short = solve((s) => -excess(big.teeth, cogGap, s, maxTilt), 0.5, 2);
