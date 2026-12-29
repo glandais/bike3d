@@ -120,7 +120,7 @@ export class Tube {
   /** Axis at t, and vector from it to the surface */
   point(t: number, angle: number): { axis: THREE.Vector3; out: THREE.Vector3 } {
     const { count, frames } = this;
-    const i = Math.min(Math.floor(t * count), count - 1);
+    const i = Math.max(0, Math.min(Math.floor(t * count), count - 1));
     const k = t * count - i;
     const mix = (n: number) => {
       const from = frames[9 * i + n];

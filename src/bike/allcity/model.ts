@@ -214,7 +214,8 @@ export const BIG_BLOCK_MODEL: TrackModel = {
           frame.sides(right, tube, ends, height, { other: left });
         }
         // On the panels
-        frame.around(TUBES, seat, 425, -Math.PI / 2, [35, 31], 1);
+        const place = Math.min(425, seat.length - 85);
+        frame.around(TUBES, seat, place, -Math.PI / 2, [35, 31], 1);
 
         const blade = bladePoint(g, FORK, 1);
         const flat = (d: number) => blade.at(d).setZ(0);
