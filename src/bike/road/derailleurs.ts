@@ -301,6 +301,41 @@ export class FrontDerailleurView extends Part {
       this.wire.matrixAutoUpdate = false;
       this.model.stretch(this.wire, this.start);
     }
+    if (parts.control === "wire") this.addWire(m, g, radius + 40, middle);
+  }
+
+  /**
+   * Electric wire: plugged in the inner face of the body, it enters the seat
+   * tube just behind, above the clamp and away from the tire. height: of the
+   * clamp; middle: z of the body
+   */
+  private addWire(
+    m: Materials,
+    { seatAxis: { x, y } }: BikeGeometry,
+    height: number,
+    middle: number,
+  ): void {
+    const { tube } = this;
+    // Along the seat tube from the clamp, behind its axis, and sideways
+    const on = (up: number, back: number, z: number) =>
+      v3(x * (height + up) - y * back, y * (height + up) + x * back, z);
+    const plug = [on(30, 17, middle - 9), on(30, 17, middle - 16)] as const;
+    // Radius in the section of the tube
+    const hole = (up: number, r: number) => on(up, 0.77 * r, 0.64 * r);
+    const curve = curveThrough([
+      ...plug,
+      on(25, 19.5, middle - 19),
+      on(18.5, 19.2, middle - 20),
+      hole(13.6, tube + 3.4),
+      hole(12.5, tube - 5),
+    ]);
+    this.solid(
+      sweep(curve, { section: ellipse(1.3), segments: 40, radial: 10 }),
+      m.housing,
+    );
+    this.solid(rod(...plug, 2.3), m.black);
+    // Grommet of the frame
+    this.solid(rod(hole(12.5, tube - 5), hole(13.4, tube + 3), 2.9), m.black);
   }
 
   /** What move() moves */
