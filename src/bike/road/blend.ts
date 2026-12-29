@@ -338,6 +338,8 @@ class Skin {
 
   distance(x: number, y: number, z: number): number {
     let d = blendedDistance(this.near(x, y, z), x, y, z);
+    // No tube nearby: finite, as positions and normals are computed from it
+    if (d === Infinity) d = 2 * CELL;
     for (const hole of this.holes) {
       if (hole.mayReach(this.point.set(x, y, z), END_EDGE)) {
         d = roundedMax(d, -hole.distance(x, y, z), hole.edge);

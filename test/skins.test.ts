@@ -104,3 +104,18 @@ for (const [name, ...surfaces] of CLOSED) {
     }
   });
 }
+
+test("the Look can be drawn when its fork is far too long for its frame", () => {
+  const { params } = PRESETS.find((p) => p.model === "look-875")!;
+  const geometry = computeGeometry({
+    ...params,
+    forkLength: 500,
+    headtubeAngle: 90,
+    bbDrop: 100,
+    stack: 535,
+  });
+  assert.ok(geometry.headTubeLength < -50);
+  const { frame } = skinsOf({ model: "look-875", geometry, travel: 0 });
+  assert.ok(frame.positions.every(Number.isFinite));
+  assert.ok(frame.normals.every(Number.isFinite));
+});
