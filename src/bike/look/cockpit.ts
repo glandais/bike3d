@@ -169,14 +169,16 @@ export function createLookCockpit(
       [anodized, black],
     );
   }
+  // Smaller between the clamps of a short stem
+  const label = Math.min(1, (stemLength - 48) / 54);
   for (const side of [1, -1]) {
     stem.add(
       artwork(
         LABEL,
         (x, y) =>
           v3(-stemLength / 2 - 2 + side * x, y + 1, side * (SIDE + 0.12)),
-        12.5,
-        54,
+        12.5 * label,
+        54 * label,
       ),
     );
   }
@@ -302,6 +304,7 @@ export function createLookCockpit(
     const [last, end] = path.slice(-2);
     const plug = lathe(
       [
+        [0, -1.5],
         [16.7, -1.5],
         [16.7, 0.8],
         [14.8, 2.6],

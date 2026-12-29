@@ -110,6 +110,11 @@ export function fitBar(
   };
 }
 
+/** Length of the finishing tape on the bare bar, mm */
+const BAND = 7;
+/** How far the end plug goes over the tape, mm */
+const PLUGGED = 1.5;
+
 /** Handlebar with tape and shifters, centered on the stem clamp */
 export function createHandlebar(
   m: Materials,
@@ -124,6 +129,19 @@ export function createHandlebar(
   const shapes = hood && leverShapes(hood, shape);
   for (const side of [1, -1]) {
     const bar = curveThrough(points.map(([x, y, z]) => v3(x, y, side * z)));
+    // A wide bar gets as narrow as the band which holds the tape
+    const band = shape.radius(0) + 1.2;
+    const length = bar.getLength();
+    const bareLength = (from + 0.02) * length;
+    const narrowed = (t: number) => {
+      const before = from * length - BAND - t * bareLength;
+      const wide = bare[0](t);
+      return THREE.MathUtils.lerp(
+        Math.min(wide, band - 0.6),
+        wide,
+        THREE.MathUtils.smoothstep(before, 0, 26),
+      );
+    };
     part.solid(
       // The rest is under the tape
       sweep(
@@ -135,8 +153,8 @@ export function createHandlebar(
         {
           // The tops of an aero bar are flat
           side: v3(1),
-          section: ellipse(...bare),
-          segments: 20,
+          section: ellipse(narrowed, bare[1]),
+          segments: 32,
           radial: 24,
         },
       ),
@@ -146,7 +164,7 @@ export function createHandlebar(
     // Tape: wrapped, each turn slightly overlaps the previous one
     const taped = curveThrough(
       Array.from({ length: 60 }, (_, i) =>
-        bar.getPointAt(from + ((0.995 - from) * i) / 59),
+        bar.getPointAt(from + ((1 - from) * i) / 59),
       ),
     );
     const turns = 21;
@@ -163,32 +181,41 @@ export function createHandlebar(
           return [r * Math.cos(theta), r * Math.sin(theta)];
         },
         segments: 190,
-        radial: 14,
+        radial: 22,
       }),
       m.tape,
     );
     // Finishing tape and end plug
     const start = taped.getPointAt(0);
     const dir = taped.getTangentAt(0);
-    part.solid(
-      rod(
-        start.clone().addScaledVector(dir, -7),
-        start.clone().addScaledVector(dir, 6),
-        shape.radius(0) + 1.2,
+    const finish = part.solid(
+      turned(
+        [
+          [0, -BAND],
+          [band - 0.4, -BAND],
+          [band, 0.4 - BAND],
+          [band, 5.6],
+          [band - 0.4, 6],
+          [0, 6],
+        ],
+        { segments: 40 },
       ),
       m.black,
     );
-    const end = shape.radius(1) + 0.3;
+    finish.position.copy(start);
+    finish.quaternion.setFromUnitVectors(LATERAL, dir);
+    // As wide as the last turn, which it holds
+    const end = shape.radius(1) + 1;
     const plug = part.solid(
       turned(
         [
-          [0, 0],
-          [end, 0],
-          [end, 2.4],
-          [end - 2.3, 4.4],
-          [0, 5],
+          [0, -PLUGGED],
+          [end, -PLUGGED],
+          [end, 1.4],
+          [end - 2.3, 3.4],
+          [0, 4],
         ],
-        { segments: 32, crease: 0.9 },
+        { segments: 40, crease: 0.9 },
       ),
       m.black,
     );
@@ -611,6 +638,30 @@ function addPlainBlade(
     }),
     m.anodized,
   );
+  // Both ends are rounded
+  const round = (r: number) => (t: number) =>
+    r * Math.sqrt(Math.max(0.0004, 1 - t * t));
+  for (const [t, height] of [
+    [0, -5],
+    [1, 2.6],
+  ]) {
+    const [end, out] = [spine.getPointAt(t), spine.getTangentAt(t)];
+    part.solid(
+      sweep(
+        curveThrough([
+          end.clone().addScaledVector(out, -0.002 * height),
+          end.clone().addScaledVector(out, height),
+        ]),
+        {
+          side: LATERAL,
+          section: ellipse(round(width(t)), round(depth(t)), 2.4),
+          segments: 20,
+          radial: 28,
+        },
+      ),
+      m.anodized,
+    );
+  }
   if (!text) return;
   const total = spine.getLength();
   part.add(
@@ -712,6 +763,16 @@ export function createHeadsetCover(
       [25.6, 1.4],
       [19.5, 5],
       [0, 5],
+    ]),
+    m.black,
+  );
+  // Steerer: nothing is seen through the joints of the spacers
+  column.solid(
+    turned([
+      [0, COVER - 1],
+      [14.3, COVER - 1],
+      [14.3, COVER + spacers + 4],
+      [0, COVER + spacers + 4],
     ]),
     m.black,
   );

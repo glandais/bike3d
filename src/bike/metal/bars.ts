@@ -122,6 +122,8 @@ export function addTape(
     const [last, end] = path.slice(-2);
     const cap = lathe(
       [
+        // Closed on the tape
+        [0, -1.5],
         [radius + 0.6, -1.5],
         [radius + 0.6, 0.8],
         [radius - 1, 2.6],
