@@ -37,6 +37,7 @@ export function createHoses(
   g: BikeGeometry,
   control: Control,
   cockpit: Cockpit,
+  single: boolean,
 ): THREE.Group {
   const group = new THREE.Group();
   const { head, down, top } = carbonFrame(TEAMMACHINE, g);
@@ -106,12 +107,13 @@ export function createHoses(
       .addScaledVector(up, -0.42)
       .add(v3(0, 0, 0.39)),
   });
-  const holes: [side: number, z: number, radius: number][] =
+  type Hole = [side: number, z: number, radius: number];
+  const holes: Hole[] =
     control === "cable"
       ? [
           [1, 6, BRAKE],
           [1, 0, SHIFT],
-          [-1, -6, SHIFT],
+          ...(single ? [] : [[-1, -6, SHIFT] as Hole]),
         ]
       : [[1, 0, BRAKE]];
   const laid = holes.map(([side, z, radius], i) => {

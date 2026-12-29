@@ -73,6 +73,9 @@ const SHAPES = Object.entries(HOODS).map(([name, hood]) => ({
 const alike = (a: number[], b: number[]) =>
   a.length === b.length && a.every((size, i) => Math.abs(size - b[i]) < 0.3);
 
+const colorOf = ({ material }: THREE.Mesh) =>
+  `#${(material as THREE.MeshStandardMaterial).color.getHexString()}`;
+
 /** Names of the shapes of the levers of a bike */
 const levers = (o: THREE.Object3D, materials: Materials) =>
   sizesOf(o, materials).map((lever) =>
@@ -129,6 +132,35 @@ test("each groupset has its levers", () => {
   );
 });
 
+/** Gears of the shifters with a cable on a flat bar */
+function shifters(groupset: string): string {
+  const { usual, control } = GROUPSETS.find(({ id }) => id === groupset)!;
+  if (control !== "cable") return "";
+  const { chainrings, cassette } = roadParts({ groupset, ...usual });
+  return [chainrings.length, cassette.length].join();
+}
+
+test("a flat bar has a shifter for each derailleur with a cable", () => {
+  const choose = onBike(BIKES[0], "flat");
+  for (const { id, control } of GROUPSETS) {
+    const { content } = choose(id);
+    const sides = new Set<number>();
+    content.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || colorOf(o) !== "#23211e") return;
+      o.updateWorldMatrix(true, false);
+      const position = o.geometry.getAttribute("position");
+      const p = new THREE.Vector3();
+      for (let i = 0; i < position.count; i += 50) {
+        p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+        sides.add(Math.sign(p.z));
+      }
+    });
+    const expected =
+      control !== "cable" ? [] : shifters(id)[0] === "1" ? [1] : [-1, 1];
+    assert.deepEqual([...sides].sort(), expected, id);
+  }
+});
+
 for (const bike of BIKES) {
   test(`the levers of the ${bike.name} are those of its groupset`, () => {
     for (const kind of cockpitRules("road", bike.model).kinds) {
@@ -144,9 +176,12 @@ for (const bike of BIKES) {
           kind === "flat" ? [] : [LEVERS[id], LEVERS[id]],
           name,
         );
-        // Built again only when its levers are other ones
+        // Built again only when its levers or its shifters are other ones
         const same =
-          before && (kind === "flat" || LEVERS[before.id] === LEVERS[id]);
+          before &&
+          (kind === "flat"
+            ? shifters(before.id) === shifters(id)
+            : LEVERS[before.id] === LEVERS[id]);
         if (before) assert.equal(content === before.content, same, name);
         before = { id, content };
       }

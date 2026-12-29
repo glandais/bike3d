@@ -408,7 +408,7 @@ export function createLever(m: Materials, side: number): THREE.Group {
 }
 
 /** The same shape for the other hand */
-function mirror(geometry: THREE.BufferGeometry): void {
+export function mirror(geometry: THREE.BufferGeometry): void {
   geometry.scale(-1, 1, 1);
   const { index } = geometry;
   const attributes = index

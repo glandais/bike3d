@@ -191,11 +191,11 @@ export const TARMAC_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit, hood) => {
+  cockpit: (m, g, gps, cockpit, controls) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
-      hood,
+      controls,
       usual: USUAL,
       stem: () => ({
         stem: createMouldedStem(m, g, stem),

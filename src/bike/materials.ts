@@ -114,6 +114,8 @@ export function createMaterials() {
     rotor: turnedMetal("#b4b6b8", 0.3, 0.7),
     /** Glass filled plastic of the housings */
     molded: uneven(standard("#1f2022", 0.58, 0), 0.35, 14),
+    /** Matt plastic of the shifters, slightly brown */
+    shifter: standard("#23211e", 0.66, 0),
     /** Friction material of the brakes */
     pad: standard("#5a5148", 0.9, 0.2),
     spoke: standard("#55585c", 0.35),

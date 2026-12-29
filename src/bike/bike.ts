@@ -40,7 +40,7 @@ import {
 } from "./road/cockpit.ts";
 import { caliperOf } from "./road/calipers.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
-import { hoodOf } from "./road/hoods.ts";
+import { controlsOf } from "./road/hoods.ts";
 import { createRoadHoses } from "./road/hoses.ts";
 import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
@@ -579,9 +579,11 @@ export class Bike extends THREE.Group {
     const m = this.materials;
     const model = roadModel(spec.model);
     const { control } = parts;
-    const hood = hoodOf(parts);
-    // A flat bar has its own levers
-    const levers = cockpit.kind === "flat" ? null : hood;
+    const single = parts.chainrings.length < 2;
+    const controls = controlsOf(parts);
+    // A flat bar has its own levers, only its shifters change
+    const levers =
+      cockpit.kind === "flat" ? (controls.gears ?? null) : controls.hood;
     const hoses = model ? model.cables : createRoadHoses;
     // Inside of a one-piece cockpit
     const cables = cockpit.kind === "integrated" ? undefined : hoses;
@@ -614,7 +616,7 @@ export class Bike extends THREE.Group {
               "cockpit",
               this.cockpit,
               [spec.model, g, cockpit, levers],
-              () => only(model.cockpit(m, g, this.gps, cockpit, hood)),
+              () => only(model.cockpit(m, g, this.gps, cockpit, controls)),
             ),
             part("saddle", this.saddle, [spec.model], () =>
               only(model.saddle(m)),
@@ -629,8 +631,11 @@ export class Bike extends THREE.Group {
             ),
             part("saddle", this.saddle, ["road"], () => only(createSaddle(m))),
           ]),
-      part("cables", this.cables, [spec.model, g, control, cockpit], () =>
-        only(...(cables ? [cables(m, g, control, cockpit)] : [])),
+      part(
+        "cables",
+        this.cables,
+        [spec.model, g, control, cockpit, single],
+        () => only(...(cables ? [cables(m, g, control, cockpit, single)] : [])),
       ),
       part("frontWheel", this.frontWheel, wheelKey, wheel("front")),
       part("rearWheel", this.rearWheel, wheelKey, wheel("rear")),
@@ -676,7 +681,7 @@ export class Bike extends THREE.Group {
     return createRoadCockpit(m, g, this.gps, cockpit, {
       bar: CUSTOM_BAR,
       usual: COCKPITS.road.usual,
-      hood: hoodOf(parts),
+      controls: controlsOf(parts),
       stem: () => ({
         stem: createStem(m, g, cockpit),
         bar: at(handlebarCenter(g, cockpit)),

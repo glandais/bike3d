@@ -28,6 +28,7 @@ export function createRoadHoses(
   g: BikeGeometry,
   control: Control,
   cockpit: Cockpit,
+  single: boolean,
 ): THREE.Group {
   const group = new THREE.Group();
   const top = headTubeTop(g);
@@ -81,7 +82,8 @@ export function createRoadHoses(
   };
   for (const side of [1, -1]) {
     lay(side, HOLES.brake, 1.75, BRAKE);
-    if (control === "cable") lay(side, HOLES.shift, 2.35, SHIFT);
+    if (control === "cable" && (side > 0 || !single))
+      lay(side, HOLES.shift, 2.35, SHIFT);
   }
   return mergeMeshes(group);
 }

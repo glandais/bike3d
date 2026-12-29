@@ -75,6 +75,7 @@ export function createCables(
   g: BikeGeometry,
   control: Control,
   cockpit: Cockpit,
+  single: boolean,
 ): THREE.Group {
   const group = new THREE.Group();
   const { head, top, down, seat, seatStays } = metalTubes(PACER, g, 0);
@@ -193,7 +194,7 @@ export function createCables(
   // Derailleurs: each one goes around the front of the head tube and back
   const stop = down.length - 86;
   const guide = (side: number) => at(g.bb).add(v3(-2, -23.5, side * 7));
-  for (const side of [1, -1]) {
+  for (const side of single ? [1] : [1, -1]) {
     const angle = side > 0 ? -0.35 : Math.PI + 0.35;
     const place = beside(down, stop, angle);
     const dir = heading(down, stop);
@@ -208,7 +209,8 @@ export function createCables(
       },
       route: [
         ...lead(start),
-        from(26 + outer, -10, side * 22),
+        // The shifter of a flat bar already leads it to the middle
+        ...(flat ? [] : [from(26 + outer, -10, side * 22)]),
         from(38 + outer, -52, -side * 32),
         from(8 + outer, -108, -side * 20),
         place

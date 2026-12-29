@@ -1024,6 +1024,22 @@ export const HOODS = {
 export type HoodName = keyof typeof HOODS;
 
 /** The levers come with the groupset, whatever the bike */
+/** What the hands use, which comes with the groupset */
+export interface Controls {
+  /** Levers of a drop bar */
+  hood: HoodName;
+  /** Gears of the shifters of a flat bar which pull a cable, 0: no shifter */
+  gears?: { left: number; right: number };
+}
+
+export function controlsOf(parts: RoadParts): Controls {
+  const hood = hoodOf(parts);
+  if (parts.control !== "cable") return { hood };
+  const { chainrings, cassette } = parts;
+  const left = chainrings.length > 1 ? chainrings.length : 0;
+  return { hood, gears: { left, right: cassette.length } };
+}
+
 export function hoodOf({
   style,
   control,

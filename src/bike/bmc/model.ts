@@ -136,10 +136,10 @@ export const TEAMMACHINE_MODEL: RoadModel = {
       },
     }),
   seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit, hood) =>
+  cockpit: (m, g, gps, cockpit, controls) =>
     createRoadCockpit(m, g, gps, cockpit, {
       bar: BAR,
-      hood,
+      controls,
       usual: COCKPITS.teammachine.usual,
       stem: () => createStem(m, g, fitStem(STEM, cockpit)),
       top: at(headTubeTop(g)),

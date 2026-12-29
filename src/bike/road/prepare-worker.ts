@@ -95,4 +95,11 @@ for (const { id, usual } of GROUPSETS) {
   done.add(kind(parts));
   bike.update({ ...specOf(parts), skins });
 }
+// The shifters of a flat bar, for a groupset with cables
+const cabled = GROUPSETS.find(({ control }) => control === "cable")!;
+bike.update({
+  ...specOf(roadParts({ groupset: cabled.id, ...cabled.usual })),
+  cockpit: usualCockpit("road", "custom", "flat"),
+  skins,
+});
 self.postMessage("done");

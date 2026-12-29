@@ -7,7 +7,7 @@ import type { Finish } from "./metal/model.ts";
 import type { CaliperName } from "./road/calipers.ts";
 import type { Port } from "./road/derailleurs.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
-import type { HoodName } from "./road/hoods.ts";
+import type { Controls } from "./road/hoods.ts";
 import type { Skins } from "./road/skins.ts";
 
 export type Control = RoadParts["control"];
@@ -30,8 +30,7 @@ export interface RoadModel {
     g: BikeGeometry,
     gps: GpsScreen,
     cockpit: Cockpit,
-    /** Levers of the groupset */
-    hood: HoodName,
+    controls: Controls,
   ) => THREE.Object3D;
   /**
    * Housings and hoses which are seen, with the brakes on the rims. A one-piece
@@ -42,6 +41,8 @@ export interface RoadModel {
     g: BikeGeometry,
     control: Control,
     cockpit: Cockpit,
+    /** Without a front derailleur, it has no housing */
+    single: boolean,
   ) => THREE.Object3D;
   saddle: (m: Materials) => THREE.Object3D;
   saddlePosition: (rails: number, g: BikeGeometry) => Point;
