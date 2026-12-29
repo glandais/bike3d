@@ -1164,6 +1164,17 @@ summary {
     order: 1;
     flex-basis: 100%;
   }
+
+  /* On the same line as the button which leaves */
+  #shooting {
+    column-gap: 8px;
+  }
+
+  #shutter {
+    flex: 1;
+    min-width: 0;
+    max-width: 240px;
+  }
 }
 
 @container (max-width: 640px) {
@@ -1294,6 +1305,27 @@ summary {
 
   #hud dl > :nth-child(n + 7) {
     display: none;
+  }
+
+  /* The same beside the settings */
+  @container (max-width: 500px) {
+    #hud dl {
+      display: none;
+    }
+
+    #stage #hud {
+      min-width: 0;
+    }
+  }
+
+  /* Over the sheet, there is only room for the bike and its speed */
+  .sheet #views,
+  .sheet #hud dl {
+    display: none;
+  }
+
+  .sheet #stage #hud {
+    min-width: 0;
   }
 }
 
