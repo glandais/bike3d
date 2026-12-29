@@ -594,8 +594,12 @@ export class Bike extends THREE.Group {
     const wheel = (position: "front" | "rear") => () =>
       only(createRoadWheel(m, position, p.tireWidth, discs));
     const wheelKey = ["road", p.tireWidth, discs];
-    const port = model?.port?.(g);
-    const held = { braze: model?.braze, tube: model?.seatTube };
+    const port = model?.port?.(g, control);
+    const held = {
+      braze: model?.braze,
+      tube: model?.seatTube,
+      from: model?.frontWire?.(g),
+    };
     return [
       part("rearAxle", this.rearAxle, ["road"], () => only()),
       part("rearPads", this.rearPads, ["road"], () => only()),

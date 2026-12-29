@@ -20,7 +20,7 @@ import { at, disc, v3 } from "../shapes.ts";
 import { BADGE, BRAND, TIRES, TUBES } from "../surly/artwork.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 import { LETTERS, NAME } from "./artwork.ts";
-import { createCables, rearPort } from "./cables.ts";
+import { createCables, frontWire, rearPort } from "./cables.ts";
 import { BAR, STEM } from "./cockpit.ts";
 import { FORK, PACER } from "./shape.ts";
 
@@ -266,4 +266,5 @@ export const PACER_MODEL: RoadModel = {
   rimBrakes: true,
   cables: createCables,
   port: rearPort,
+  frontWire,
 };

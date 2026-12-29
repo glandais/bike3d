@@ -59,15 +59,33 @@ function addStop(
 const REAR_STOP = 92;
 const REAR_ANGLE = -1.25;
 
-/** Start of the last housing, towards the rear derailleur */
-export function rearPort(g: BikeGeometry): Port {
+/**
+ * Start of the last housing, towards the rear derailleur, or of the wire of an
+ * electric one, which comes out of the chain stay
+ */
+export function rearPort(g: BikeGeometry, control: Control): Port {
   const stay = chainStayOf(PACER, g);
   const d = REAR_STOP;
   const axis = heading(stay, d).negate();
   // It passes outside of the dropout
   axis.z += 0.12;
-  return { point: beside(stay, d - 5, REAR_ANGLE), axis: axis.normalize() };
+  if (control === "wire") axis.y -= 0.35;
+  const gap = control === "wire" ? -1 : GAP;
+  return {
+    point: beside(stay, d - 5, REAR_ANGLE, gap),
+    axis: axis.normalize(),
+  };
 }
+
+/** From the bottom bracket to a cable around its shell */
+const AROUND = 23.5;
+
+/**
+ * Where the cable of the front derailleur leaves the shell, behind the seat
+ * tube, from the bottom bracket
+ */
+export const frontWire = ({ seatAxis: { x, y } }: BikeGeometry) =>
+  v3(-y * AROUND, x * AROUND, 5);
 
 /** Brakes and derailleurs, whose cables are outside of the frame */
 export function createCables(
@@ -227,6 +245,20 @@ export function createCables(
       place,
       beside(down, 60, side > 0 ? -1.1 : Math.PI + 1.1, 3),
       guide(side),
+    );
+  }
+  if (!single) {
+    // Behind the shell, up to the front derailleur
+    const end = frontWire(g);
+    const last = Math.atan2(end.y, end.x);
+    const first = Math.atan2(-AROUND, -2);
+    const turn = (last - first - 2 * Math.PI) % (2 * Math.PI);
+    wire(
+      ...Array.from({ length: 9 }, (_, i) => {
+        const a = first + (i / 8) * turn;
+        const z = THREE.MathUtils.lerp(-7, end.z, i / 8);
+        return at(g.bb).add(v3(AROUND * Math.cos(a), AROUND * Math.sin(a), z));
+      }),
     );
   }
   // Guide below the bottom bracket, then along the chain stay

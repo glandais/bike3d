@@ -53,5 +53,10 @@ export interface RoadModel {
   /** Brakes on the rims: there are no discs on the wheels */
   rimBrakes?: boolean;
   /** Where the housing of the rear derailleur starts, from the rear axle */
-  port?: (g: BikeGeometry) => Port;
+  port?: (g: BikeGeometry, control: Control) => Port;
+  /**
+   * Where the cable of the front derailleur comes from, from the bottom
+   * bracket, when it is not inside of the seat tube
+   */
+  frontWire?: (g: BikeGeometry) => THREE.Vector3;
 }

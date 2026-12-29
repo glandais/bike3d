@@ -264,13 +264,18 @@ export class FrontDerailleurView extends Part {
 
   /**
    * braze: held by a hanger of the frame, without a clamp; tube: radius of the
-   * seat tube in this clamp
+   * seat tube in this clamp; from: start of the cable, when it is not in the
+   * seat tube
    */
   constructor(
     m: Materials,
     parts: RoadParts,
     g: BikeGeometry,
-    { braze = false, tube = 16.6 }: { braze?: boolean; tube?: number } = {},
+    {
+      braze = false,
+      tube = 16.6,
+      from,
+    }: { braze?: boolean; tube?: number; from?: THREE.Vector3 } = {},
   ) {
     super();
     this.braze = braze;
@@ -290,7 +295,7 @@ export class FrontDerailleurView extends Part {
       parts.derailleur === "classic" ? m.polished : m.black,
     );
     this.start =
-      this.model.exit ?? v3(g.seatAxis.x * 45, g.seatAxis.y * 45, 12);
+      from ?? this.model.exit ?? v3(g.seatAxis.x * 45, g.seatAxis.y * 45, 12);
     if (this.model.cableEnd()) {
       this.wire = this.solid(new THREE.CylinderGeometry(1, 1, 1, 10), m.steel);
       this.wire.matrixAutoUpdate = false;
