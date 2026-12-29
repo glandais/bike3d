@@ -215,8 +215,8 @@ export const TARMAC_MODEL: RoadModel = {
       m,
       g,
       barOutlets(cockpit, bar, BAR, USUAL),
-      barCenter(g, fit([70, 8])),
-      barCenter(g, fit([84, -1])),
+      [barCenter(g, fit([59, 13.6])), barCenter(g, fit([50, 14.8]))],
+      barCenter(g, fit([78, -1])),
       control,
       single,
     );

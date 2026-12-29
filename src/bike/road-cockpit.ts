@@ -7,6 +7,7 @@ import {
   type Held,
   Loom,
   SHIFT,
+  addGrommet,
   barSolid,
   clampSolid,
   mountSolid,
@@ -94,12 +95,15 @@ export function barOutlets(
 export const shifted = (control: Control, single: boolean): number[] =>
   control === "cable" ? (single ? [1] : [1, -1]) : [];
 
-/** From the bar into the stem, close under the bar; into: its place there */
+/**
+ * From the bar into the stem, through holes behind its clamp; under: places on
+ * the lower side of the stem, for the brakes then for the derailleurs
+ */
 export function createStemHoses(
   m: Materials,
   g: BikeGeometry,
   { bare, outlet, lead }: ReturnType<typeof barOutlets>,
-  into: THREE.Vector3,
+  under: [brake: THREE.Vector3, shift: THREE.Vector3],
   below: THREE.Vector3,
   control: Control,
   single: boolean,
@@ -108,25 +112,30 @@ export function createStemHoses(
   const loom = new Loom(group, m, bare);
   const lay = (side: number, shifter: boolean) => {
     const from = outlet(side, shifter ? 2.5 : 1.9, shifter);
-    // Behind the hose of the brake
-    const behind = (p: THREE.Vector3, z: number) =>
-      p
-        .clone()
-        .addScaledVector(at(g.steerNormal), shifter ? -8 : 0)
-        .setZ(side * z);
+    const radius = shifter ? SHIFT : BRAKE;
+    const hole: Held = {
+      point: under[shifter ? 1 : 0].clone().setZ(side * 9),
+      direction: at(g.steerNormal)
+        .multiplyScalar(-0.5)
+        .addScaledVector(at(g.steerAxis), -0.62)
+        .add(v3(0, 0, -0.6 * side))
+        .normalize(),
+    };
+    const { point, direction } = hole;
     loom.lay({
       from,
-      to: {
-        point: behind(into, shifter ? 9 : 8),
-        direction: at(g.steerNormal)
-          .multiplyScalar(-0.62)
-          .addScaledVector(at(g.steerAxis), -0.38)
-          .add(v3(0, 0, -0.68 * side))
-          .normalize(),
-      },
-      route: [...lead(from), behind(below, 38)],
-      radius: shifter ? SHIFT : BRAKE,
+      // Its end is hidden in the stem
+      to: { point: point.clone().addScaledVector(direction, 9), direction },
+      route: [
+        ...lead(from),
+        below
+          .clone()
+          .addScaledVector(at(g.steerNormal), shifter ? -8 : 0)
+          .setZ(side * 38),
+      ],
+      radius,
     });
+    addGrommet(group, m, hole, radius);
   };
   for (const side of [1, -1]) lay(side, false);
   for (const side of shifted(control, single)) lay(side, true);
