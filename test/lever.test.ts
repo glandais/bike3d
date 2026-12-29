@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { createMaterials } from "../src/bike/materials.ts";
-import { createLever } from "../src/bike/metal/levers.ts";
+import { CABLE_LEVER } from "../src/bike/metal/levers.ts";
 import { canvases } from "./canvas.ts";
 
 canvases();
@@ -11,7 +11,7 @@ const m = createMaterials();
 
 for (const side of [1, -1]) {
   test(`the blade of the lever is hollow towards the bar, ${side}`, () => {
-    const blade = createLever(m, side).children.find(
+    const blade = CABLE_LEVER.create(m, side).children.find(
       (o) => (o as THREE.Mesh).material === m.leverBlade,
     ) as THREE.Mesh;
     blade.updateMatrixWorld();

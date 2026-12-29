@@ -13,6 +13,8 @@ import {
 import { addComputer } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Controls } from "./road/hoods.ts";
+import { HYDRAULIC_LEVER } from "./metal/hydraulic-lever.ts";
+import { CABLE_LEVER } from "./metal/levers.ts";
 import { SHIFTER_CABLE, createShifter } from "./metal/shifters.ts";
 import { barrel, box, carve, melt, sculpt } from "./sculpt.ts";
 import { Part, v3 } from "./shapes.ts";
@@ -30,6 +32,8 @@ const BAR: HalfBar = [
   [-27, 4, 300],
 ];
 const LEVERS: LeverShape = { z: 160, drop: 36 };
+const leverKind = (rimBrakes: boolean) =>
+  rimBrakes ? CABLE_LEVER : HYDRAULIC_LEVER;
 /** From the lever to the shifter with a cable, along the bar, and how much lower */
 const SHIFTER = 25.3;
 const SHIFTER_DROP = 29;
@@ -66,9 +70,11 @@ export function flatOutlet(
   bar: THREE.Vector3,
   side: number,
   shifter = false,
+  rimBrakes = false,
 ): Held {
   const { half, levers } = fitted(sizes);
-  if (!shifter) return leverCable(half, bar, levers, side);
+  if (!shifter)
+    return leverCable(half, bar, levers, side, leverKind(rimBrakes));
   const { p, dir, ahead } = shifterFrame(half, bar, levers);
   const place = new THREE.Matrix4().makeBasis(
     dir,
@@ -141,7 +147,12 @@ export function createFlatBar(
     road,
     clamp,
   }: {
-    road?: { gps: GpsScreen; gears: Controls["gears"] };
+    road?: {
+      gps: GpsScreen;
+      gears: Controls["gears"];
+      /** Its levers pull a cable, the others push the oil of disc brakes */
+      rimBrakes: boolean;
+    };
     clamp?: number;
   } = {},
 ): THREE.Group {
@@ -157,7 +168,7 @@ export function createFlatBar(
   });
   addGrips(parts, m, center, half, { length: 122, radius: 15.4, rings: 1 });
   if (road) {
-    addLevers(parts, m, center, half, levers);
+    addLevers(parts, m, center, half, levers, leverKind(road.rimBrakes));
     const { gears } = road;
     if (gears) {
       for (const side of [1, -1]) {

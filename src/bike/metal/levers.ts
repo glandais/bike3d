@@ -46,8 +46,16 @@ const CABLE = 62.2;
 const NOSE = -60;
 const HOUSING = -83.3;
 
-/** Where the housing goes in, from the middle of the clamp */
-export const LEVER_CABLE = { ahead: CABLE, inwards: -HOUSING - 1 };
+/** Lever of a flat bar, for a cable or for a hydraulic brake */
+export interface LeverKind {
+  /** Of the right or of the left hand, 1 or -1, whose bar is along x */
+  create: (m: Materials, side: number) => THREE.Group;
+  /**
+   * Where the housing or the hose goes in, from the middle of the clamp; angle:
+   * between the bar and its direction, which goes ahead, rad
+   */
+  outlet: { ahead: number; inwards: number; angle: number };
+}
 
 /** Sides of the body: towards the stem, then towards the end of the bar */
 const INNER: Points = [
@@ -333,8 +341,7 @@ function addMarks(group: THREE.Group, side: number): void {
   );
 }
 
-/** Lever of the right or of the left hand, 1 or -1, whose bar is along x */
-export function createLever(m: Materials, side: number): THREE.Group {
+function createLever(m: Materials, side: number): THREE.Group {
   const parts = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) =>
     addMesh(parts, geometry, material);
@@ -406,6 +413,11 @@ export function createLever(m: Materials, side: number): THREE.Group {
   addMarks(parts, side);
   return parts;
 }
+
+export const CABLE_LEVER: LeverKind = {
+  create: createLever,
+  outlet: { ahead: CABLE, inwards: -HOUSING - 1, angle: 0 },
+};
 
 /** The same shape for the other hand */
 export function mirror(geometry: THREE.BufferGeometry): void {

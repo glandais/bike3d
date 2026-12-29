@@ -19,7 +19,7 @@ import {
   padPlace,
 } from "./calipers.ts";
 import type { CrownFork } from "./forks.ts";
-import { LEVER_CABLE, createLever } from "./levers.ts";
+import { CABLE_LEVER, type LeverKind } from "./levers.ts";
 
 /* Side pull brakes of the steel bikes, with their levers and their housings */
 
@@ -265,19 +265,23 @@ export function leverFrame(
   return { p, dir, ahead, bar };
 }
 
-/** Start of the housing at the lever; side 1: right */
+/** Start of the housing or of the hose at the lever; side 1: right */
 export function leverCable(
   half: HalfBar,
   bar: THREE.Vector3,
   shape: LeverShape,
   side: number,
+  { outlet }: LeverKind = CABLE_LEVER,
 ): Held {
   const { p, ahead, dir } = leverFrame(half, bar, shape);
-  p.addScaledVector(ahead, LEVER_CABLE.ahead);
-  p.addScaledVector(dir, -LEVER_CABLE.inwards);
+  p.addScaledVector(ahead, outlet.ahead);
+  p.addScaledVector(dir, -outlet.inwards);
+  const out = dir
+    .multiplyScalar(-Math.cos(outlet.angle))
+    .addScaledVector(ahead, Math.sin(outlet.angle));
   return {
     point: bar.clone().add(v3(p.x, p.y, side * p.z)),
-    direction: v3(-dir.x, -dir.y, -side * dir.z),
+    direction: out.setZ(side * out.z),
   };
 }
 
@@ -288,6 +292,7 @@ export function addLevers(
   bar: THREE.Vector3,
   half: HalfBar,
   shape: LeverShape,
+  kind: LeverKind = CABLE_LEVER,
 ): void {
   const { p, ahead, dir } = leverFrame(half, bar, shape);
   for (const side of [1, -1]) {
@@ -296,7 +301,7 @@ export function addLevers(
     );
     // On the left, x goes to the end of the bar too, but for a mirrored lever
     outwards.multiplyScalar(side);
-    const lever = createLever(m, side);
+    const lever = kind.create(m, side);
     lever.applyMatrix4(
       new THREE.Matrix4()
         .makeBasis(outwards, forward, outwards.clone().cross(forward))

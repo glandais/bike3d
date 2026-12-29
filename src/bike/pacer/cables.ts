@@ -120,7 +120,7 @@ export function createCables(
   const stem = fitStem(STEM, cockpit);
   const [bar, foot] = [stemBar(g, stem), stemFoot(g, stem)];
   const { usual } = COCKPITS.pacer;
-  const { solids, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
+  const { solids, outlet, lead } = barOutlets(cockpit, bar, BAR, usual, true);
   const flat = cockpit.kind === "flat";
   const from = (u: number, v: number, z: number) =>
     bar

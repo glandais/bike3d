@@ -259,6 +259,7 @@ export const PACER_MODEL: RoadModel = {
       stem: () => createStem(m, g, fitStem(STEM, cockpit)),
       top: at(g.s),
       base: STEM.base,
+      rimBrakes: true,
     }),
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (rails, g) => clampPosition(rails, g, POST),

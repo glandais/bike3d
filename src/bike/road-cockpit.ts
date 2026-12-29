@@ -37,6 +37,8 @@ interface OwnParts {
   base: number;
   /** What remains of the headset without the stem, with the spacers */
   cover?: () => THREE.Object3D;
+  /** See RoadModel: the levers of a flat bar pull a cable */
+  rimBrakes?: boolean;
 }
 
 export function createRoadCockpit(
@@ -44,8 +46,10 @@ export function createRoadCockpit(
   g: BikeGeometry,
   gps: GpsScreen,
   cockpit: Cockpit,
-  { bar: shape, usual, controls, stem: create, top, base, cover }: OwnParts,
+  own: OwnParts,
 ): THREE.Group {
+  const { bar: shape, usual, controls, stem: create, top, base, cover } = own;
+  const { rimBrakes = false } = own;
   const group = new THREE.Group();
   const hood = HOODS[controls.hood];
   if (cockpit.kind === "integrated") {
@@ -57,7 +61,7 @@ export function createRoadCockpit(
   const bar =
     cockpit.kind === "flat"
       ? createFlatBar(m, cockpit, {
-          road: { gps, gears: controls.gears },
+          road: { gps, gears: controls.gears, rimBrakes },
         })
       : createHandlebar(m, gps, fitBar(shape, usual, cockpit), hood);
   bar.position.copy(center);
@@ -70,6 +74,7 @@ export function barOutlets(
   center: THREE.Vector3,
   own: BarShape,
   usual: BarSizes,
+  rimBrakes = false,
 ) {
   const flat = cockpit.kind === "flat";
   const shape = flat ? own : fitBar(own, usual, cockpit);
@@ -83,7 +88,7 @@ export function barOutlets(
     /** angle: around a drop bar, see tapeEnd */
     outlet: (side: number, angle: number, shifter = false): Held =>
       flat
-        ? flatOutlet(cockpit, center, side, shifter)
+        ? flatOutlet(cockpit, center, side, shifter, rimBrakes)
         : tapeEnd(center, shape, side, angle),
     /** Start of the route: straight out of the lever of a flat bar */
     lead: ({ point, direction }: Held): THREE.Vector3[] =>
