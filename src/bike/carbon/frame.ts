@@ -3,6 +3,7 @@ import { along, type BikeGeometry, distance } from "../../geometry.ts";
 import type { Materials } from "../materials.ts";
 import { Printer } from "../metal/printer.ts";
 import type { Tube } from "../road/blend.ts";
+import type { CaliperName } from "../road/calipers.ts";
 import { addFrontAxle, addRearAxle } from "../road/frame.ts";
 import { type Skins, LATERAL, toGeometry } from "../road/skins.ts";
 import {
@@ -93,6 +94,7 @@ export function createCarbonFrame(
   m: Materials,
   g: BikeGeometry,
   skins: Skins,
+  caliper: CaliperName,
   { shape, bosses, gasket, marks, more }: CarbonFrameOptions,
 ): Part {
   const part = new Part();
@@ -134,8 +136,8 @@ export function createCarbonFrame(
       addSocketHead(part, axis.add(out), out, [4.5, 1.8], [m.black, m.pit]);
     }
   }
-  addRearAxle(part, m, g);
-  addFrontAxle(part, m, g, mountDir, middle(length - 165, -49));
+  addRearAxle(part, m, g, caliper);
+  addFrontAxle(part, m, g, mountDir, middle(length - 165, -49), caliper);
   marks?.(new Printer(part, frame), new Printer(part, fork), tubes);
   more?.(part, tubes);
   return part;

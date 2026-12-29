@@ -169,8 +169,8 @@ const STEM: MouldedStem = {
 /** Specialized Tarmac SL8 Expert of 2024, smoke with black markings */
 export const TARMAC_MODEL: RoadModel = {
   finish: { metalness: 0.7, roughness: 0.46 },
-  frame: (m, g, skins) =>
-    createCarbonFrame(m, g, skins, {
+  frame: (m, g, skins, caliper) =>
+    createCarbonFrame(m, g, skins, caliper, {
       shape: TARMAC,
       bosses: { seat: [186, 250], down: [203, 267, 332] },
       gasket: { rear: 26.8, front: 13, width: 12, height: 4.5, tongue: 24 },

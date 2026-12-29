@@ -86,8 +86,8 @@ const SADDLE: SaddleShape = {
 /** BMC Teammachine SLR of 2023, cream with black markings */
 export const TEAMMACHINE_MODEL: RoadModel = {
   finish: { metalness: 0.15, roughness: 0.42 },
-  frame: (m, g, skins) =>
-    createCarbonFrame(m, g, skins, {
+  frame: (m, g, skins, caliper) =>
+    createCarbonFrame(m, g, skins, caliper, {
       shape: TEAMMACHINE,
       bosses: { seat: [200, 264], down: [200, 264] },
       gasket: {

@@ -38,6 +38,7 @@ import {
   handlebarCenter,
   saddlePosition,
 } from "./road/cockpit.ts";
+import { caliperOf } from "./road/calipers.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
 import { hoodOf } from "./road/hoods.ts";
 import { createRoadHoses } from "./road/hoses.ts";
@@ -585,6 +586,9 @@ export class Bike extends THREE.Group {
     // Inside of a one-piece cockpit
     const cables = cockpit.kind === "integrated" ? undefined : hoses;
     const discs = !model?.rimBrakes;
+    const caliper = caliperOf(parts);
+    // Those on the rims are the ones of the bike
+    const brakes = discs ? caliper : null;
     const wheel = (position: "front" | "rear") => () =>
       only(createRoadWheel(m, position, p.tireWidth, discs));
     const wheelKey = ["road", p.tireWidth, discs];
@@ -593,12 +597,12 @@ export class Bike extends THREE.Group {
     return [
       part("rearAxle", this.rearAxle, ["road"], () => only()),
       part("rearPads", this.rearPads, ["road"], () => only()),
-      part("frame", this.frame, ["road", spec.model, g], () => {
+      part("frame", this.frame, ["road", spec.model, g, brakes], () => {
         const skins = frameSkins(spec);
-        if (model) return only(model.frame(m, g, skins));
+        if (model) return only(model.frame(m, g, skins, caliper));
         return only(
-          createRoadFrame(m, g, skins.frame),
-          createRoadFork(m, g, skins.fork),
+          createRoadFrame(m, g, skins.frame, caliper),
+          createRoadFork(m, g, skins.fork, caliper),
         );
       }),
       ...(model

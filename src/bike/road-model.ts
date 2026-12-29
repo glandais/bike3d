@@ -4,6 +4,7 @@ import type { BikeGeometry, Point } from "../geometry.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import type { Materials } from "./materials.ts";
 import type { Finish } from "./metal/model.ts";
+import type { CaliperName } from "./road/calipers.ts";
 import type { Port } from "./road/derailleurs.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { HoodName } from "./road/hoods.ts";
@@ -15,8 +16,13 @@ export type Control = RoadParts["control"];
 export interface RoadModel {
   /** Of the paint, when it is not the usual one */
   finish?: Finish;
-  /** With its fork */
-  frame: (m: Materials, g: BikeGeometry, skins: Skins) => THREE.Object3D;
+  /** With its fork, and the disc brakes of the groupset */
+  frame: (
+    m: Materials,
+    g: BikeGeometry,
+    skins: Skins,
+    caliper: CaliperName,
+  ) => THREE.Object3D;
   /** rails: height of the ones of the saddle, along the seat tube */
   seatpost: (m: Materials, rails: number, g: BikeGeometry) => THREE.Object3D;
   cockpit: (

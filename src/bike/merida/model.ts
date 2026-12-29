@@ -245,8 +245,8 @@ function createHoses(
 /** Merida Scultura Endurance of 2025, gold with black markings */
 export const SCULTURA_MODEL: RoadModel = {
   finish: { metalness: 0.65, roughness: 0.42 },
-  frame: (m, g, skins) =>
-    createCarbonFrame(m, g, skins, {
+  frame: (m, g, skins, caliper) =>
+    createCarbonFrame(m, g, skins, caliper, {
       shape: SCULTURA,
       bosses: { seat: [182, 246], down: [219, 283] },
       gasket: { rear: 19, front: 15, width: 16.5, height: 2.6, tongue: 14 },

@@ -20,7 +20,11 @@ const context: object = new Proxy(
 );
 export const canvases = () =>
   Object.assign(globalThis, {
-    Path2D: class {},
+    Path2D: class {
+      constructor() {
+        return context;
+      }
+    },
     document: {
       createElement: () => ({ width: 1, height: 1, getContext: () => context }),
     },

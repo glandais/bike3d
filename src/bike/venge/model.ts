@@ -181,8 +181,8 @@ const STEM: MouldedStem = {
 /** S-Works Venge of 2020, silver white with black markings */
 export const VENGE_MODEL: RoadModel = {
   finish: { metalness: 0.5, roughness: 0.42 },
-  frame: (m, g, skins) =>
-    createCarbonFrame(m, g, skins, {
+  frame: (m, g, skins, caliper) =>
+    createCarbonFrame(m, g, skins, caliper, {
       shape: VENGE,
       bosses: { seat: [190, 254], down: [203, 266, 330] },
       gasket: {
