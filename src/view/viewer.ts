@@ -365,11 +365,13 @@ export class Viewer {
     this.bike.update(spec);
     this.lighter.update(this.bike.rigid());
     this.built = true;
+    const box = this.bike.box();
     this.camera.setLandmarks({
       hub: v3(-g.bb.x, g.wheelRadius),
       middle: g.wheelbase / 2 - g.bb.x,
       wheelbase: g.wheelbase,
       chain: style === "track" ? TRACK_CHAIN_LINE : cogs[cogs.length >> 1].z,
+      top: box.max.y,
     });
     this.studio.stand(
       {
@@ -378,7 +380,7 @@ export class Viewer {
         wheelRadius: g.wheelRadius,
         tireWidth: params.tireWidth,
       },
-      this.bike.box(),
+      box,
     );
     if (this.pendingView) this.camera.restore(this.pendingView);
     this.pendingView = null;

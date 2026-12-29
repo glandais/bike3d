@@ -39,6 +39,8 @@ export interface Landmarks {
   wheelbase: number;
   /** Lateral position of the chain at the rear */
   chain: number;
+  /** Highest point of the bike */
+  top: number;
 }
 
 interface Framing {
@@ -57,7 +59,21 @@ interface Placement {
   distance: number;
 }
 
-function getFraming(view: ViewName, landmarks: Landmarks): Framing {
+/** The views of the whole bike suit the ones which are not higher, mm */
+const USUAL_TOP = 1000;
+
+/** A higher bike also has its saddle in the image */
+export function getFraming(view: ViewName, landmarks: Landmarks): Framing {
+  const framing = usualFraming(view, landmarks);
+  const more = landmarks.top - USUAL_TOP;
+  if (more > 0 && ["bike", "side", "front", "rear"].includes(view)) {
+    framing.target.y += more / 2;
+    framing.height += more;
+  }
+  return framing;
+}
+
+function usualFraming(view: ViewName, landmarks: Landmarks): Framing {
   const { hub, middle, wheelbase, chain } = landmarks;
   switch (view) {
     case "side":
@@ -165,6 +181,7 @@ export class BikeCamera {
     middle: 90,
     wheelbase: 980,
     chain: 42,
+    top: USUAL_TOP,
   };
   private width: number = 1;
   private height: number = 1;
