@@ -63,6 +63,18 @@ const wheels = {
 };
 
 for (const [name, { create, tire, rim, top }] of Object.entries(wheels)) {
+  test(`the ${name} tire has the asked size: it stands on the floor`, () => {
+    const box = new THREE.Box3();
+    for (const o of create(28).children) {
+      const { type, geometry } = o as THREE.Mesh;
+      // The spokes are inside, and their blur is only placed by its shader
+      if (type === "Mesh" && !("instanceCount" in geometry)) {
+        box.expandByObject(o);
+      }
+    }
+    assert.ok(Math.abs(box.max.y - 339) < 0.05, String(box.max.y));
+    assert.ok(Math.abs(box.min.y + 339) < 0.05, String(box.min.y));
+  });
   for (const width of [20, 23, 25, 28, 32, 40]) {
     test(`tire of ${width} mm held by the ${name} rim`, () => {
       const wheel = create(width);

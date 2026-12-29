@@ -93,11 +93,11 @@ function addTyre(
   tyre: Tyre,
   { rubber, skinwall }: Materials,
 ): void {
-  // Tread glued on the casing, with thin ribs along the wheel
+  // Thin grooves along the wheel; its ribs are what stands on the floor
   const steps = 15;
   const tread = tyreSection(tyre, -1.05, 1.05, steps, (i) => {
     if (i === 0 || i === steps) return -0.1;
-    return i % 3 === 0 ? 0.15 : 0.5;
+    return i % 3 === 0 ? -0.35 : 0;
   });
   addMesh(wheel, tread, rubber);
   // The sidewalls rest on the hooks of the rim, and go down between them
@@ -293,7 +293,7 @@ function addValve(wheel: THREE.Group, materials: Materials): Rod {
     );
   const thread: [number, number][] = [];
   for (let z = 0; z < 24; z += 1.5) thread.push([3, z], [2.6, z + 0.75]);
-  add([...thread, [2.4, 24.5], [0, 24.5]], chrome);
+  add([...thread, [2.4, 24.5], [0, 24.5]], chrome, 20);
   add(
     [
       [6, 0],

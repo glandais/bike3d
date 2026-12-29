@@ -306,11 +306,13 @@ export function addRim(part: Part, m: Materials, rim: Rim): THREE.Mesh {
     }
   }
 
-  // Valve: nut, stem, and its core
+  // Valve: seal, as the rim is round under the nut, nut, stem, and its core
   const valve = part.solid(
     turned(
       [
-        [0, 0],
+        [0, -3],
+        [4, -3],
+        [4, 0],
         [4.6, 0],
         [4.6, 3],
         [3, 3.6],
@@ -410,12 +412,31 @@ export function addSpokes(
 
 function addHub(part: Part, m: Materials, hub: HubSpec) {
   const [left, right] = hub.flanges;
+  /** Between the flanges: thinner in the middle */
+  const body: [number, number][] = [
+    [17.5, left.z + 7],
+    [15.5, left.z + 14],
+    [15, (left.z + right.z) / 2],
+    [16.5, right.z - 14],
+    [19, right.z - 7],
+  ];
+  const bodyRadius = (z: number) => {
+    const i = Math.max(
+      1,
+      body.findIndex(([, end]) => end >= z),
+    );
+    const [[r0, z0], [r1, z1]] = [body[i - 1], body[i]];
+    return r0 + ((r1 - r0) * (z - z0)) / (z1 - z0);
+  };
   // Name of the hub, along its axis
   for (const turned of [0, Math.PI]) {
     part.add(
       decal(
         "BIKE3D",
-        (x, y) => polar(15.5, turned - y / 15.5, (left.z + right.z) / 2 + x),
+        (x, y) => {
+          const z = (left.z + right.z) / 2 + x;
+          return polar(bodyRadius(z) + 0.12, turned - y / 15, z);
+        },
         { height: 4.6, color: "#c4c7cb", font: "italic 800 $px sans-serif" },
       ),
     );
@@ -442,11 +463,7 @@ function addHub(part: Part, m: Materials, hub: HubSpec) {
         ...flange(left),
         [left.radius, left.z + FLANGE_HALF],
         [left.radius - 4, left.z + FLANGE_HALF + 0.8],
-        [17.5, left.z + 7],
-        [15.5, left.z + 14],
-        [15, (left.z + right.z) / 2],
-        [16.5, right.z - 14],
-        [19, right.z - 7],
+        ...body,
         [right.radius - 4, right.z - FLANGE_HALF - 0.8],
         [right.radius, right.z - FLANGE_HALF],
         ...flange(right),
