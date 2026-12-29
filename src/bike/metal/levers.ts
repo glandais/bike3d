@@ -215,28 +215,43 @@ const BLADE = polygonField([
 const tall = (x: number) =>
   4.6 + 1.7 * smoothstep(x, 4, 40) + 0.5 * smoothstep(x, 78, 94);
 
+/** The blade is hollow behind, towards the bar: its front is a thin wall */
+const HOLLOW = polygonField([
+  ...traced(
+    [
+      [18, 63],
+      [20.5, 73],
+      [23.8, 77.8],
+      [29, 79.2],
+      [39.8, 77],
+      [49.4, 75.7],
+      [57.1, 77.2],
+      [65.7, 80.9],
+      [78.2, 86.4],
+      [85.6, 90.4],
+      [89, 94],
+      [92.5, 97],
+    ],
+    60,
+  ),
+  [101, 97],
+  [100, 88],
+  [92, 76],
+  [70, 64],
+  [50, 60],
+  [30, 61],
+]);
+/** Thickness of its upper and lower sides */
+const SIDES = 1.6;
+const hollow: Solid = (x, y, z) =>
+  corner(1.2 - HOLLOW(x, y), Math.abs(z) - tall(x) + SIDES + 1.2) - 1.2;
+
 const lever: Solid = (x, y, z) => {
-  const r = lerp(1.7, 4.3, smoothstep(x, 10, 50));
+  // Round where the fingers pull, with sharper edges around the hollow
+  const front = lerp(1.7, 4.3, smoothstep(x, 10, 50));
+  const r = lerp(front, 0.7, smoothstep(HOLLOW(x, y), -3.5, 2));
   return corner(r - BLADE(x, y), Math.abs(z) - tall(x) + r) - r;
 };
-
-/** The front of the blade is hollow */
-const hollow = slab(
-  polygonField([
-    [17, 90],
-    [21, 81],
-    [29, 79.6],
-    [39.5, 77.2],
-    [50, 75.8],
-    [58, 77.4],
-    [66, 81],
-    [72, 86],
-    [74, 93],
-  ]),
-  -3.3,
-  3.3,
-  1.4,
-);
 
 /** Notched ring, which locks the adjuster */
 const ring: Solid = (x, y, z) => {
