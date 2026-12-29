@@ -453,6 +453,8 @@ export class BikeCamera {
       .setFromSphericalCoords(distance, Math.PI / 2 - pitch, yaw)
       .add(target);
     this.controls.update();
+    // Nothing updates the camera during a photo
+    this.fitDepth();
   }
 
   /** Keeps a rivet in the middle */
