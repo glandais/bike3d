@@ -68,9 +68,10 @@ test("does not skip teeth on the smallest cogs under the strongest push", () => 
   for (const { id, usual, chainrings, cassettes } of RIDDEN) {
     if (cassettes[usual.cassette][0] > 10) continue;
     const top = chainrings[usual.rings].length - 1;
-    const { drive, parts } = createDrive(id, top, 0);
+    const parts = roadParts({ groupset: id, ...usual });
     // From a stop: the legs push as hard as they can
-    drive.reset();
+    const drive = new RoadDrive();
+    drive.configure(geometry, parts, top, 0);
     const [ring, cog] = [parts.chainrings[top].teeth, parts.cassette[0].teeth];
     // Teeth which passed on the chainring, but not on the cog
     const lead = () =>

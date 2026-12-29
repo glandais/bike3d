@@ -17,6 +17,29 @@ const geometry = computeGeometry(ROAD_PARAMS);
 /** Half of the height of the plates between the pins, mm */
 const HALF_HEIGHT = 2.9;
 
+/** Points all over the triangles of a mesh, in the scene */
+function* surface(mesh: THREE.Mesh): Generator<THREE.Vector3> {
+  const { index, attributes } = mesh.geometry as THREE.BufferGeometry;
+  const position = attributes.position as THREE.BufferAttribute;
+  const corner = (i: number) =>
+    new THREE.Vector3()
+      .fromBufferAttribute(position, index ? index.getX(i) : i)
+      .applyMatrix4(mesh.matrixWorld);
+  for (let i = 0; i < (index ?? position).count; i += 3) {
+    const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
+    const longest = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+    const n = Math.ceil(longest / 1.5);
+    for (let u = 0; u <= n; u++) {
+      for (let v = 0; v <= n - u; v++) {
+        yield new THREE.Vector3()
+          .addScaledVector(a, u / n)
+          .addScaledVector(b, v / n)
+          .addScaledVector(c, (n - u - v) / n);
+      }
+    }
+  }
+}
+
 /** Points of a part which are in the chain, which is laid on a gear */
 function pointsInChain(
   groupset: string,
@@ -53,13 +76,11 @@ function pointsInChain(
   const box = new THREE.Box3().setFromObject(part).expandByScalar(20);
   const near = links.filter(({ start }) => box.containsPoint(start));
   const half = parts.chain.width / 2;
-  const [p, closest] = [new THREE.Vector3(), new THREE.Vector3()];
+  const closest = new THREE.Vector3();
   let count = 0;
   part.traverse((mesh) => {
     if (!(mesh instanceof THREE.Mesh)) return;
-    const { position } = (mesh.geometry as THREE.BufferGeometry).attributes;
-    for (let i = 0; i < position.count; i++) {
-      p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+    for (const p of surface(mesh)) {
       for (const link of near) {
         link.closestPointToPoint(p, true, closest);
         const [dx, dy] = [p.x - closest.x, p.y - closest.y];
