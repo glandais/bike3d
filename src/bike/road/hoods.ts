@@ -8,10 +8,11 @@ const smooth = THREE.MathUtils.smoothstep;
 
 /** Side view of the hood, from its mouth on the bar to the tip of the horn */
 const HOOD: [number, number][] = [
-  [-15, 14],
-  [8, 15.5],
-  [30, 13],
-  [50, 12],
+  [-17, 25],
+  [-8, 25],
+  [10, 19.5],
+  [30, 14.6],
+  [50, 12.6],
   [67, 18],
   [81, 30],
   [94, 38],
@@ -56,7 +57,7 @@ function tabulated(f: (x: number) => number, from: number, to: number) {
 
 /** Half width of the hood; its horn leans towards the middle of the bar */
 const hoodWidth = tabulated(
-  splined([-15, 16], [15, 17], [45, 14.8], [92, 16.5], [121, 13]),
+  splined([-17, 17.6], [15, 17], [45, 14.8], [92, 16.5], [121, 13]),
   -20,
   126,
 );
@@ -69,10 +70,13 @@ const hoodLean = tabulated(
 /** Without a brand */
 export const CUSTOM_HOOD: HoodShape = {
   outline: HOOD,
+  mouth: 2,
   bracket: BRACKET,
   pivot: PIVOT,
   width: hoodWidth,
   lean: hoodLean,
+  // Its rubber goes over the tape, with a thin lip
+  edge: tabulated(splined([-17, 6], [30, 11]), -20, 126),
   // Where the palm and the fingers are
   ribs: (x, y) => {
     const u = x * 0.35 + y;
