@@ -132,32 +132,44 @@ test("each groupset has its levers", () => {
   );
 });
 
-/** Gears of the shifters with a cable on a flat bar */
-function shifters(groupset: string): string {
-  const { usual, control } = GROUPSETS.find(({ id }) => id === groupset)!;
-  if (control !== "cable") return "";
+/** Shifters of a flat bar: their kind, and the gears written on them */
+function shifters(groupset: string) {
+  const { usual, control, style } = GROUPSETS.find(
+    ({ id }) => id === groupset,
+  )!;
   const { chainrings, cassette } = roadParts({ groupset, ...usual });
-  return [chainrings.length, cassette.length].join();
+  const sides = chainrings.length > 1 ? [-1, 1] : [1];
+  if (control !== "cable")
+    return { kind: style === "sram" ? "pod" : "switch", sides, gears: "" };
+  const gears = [chainrings.length, cassette.length].join();
+  return { kind: "trigger", sides, gears };
 }
+const keyOf = (groupset: string) => JSON.stringify(shifters(groupset));
 
-test("a flat bar has a shifter for each derailleur with a cable", () => {
+/** Material which only one kind has */
+const KINDS = { trigger: "shifter", switch: "switchShell", pod: "pod" } as const;
+
+test("a flat bar has a shifter for each derailleur, of the right kind", () => {
   const choose = onBike(BIKES[0], "flat");
-  for (const { id, control } of GROUPSETS) {
+  for (const { id } of GROUPSETS) {
     const { content } = choose(id);
-    const sides = new Set<number>();
-    content.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || colorOf(o) !== "#23211e") return;
-      o.updateWorldMatrix(true, false);
-      const position = o.geometry.getAttribute("position");
-      const p = new THREE.Vector3();
-      for (let i = 0; i < position.count; i += 50) {
-        p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
-        sides.add(Math.sign(p.z));
-      }
-    });
-    const expected =
-      control !== "cable" ? [] : shifters(id)[0] === "1" ? [1] : [-1, 1];
-    assert.deepEqual([...sides].sort(), expected, id);
+    const { kind, sides } = shifters(id);
+    for (const [name, material] of Object.entries(KINDS)) {
+      const color = `#${m[material].color.getHexString()}`;
+      const found = new Set<number>();
+      content.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || colorOf(o) !== color) return;
+        o.updateWorldMatrix(true, false);
+        const position = o.geometry.getAttribute("position");
+        const p = new THREE.Vector3();
+        for (let i = 0; i < position.count; i += 50) {
+          p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
+          found.add(Math.sign(p.z));
+        }
+      });
+      const right = name === kind ? sides : [];
+      assert.deepEqual([...found].sort(), right, `${id} ${name}`);
+    }
   }
 });
 
@@ -180,7 +192,7 @@ for (const bike of BIKES) {
         const same =
           before &&
           (kind === "flat"
-            ? shifters(before.id) === shifters(id)
+            ? keyOf(before.id) === keyOf(id)
             : LEVERS[before.id] === LEVERS[id]);
         if (before) assert.equal(content === before.content, same, name);
         before = { id, content };

@@ -598,7 +598,7 @@ export class Bike extends THREE.Group {
     const controls = controlsOf(parts);
     // A flat bar has its own levers, only its shifters change
     const levers =
-      cockpit.kind === "flat" ? (controls.gears ?? null) : controls.hood;
+      cockpit.kind === "flat" ? controls.shifters : controls.hood;
     const hoses = model ? model.cables : createRoadHoses;
     // Inside of a one-piece cockpit
     const cables = cockpit.kind === "integrated" ? undefined : hoses;

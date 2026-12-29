@@ -116,6 +116,10 @@ export function createMaterials() {
     molded: uneven(standard("#1f2022", 0.58, 0), 0.35, 14),
     /** Matt plastic of the shifters, slightly brown */
     shifter: standard("#23211e", 0.66, 0),
+    /** Fine grain of the wireless pod, almost black */
+    pod: uneven(standard("#1b1c20", 0.62, 0), 0.3, 24),
+    /** Painted metal of the switch of the flat bars, with small sparkles */
+    switchShell: uneven(standard("#2c2d2f", 0.5, 0.4), 0.3, 40),
     /** Friction material of the brakes */
     pad: standard("#5a5148", 0.9, 0.2),
     spoke: standard("#55585c", 0.35),

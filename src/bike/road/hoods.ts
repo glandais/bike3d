@@ -1032,16 +1032,28 @@ export type HoodName = keyof typeof HOODS;
 export interface Controls {
   /** Levers of a drop bar */
   hood: HoodName;
-  /** Gears of the shifters of a flat bar which pull a cable, 0: no shifter */
-  gears?: { left: number; right: number };
+  /** Of a flat bar */
+  shifters: Shifters;
+}
+
+export interface Shifters {
+  /** With a cable, electric, or the wireless pod of SRAM */
+  kind: "trigger" | "switch" | "pod";
+  /** Gears written on it, 1 when it shows none, 0: no shifter on this side */
+  left: number;
+  right: number;
 }
 
 export function controlsOf(parts: RoadParts): Controls {
+  const { control, style, chainrings, cassette } = parts;
   const hood = hoodOf(parts);
-  if (parts.control !== "cable") return { hood };
-  const { chainrings, cassette } = parts;
-  const left = chainrings.length > 1 ? chainrings.length : 0;
-  return { hood, gears: { left, right: cassette.length } };
+  const double = chainrings.length > 1;
+  if (control !== "cable") {
+    const kind = style === "sram" ? "pod" : "switch";
+    return { hood, shifters: { kind, left: double ? 1 : 0, right: 1 } };
+  }
+  const left = double ? chainrings.length : 0;
+  return { hood, shifters: { kind: "trigger", left, right: cassette.length } };
 }
 
 export function hoodOf({

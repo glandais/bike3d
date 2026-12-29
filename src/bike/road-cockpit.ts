@@ -61,7 +61,7 @@ export function createRoadCockpit(
   const bar =
     cockpit.kind === "flat"
       ? createFlatBar(m, cockpit, {
-          road: { gps, gears: controls.gears, rimBrakes },
+          road: { gps, shifters: controls.shifters, rimBrakes },
         })
       : createHandlebar(m, gps, fitBar(shape, usual, cockpit), hood);
   bar.position.copy(center);

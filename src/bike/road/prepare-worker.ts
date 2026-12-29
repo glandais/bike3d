@@ -9,7 +9,7 @@ import { createState } from "../../state.ts";
 import { Bike, type BikeSpec, skinRequest } from "../bike.ts";
 import { moulds } from "../sculpt.ts";
 import { type Skins, skinsOf } from "../skins.ts";
-import { hoodOf } from "./hoods.ts";
+import { controlsOf, hoodOf } from "./hoods.ts";
 import type { Prepared } from "./prepare.ts";
 
 /* Builds the carbon bikes once, only to keep their slow shapes */
@@ -95,11 +95,14 @@ for (const { id, usual } of GROUPSETS) {
   done.add(kind(parts));
   bike.update({ ...specOf(parts), skins });
 }
-// The shifters of a flat bar, for a groupset with cables
-const cabled = GROUPSETS.find(({ control }) => control === "cable")!;
-bike.update({
-  ...specOf(roadParts({ groupset: cabled.id, ...cabled.usual })),
-  cockpit: usualCockpit("road", "custom", "flat"),
-  skins,
-});
+// The shifters of a flat bar: with a cable, electric and wireless
+const flat = new Set<string>();
+for (const { id, usual } of GROUPSETS) {
+  const parts = roadParts({ groupset: id, ...usual });
+  const { kind } = controlsOf(parts).shifters;
+  if (flat.has(kind)) continue;
+  flat.add(kind);
+  const cockpit = usualCockpit("road", "custom", "flat");
+  bike.update({ ...specOf(parts), cockpit, skins });
+}
 self.postMessage("done");
