@@ -16,7 +16,7 @@ import {
 import { barrel, melt, polygonField, sculpt, slab } from "../sculpt.ts";
 import { teethShape } from "../teeth.ts";
 import type { Outline } from "./derailleur-shapes.ts";
-import { addBolt, crowned, pierced, smooth } from "./forging.ts";
+import { addBolt, crowned, pierced, rounded, smooth } from "./forging.ts";
 
 /** Traced from the axle of the guide pulley, x: to the tension pulley */
 export interface CageShape {
@@ -32,6 +32,10 @@ export interface CageShape {
   axle?: number[];
   /** Block which joins both plates, behind the tension pulley */
   tail?: Outline;
+  /** Radii around the axle of the cage and at the guide pulley, outer plate */
+  lobe?: [number, number];
+  /** Block between the plates, away from the chain */
+  spacer?: Outline;
 }
 
 export interface CageLook {
@@ -52,6 +56,14 @@ export interface CageLook {
   flush?: boolean;
   /** Pin between the plates at the end of the cage, traced */
   pin?: [number, number];
+  /** Slanted windows of the pulleys, instead of thin spokes */
+  windows?: number;
+  /** Thickness of the teeth of the pulleys, mm */
+  teeth?: number;
+  /** Slope of the edges of the outer plate */
+  crown?: { drop: number; width: number };
+  /** Cells of the mesh of the inner plate, when it is plain */
+  innerCell?: number;
 }
 
 /** Plates and pulleys around the axle of the cage */
@@ -78,13 +90,15 @@ export function createCage(
         : y,
     ]);
   const face = pierced(fit(shape.cage), shape.holes.map(fit), 1.5);
-  const lobe = axle ? bar([-offset, side], [0, 0], 14, 8.5) : null;
+  const lobe = axle
+    ? bar([-offset, side], [0, 0], ...(shape.lobe ?? [14, 8.5]))
+    : null;
   const outside: Field = lobe
     ? (x, y) => Math.max(face(x, y), lobe(x, y))
     : face;
   const outerPlate = melt(
     1.5,
-    crowned(outside, gap, gap + thickness),
+    crowned(outside, gap, gap + thickness, look.crown),
     barrel(
       [cageLength, 0, gap],
       [cageLength, 0, gap + thickness + 0.6],
@@ -129,7 +143,7 @@ export function createCage(
     sculpt(
       slab(inside, -gap - 2, -gap, 0.5),
       [-13, y0, -gap - 4, x1, y1, -gap + 2],
-      cell,
+      look.innerCell ?? cell,
     ),
     look.inner,
   );
@@ -153,6 +167,31 @@ export function createCage(
         0.8,
       ),
       m.molded,
+    );
+  }
+  if (shape.spacer) {
+    const block = slab(
+      polygonField(fit(shape.spacer), 1),
+      -gap - 1,
+      gap + 1,
+      0.5,
+    );
+    const xs = shape.spacer.map(([x]) => x);
+    const ys = shape.spacer.map(([, y]) => y);
+    part.solid(
+      sculpt(
+        block,
+        [
+          Math.min(...xs) - 2,
+          Math.min(...ys) - 2,
+          -gap - 3,
+          Math.max(...xs) + 2,
+          Math.max(...ys) + 2,
+          gap + 3,
+        ],
+        1,
+      ),
+      m.black,
     );
   }
   if (look.pin) {
@@ -181,24 +220,39 @@ export function createCage(
   return { part, pulleys: pulleys as [Part, Part] };
 }
 
+/** Windows between wide spokes, which leave the hub on one side */
+function slantedWindows(count: number, out: number): THREE.Path[] {
+  const at = (r: number, degrees: number): [number, number] => {
+    const a = (degrees * Math.PI) / 180;
+    return [r * out * Math.cos(a), r * out * Math.sin(a)];
+  };
+  return Array.from({ length: count }, (_, k) => {
+    const turn = (360 * k) / count;
+    const arc = [-17, -8, 1, 10, 18].map((a) => at(1, turn + a));
+    const hub = [at(0.82, turn + 33), at(0.6, turn + 46), at(0.57, turn + 40)];
+    return rounded(new THREE.Path(), [...arc, ...hub], 1);
+  });
+}
+
 /** Ring of teeth on a spoked middle */
 function createPulley(
   m: Materials,
   teeth: number,
-  { spider, spokes, twist }: CageLook,
+  { spider, spokes, twist, windows, teeth: thick = 2.2 }: CageLook,
   metal: THREE.Material,
 ): Part {
   const pulley = new Part();
   const rim = pitchRadius(teeth) - 7;
   const ring = teethShape(teeth);
   ring.holes.push(circlePath(0, 0, rim - 0.6));
-  pulley.solid(plate(ring, -1.1, 1.1, 0.3, 8), m.black);
+  pulley.solid(plate(ring, -thick / 2, thick / 2, 0.3, 8), m.black);
   const middle = new THREE.Shape();
   middle.absarc(0, 0, rim, 0, 2 * Math.PI, false);
   middle.holes.push(circlePath(0, 0, 4.6));
   const half = Math.PI / spokes;
   const [out, inn] = [rim - 1.6, 9.2];
-  for (let k = 0; k < spokes; k++) {
+  if (windows) middle.holes.push(...slantedWindows(windows, out));
+  for (let k = 0; k < (windows ? 0 : spokes); k++) {
     const a = 2 * half * k;
     const [o, i] = [half - 1.5 / out, half - 1.4 / inn];
     const hole = new THREE.Path();

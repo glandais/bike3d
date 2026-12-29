@@ -76,13 +76,13 @@ const LAYOUTS: Record<RearModel, Layout> = {
   // Around the axle of the wheel, without a hanger
   xplr: {
     direct: true,
-    fixed: { x: 20, y: -63 },
-    moving: { x: 78, y: -74 },
-    cage: { x: 95, y: -80 },
-    offset: 0,
-    side: 45,
-    usual: -0.55,
-    slant: 0.1,
+    fixed: { x: 20.5, y: -59.4 },
+    moving: { x: 68, y: -66 },
+    cage: { x: 83.1, y: -71.5 },
+    offset: 7,
+    side: 52,
+    usual: -0.1,
+    slant: 0,
     maxTilt: 0.2,
   },
   "record-12": {

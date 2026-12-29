@@ -1,19 +1,21 @@
+import * as THREE from "three";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
-import { Part, addSocketHead, rod, v3 } from "../shapes.ts";
+import { Part, addSocketHead, disc, rod, v3 } from "../shapes.ts";
 import {
   type Solid,
   barrel,
   carve,
   melt,
-  pill,
   polygonField,
   sculpt,
   slab,
 } from "../sculpt.ts";
 import { type Outline, SHAPES } from "./derailleur-shapes.ts";
 import {
+  EYE,
   type LinkSize,
+  type Linkage,
   above,
   addBolt,
   addLinkPins,
@@ -282,146 +284,307 @@ const createSram = (bright: boolean): RearLook => ({
 export const SRAM = createSram(false);
 export const RED = createSram(true);
 
-/** Clamped around the axle of the wheel, on both sides of the frame */
+/** Red spacer of the hanger, seen between both ears */
+const RED_SPACER = new THREE.MeshStandardMaterial({
+  color: "#c8202b",
+  roughness: 0.45,
+  metalness: 0.35,
+});
+
+/** Spring of the parallelogram */
+const SPRING = new THREE.MeshStandardMaterial({
+  color: "#6a5232",
+  roughness: 0.4,
+  metalness: 0.75,
+});
+
+/** Outer faces of the eyes of both links, on the body and on the knuckle */
+const XPLR_PINS: { pivot: [number, number]; far: [number, number] }[] = [
+  { pivot: [-19.5, 25], far: [-18, 16.5] },
+  { pivot: [-18, 23], far: [-18, 14] },
+];
+
+/** Part of a ring around the wheel axle, open towards the chainstay */
+function hook(
+  [r0, r1]: [number, number],
+  [from, to]: [number, number],
+  [z0, z1]: [number, number],
+  /** Teeth of a knurled edge */
+  knurls = 0,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const steps = knurls ? 2 * knurls : 48;
+  const points = (r: number, depth: number) =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180;
+      const d = r - (i % 2) * depth;
+      return new THREE.Vector2(d * Math.cos(a), d * Math.sin(a));
+    });
+  shape.setFromPoints([
+    ...points(r1, knurls ? 0.7 : 0),
+    ...points(r0, 0).reverse(),
+  ]);
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: z1 - z0,
+    bevelEnabled: false,
+  });
+  return geometry.translate(0, 0, z0);
+}
+
+/** Bores of the pins, and room of the eyes of the links around them */
+function bored(solid: Solid, k: Linkage, end: 0 | 1): Solid {
+  const cuts = XPLR_PINS.flatMap(({ pivot, far }, link) => {
+    const [low, high] = end ? far : pivot;
+    const at = (y: number) => k.pivot(link, end, y).toArray();
+    return [
+      barrel(at(low - 1), at(high + 1), 2.5, 0.1),
+      barrel(at(low - 1), at(low + EYE + 0.5), 5.8, 0.2),
+      barrel(at(high - EYE - 0.5), at(high + 1), 5.8, 0.2),
+    ];
+  });
+  return carve(0.1, solid, ...cuts);
+}
+
+/** Coil around the axis between two points */
+function coil(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  radius: number,
+  turns: number,
+): THREE.BufferGeometry {
+  const axis = b.clone().sub(a);
+  const u = v3(0, 0, 1).cross(axis).normalize();
+  const w = axis.clone().cross(u).normalize();
+  const n = 10 * turns;
+  const path = new THREE.CatmullRomCurve3(
+    Array.from({ length: n + 1 }, (_, i) => {
+      const t = (2 * Math.PI * i) / 10;
+      return a
+        .clone()
+        .addScaledVector(axis, i / n)
+        .addScaledVector(u, radius * Math.cos(t))
+        .addScaledVector(w, radius * Math.sin(t));
+    }),
+  );
+  return new THREE.TubeGeometry(path, 2 * n, 0.75, 5);
+}
+
+/**
+ * Clamped around the axle of the wheel, on both sides of the frame. The links
+ * are forks as high as the body: the outer one hides the other one.
+ */
 export const XPLR: RearLook = {
   links: (f): LinkSize[] => [
     {
-      gap: -7,
-      pivot: [-9, 17],
-      far: [2, 16],
+      gap: -9,
+      ...XPLR_PINS[0],
       sweep: 6.2,
       rooms: [
-        { x: [-4 * f, 63 * f], y: [-15 * f, 28 * f], z: [-3, 4.4] },
-        { x: [46 * f, 59 * f + 6], y: [2, 18 * f], z: [-3.6, 4.4] },
+        { y: [9, 26], z: [-3.6, 5.6] },
+        { y: [-21.3, -10.5], z: [-3.6, 5.6] },
+        { x: [5.8, 47 * f], y: [-14, 14], z: [-3, 5.6] },
       ],
     },
     {
-      gap: 7,
-      pivot: [-18, -4],
-      sweep: 6.2,
-      rooms: [{ y: [-18, -4], z: [-3.6, 3.6] }],
+      gap: 9,
+      ...XPLR_PINS[1],
+      sweep: 7.3,
+      rooms: [
+        { y: [6, 23.5], z: [-3.6, 3.6] },
+        { y: [-19.3, -11], z: [-3.6, 3.6] },
+        { x: [21, 41 * f], y: [-13, 10], z: [-3.6, 3.6] },
+      ],
     },
   ],
 
   body(m, k) {
     const s = k.scale;
     const body = new Part();
-    const { arm, housing, battery } = SHAPES.xplr;
+    const { arm, housing, battery, pocket } = SHAPES.xplr;
     const front = melt(
-      2,
+      1.5,
       common(
         1,
-        slab(outline(arm, s, 1), 83.8, 94, 1.2),
-        under(-0.12 / s, 0, 94),
+        slab(outline(arm, s, 1), 84.2, 94, 1.2),
+        under(-0.1 / s, 0, 93.6),
       ),
-      barrel([0, 0, 83.8], [0, 0, 94], 15, 1.2),
+      barrel([0, 0, 84.2], [0, 0, 94], 14.4, 1.2),
     );
-    const arm0 = k.clear(front, 0);
+    // Hollow behind, around the end of the wheel axle
+    const arm0 = carve(
+      0.4,
+      k.clear(front, 0),
+      barrel([0, 0, 80], [0, 0, 92], 10.4, 0.4),
+    );
+    // Nothing stands in front of the arm
+    const over = spaced(slab(outline(arm, s, 1), 82.5, 130, 0));
     body.solid(
-      mould(arm0, [-24 * s, -78 * s, 72, 24 * s, 19, 97], 0.9),
+      mould(arm0, [-20 * s, -71 * s, 80, 22 * s, 18, 97], 0.9),
       m.brushed,
     );
     const box = common(
-      2,
-      slab(outline(housing, s), 71, 95, 2),
-      under(0, 0.5 / s, 107),
-      under(-0.5 / s, 0, 98),
-    );
-    const recessed = carve(
       1.5,
-      box,
-      // Deep recess inside the arm
-      pill([2 * s, -34 * s, 98], [12 * s, -52 * s, 97], 9 * s),
+      slab(outline(housing, s), 70, 95, 1.5),
+      under(0, 0.5 / s, 119),
+      under(-0.35 / s, 0, 103),
+    );
+    // Deep at the top, then its bottom comes up to the front face
+    const hollow = common(
+      1,
+      slab(outline(pocket, s, 1), 60, 120, 0),
+      (_x, y, z) => 77 - z + Math.max(0, -y / s - 35) * 0.95,
+    );
+    const held = k.hold(box, 0, [
+      { angle: 0.35, reach: 8 },
+      { angle: 0, reach: 14 },
+    ]);
+    // Flat faces around the outer pivot, between the eyes of the link
+    const [foot, head] = [k.pivot(0, 0, -14.8), k.pivot(0, 0, 17.6)];
+    const hinge = head.clone().sub(foot).normalize();
+    const inwards = k
+      .pivot(1, 0, 0)
+      .sub(k.pivot(0, 0, 0))
+      .normalize();
+    const along = inwards.clone().cross(hinge);
+    const pillar = common(
+      0.2,
+      barrel(foot.toArray(), head.toArray(), 6, 0.2),
+      (x, y, z) => {
+        const p = v3(x, y, z).sub(foot);
+        const [a, b] = [Math.abs(p.dot(along)), Math.abs(p.dot(inwards))];
+        return Math.max(a - 3.6, b - 4.7);
+      },
+    );
+    // Room of a dropout which goes down, inside the body
+    const room: Outline = [
+      [-22, 0],
+      [8.8, 0],
+      [8.8, -46.5],
+      [-22, -46.5],
+    ];
+    const slot = (z0: number): Solid =>
+      slab(polygonField(room, 1), z0, 78.4, 0.5);
+    // Holds the inner ear, behind the dropout
+    const neck = slab(
+      outline(
+        [
+          [-12, -16.6],
+          [9, -16.6],
+          [10, -54],
+          [-10, -54],
+          [-17, -24],
+        ],
+        1,
+        1,
+      ),
+      66.9,
+      70.3,
+      0.5,
     );
     body.solid(
       mould(
-        carve(
-          1,
-          k.hold(recessed, 0, [
-            { angle: 0.5, reach: 14 },
-            { angle: 0, reach: 14 },
-          ]),
-          spaced(arm0),
+        bored(
+          melt(
+            1,
+            carve(1, melt(1, held, pillar), hollow, over, slot(60)),
+            neck,
+          ),
+          k,
+          0,
         ),
-        [-24 * s, -88 * s, 67, 37 * s, -12 * s, 99],
-        1,
+        [-22 * s, -79 * s, 64, 33 * s, -14, 98],
+        1.15,
       ),
       m.crank,
     );
+    // The ears hold the dropout: the inner one is open around the stays
+    body.solid(hook([14.6, 17.8], [112, 308], [66.9, 68.8]), m.crank);
+    body.solid(hook([15.4, 17.6], [160, 246], [68.8, 69.8], 32), m.steel);
+    body.solid(hook([15.4, 16.8], [160, 246], [69.8, 71]), RED_SPACER);
     const pack = common(
-      2,
-      slab(outline(battery, s), 71, 95, 2),
-      under(0.45 / s, 0, 107),
-      under(0, 0.5 / s, 107),
+      0.7,
+      slab(outline(battery, s), 69, 96, 2),
+      under(0.45 / s, 0, 111),
+      under(0, -0.5 / s, 78.5),
+      under(0, 0.6 / s, 130),
     );
     body.solid(
-      sculpt(pack, [-50 * s, -80 * s, 67, -17 * s, -16 * s, 99], 1),
+      sculpt(
+        carve(0.6, pack, over, slot(70.4)),
+        [-45 * s, -77 * s, 66, -2 * s, -16 * s, 99],
+        1.25,
+      ),
       m.molded,
     );
-    const button: Outline = [
-      [-41, -48],
-      [-34, -48],
-      [-34, -53.5],
-      [-41, -53.5],
+    const face = (x: number, y: number) => outerFace(pack, x, y);
+    const lamp: Outline = [
+      [-17.5, -45.6],
+      [-14, -46],
+      [-12.4, -52.2],
+      [-17.1, -51.6],
     ];
-    body.solid(
-      inlay(scaled(button, s), (x, y) => outerFace(pack, x, y), 0.5),
-      m.rubber,
-    );
+    const button: Outline = [
+      [-34.8, -43.7],
+      [-26.8, -44.7],
+      [-27.1, -50.9],
+      [-35, -50],
+    ];
+    body.solid(inlay(scaled(lamp, s), face, 0.4), m.screen);
+    body.solid(inlay(scaled(button, s), face, 0.9), m.rubber);
     addBolt(body, m, { x: 0, y: 0 }, 94.6, 11, m.black);
     return body;
   },
 
   link(m, i, l) {
     const link = new Part();
-    const f = l / SHAPES.xplr.linkReach;
+    const shapes = SHAPES.xplr;
+    const f = l / shapes.linkReach;
+    const wide = (points: number[][]): Outline =>
+      points.map(([x, y]) => [x * f, y]);
+    const { pivot: pins, far } = XPLR_PINS[i];
+    const bounds = [-10, -24, -8, l + 10, 30, 8] as const;
     if (i) {
-      const face = pierced(
-        [
-          [-5.2, -18],
-          [-5.2, -4],
-          [l + 5.2, -4],
-          [l + 5.2, -18],
-          [l - 8, -18],
-          [l * 0.5, -14],
-          [8, -18],
-        ],
-        [],
-        1,
+      const solid = clevis(
+        slab(polygonField(wide(shapes.back), 1), -2.6, 2.6, 1),
+        l,
+        pins,
+        { far },
       );
-      const pins: [number, number] = [-18, -4];
-      const solid = clevis(slab(face, -2.3, 2.3, 1), l, pins);
-      link.solid(sculpt(solid, [-8, -21, -7, l + 8, -1, 7], 0.8), m.crank);
-      addLinkPins(link, m, l, pins, { metal: m.black });
+      link.solid(mould(solid, [...bounds], 0.85), m.crank);
+      const mark: Outline = [
+        [10, 22],
+        [24, 20.5],
+        [33, 16],
+        [20.5, 16.5],
+        [10, 17],
+      ];
+      link.solid(
+        inlay(wide(mark), () => 2.6),
+        m.polished,
+      );
+      addLinkPins(link, m, l, pins, { far, metal: m.black });
       return link;
     }
-    const { link: shape, linkHoles, linkStripe } = SHAPES.xplr;
-    const pins: [number, number] = [-9, 17];
-    const far: [number, number] = [2, 16];
-    const solid = clevis(
-      slab(
-        pierced(
-          scaled(shape as Outline, f),
-          linkHoles.map((h) => scaled(h as Outline, f)),
-        ),
-        -1.8,
-        3.2,
-        1,
-      ),
-      l,
-      pins,
-      { far },
+    const plate = slab(
+      pierced(wide(shapes.link), shapes.linkHoles.map(wide)),
+      -1.2,
+      5,
+      1,
+    );
+    link.solid(
+      mould(clevis(plate, l, pins, { far }), [...bounds], 0.9),
+      m.crank,
     );
     addLinkPins(link, m, l, pins, { far, metal: m.black });
-    const bounds = [-9, -18, -7, l + 9, 30, 7] as const;
-    link.solid(mould(solid, [...bounds], 0.8), m.crank);
-    link.solid(
-      inlay(scaled(linkStripe as Outline, f), () => 3.2),
-      m.brushed,
-    );
+    for (const shape of [shapes.linkStripe, shapes.linkFacet]) {
+      link.solid(
+        inlay(wide(shape), () => 5),
+        m.brushed,
+      );
+    }
     link.add(
-      decal("BIKE3D", (x, y) => v3(27 * f + x, 20.7 * f - 0.13 * x + y, 3.75), {
-        height: 4.6,
+      decal("BIKE3D", (x, y) => v3(23 * f + x, 17.8 - 0.09 * x + y, 5.5), {
+        height: 6.2,
         color: "#17181a",
         font: "italic 800 $px sans-serif",
       }),
@@ -432,28 +595,51 @@ export const XPLR: RearLook = {
   knuckle(m, k, z0) {
     const s = k.scale;
     const part = new Part();
+    const { knuckle, knucklePocket } = SHAPES.xplr;
     const shell = common(
-      2.5,
-      slab(outline(SHAPES.xplr.knuckle, s, 3), z0, z0 + 27, 2.5),
-      under(0, 0.4 / s, z0 + 27.5),
-      under(0, -0.5 / s, z0 + 33),
+      0.8,
+      slab(outline(knuckle, s, 2), z0 + 5, z0 + 32, 1.5),
+      under(0, 0.35 / s, z0 + 29),
+      under(-0.6 / s, 0, z0 + 35),
+      under(0, -0.5 / s, z0 + 34),
+      // Ridge along the links
+      under(0.43 / s, -0.25 / s, z0 + 32.3),
     );
-    // Housing of the spring, around the axle of the cage
-    const spring = barrel([0, 0, z0], [0, 0, z0 + 25], 15.5 * s, 2);
+    // Housing of the spring of the cage, down to it, with a thin groove
+    const drum = barrel([0, 0, z0], [0, 0, z0 + 24], 17 * s, 1);
+    const groove: Solid = (x, y, z) =>
+      Math.hypot(Math.hypot(x, y) - 17.2 * s, z - z0 - 8) - 0.8;
+    const lock = [-15 * s, -20 * s];
+    const seat = barrel(
+      [lock[0], lock[1], z0],
+      [lock[0], lock[1], z0 + 12],
+      6.4,
+      0.8,
+    );
+    const pocket = slab(outline(knucklePocket, s, 1), z0 + 22, z0 + 60, 0.5);
+    const solid = carve(
+      0.8,
+      k.hold(melt(2, shell, carve(0.3, drum, groove), seat), 1, [
+        { angle: 0.2, reach: 14 },
+        { angle: 0, reach: 14 },
+      ]),
+      pocket,
+      // Room of the spring around the inner pivot
+      barrel(k.pivot(1, 1, -8).toArray(), k.pivot(1, 1, 6).toArray(), 7.4, 0.5),
+    );
     part.solid(
       mould(
-        above(
-          z0,
-          k.hold(melt(3, shell, spring), 1, [
-            { angle: 0.2, reach: 14 },
-            { angle: 0, reach: 14 },
-          ]),
-        ),
-        [-32 * s, -28 * s, z0 - 3, 22 * s, 32 * s, z0 + 33],
+        above(z0, bored(solid, k, 1)),
+        [-28 * s, -29 * s, z0 - 3, 21 * s, 24 * s, z0 + 36],
         1,
       ),
       m.crank,
     );
+    part.solid(coil(k.pivot(1, 1, -8.4), k.pivot(1, 1, 6.4), 5.4, 8), SPRING);
+    // Bright edge of the drum, and the button which locks the cage
+    part.solid(disc(17.5 * s, z0 + 0.2, z0 + 1.5, { chamfer: 0.3 }), m.steel);
+    const top = v3(lock[0], lock[1], z0 + 12);
+    part.solid(rod(top, v3(top.x, top.y, z0 + 14), 4), m.spoke);
     return part;
   },
 
@@ -462,8 +648,13 @@ export const XPLR: RearLook = {
     outer: m.crank,
     inner: m.crank,
     spider: m.black,
-    spokes: 5,
-    twist: 0.75,
-    pin: [84, -49],
+    spokes: 6,
+    twist: 0,
+    windows: 6,
+    // Thin: the chain comes in at an angle from the chainring
+    teeth: 1.5,
+    cell: 0.8,
+    innerCell: 1.25,
+    crown: { drop: 1.4, width: 4 },
   }),
 };

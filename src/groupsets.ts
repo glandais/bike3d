@@ -276,9 +276,10 @@ export const GROUPSETS: readonly Groupset[] = [
     },
     usual: { rings: 1, cassette: "10-46" },
     chainLine: [47.5],
-    pulleyTeeth: [12, 12],
-    cageLength: LONG_CAGE,
-    extraLinks: 4,
+    pulleyTeeth: [14, 16],
+    // Measured on a photo, as its pulleys
+    cageLength: 84,
+    extraLinks: 2,
   },
   {
     ...SHIMANO_12,
