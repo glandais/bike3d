@@ -21,23 +21,33 @@ import {
   plate as tubesPlate,
   socketHead,
   keep,
-  sweep,
-  ellipse,
 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
 import { plate, polygon, stamped } from "../tubes.ts";
-import { corner, polygonField, sculpt } from "../sculpt.ts";
+import { polygonField } from "../sculpt.ts";
 import { arcDecal, decal } from "../decals.ts";
+import {
+  type ArmShape,
+  chainringCrown,
+  crankFace,
+  crownFace,
+  FOUR_ARMS,
+  forgedCrank,
+  forgedLeft,
+  HUB_FACE,
+  jointTongues,
+  moldedArm,
+  PEDAL_FACE,
+  type Relief,
+  type Rings,
+} from "./crank-shapes.ts";
 
 const { clamp, degToRad, lerp, smoothstep } = THREE.MathUtils;
 const FULL_TURN = 2 * Math.PI;
 const OUTWARD = v3(0, 0, 1);
 const INWARD = v3(0, 0, -1);
 
-/** Outer face of the crank arms at the pedals: half of the Q factor */
-export const PEDAL_FACE = 74;
-/** Outer face of the crank arms at the spindle */
-export const HUB_FACE = 66;
+export { HUB_FACE, PEDAL_FACE };
 
 /** Index of the seat at an angle of a sprocket */
 const seatAt = ({ teeth, offset }: Sprocket, angle: number): number => {
@@ -141,18 +151,6 @@ const polar = (radius: number, degrees: number): [number, number] => [
 
 const square = (r: number): [number, number, number, number] => [-r, -r, r, r];
 
-/** Main dimensions of the chainrings, mm */
-interface Rings {
-  z: number;
-  /** Edge of the solid face, under the chain */
-  web: number;
-  /** Outside of the windows between the arms */
-  open: number;
-  bolts: number;
-}
-
-/** Angles of the four arms, from the crank arm: pairs, not at right angles */
-const FOUR_ARMS = [57, 128, 233, 307];
 const FIVE_ARMS = [36, 108, 180, 252, 324];
 
 /** Chainrings, spider, spindle and crank arms, turning around the origin */
@@ -178,17 +176,19 @@ export function createRoadCrankset(
     // Inside the smallest chainring
     bolts: Math.min(parts.arms === 5 ? 65 : 55, small - 11),
   };
-  addChainrings(part, m, parts, stack, rings);
-  if (parts.style === "sram") addDirectMount(part, m, rings);
-  else if (parts.style === "classic") addStar(part, m, rings);
+  const pockets = parts.style === "shimano" ? pocketsOf(stack) : null;
+  addChainrings(part, m, parts, stack, rings, pockets);
+  if (parts.style === "sram") {
+    addDirectMount(part, m, rings, parts.derailleur === "red");
+  } else if (parts.style === "classic") addStar(part, m, rings);
   else {
-    const campagnolo = parts.style === "campagnolo";
     const { z, web, open } = rings;
-    // Long to sculpt, and the same for all the lengths of the crank arms
+    // Long to draw, and the same for all the lengths of the crank arms
     part.add(
-      keep(`spider ${[campagnolo, z, web, open]}`, () => {
+      keep(`spider ${[parts.style, z, web, open, stack[0].teeth]}`, () => {
         const spider = new Part();
-        addSpider(spider, m, rings, campagnolo);
+        if (parts.style === "campagnolo") addSpider(spider, m, rings);
+        else addCrown(spider, m, rings, pockets);
         return spider;
       }),
     );
@@ -198,11 +198,14 @@ export function createRoadCrankset(
   part.solid(disc(12, -58, 58), m.alloy);
   addCups(part, m);
 
-  for (const side of [1, -1]) {
-    const arm = createArm(m, parts, crankLength, side);
-    if (side < 0) arm.rotation.set(Math.PI, 0, Math.PI);
-    part.add(arm);
-  }
+  const right = createArm(m, parts, rings, crankLength, 1);
+  // The carbon ones are the same on both sides
+  const left =
+    parts.style === "sram"
+      ? right.clone()
+      : createArm(m, parts, rings, crankLength, -1);
+  left.rotation.set(Math.PI, 0, Math.PI);
+  part.add(right, left);
   return part;
 }
 
@@ -231,6 +234,21 @@ export function addCups(part: Part, m: Materials): void {
   }
 }
 
+/** Pockets of the back of the big chainring, between two radii */
+interface Pockets {
+  from: number;
+  to: number;
+}
+
+function pocketsOf(stack: Sprocket[]): Pockets | null {
+  if (stack.length < 2) return null;
+  const [small, big] = [stack[0], stack[stack.length - 1]].map(({ teeth }) =>
+    pitchRadius(teeth),
+  );
+  // Outside of the teeth of the small one
+  return { from: Math.max(small + 8, big - 24), to: big - 11.5 };
+}
+
 /** The toothed plates, and what helps the chain to climb */
 function addChainrings(
   part: Part,
@@ -238,6 +256,7 @@ function addChainrings(
   { style, arms }: RoadParts,
   stack: Sprocket[],
   { z, open, bolts }: Rings,
+  pockets: Pockets | null,
 ): void {
   const silver = style === "classic";
   const armAngles = arms === 5 ? FIVE_ARMS : FOUR_ARMS;
@@ -253,7 +272,7 @@ function addChainrings(
         holes.push(...slots(24, root - 3.4, 6, 3.4, 0.13));
       }
     } else if (outer) {
-      holes = [polarHole(() => open + 2)];
+      holes = [polarHole(() => (pockets ? pockets.to + WALL : open + 2))];
     } else {
       // Tabs reach the bolts
       const edge = root - 8;
@@ -301,158 +320,119 @@ function addChainrings(
   });
 }
 
-/** Hollow arms and outer face of the big chainring, in one shape */
-function addSpider(
-  part: Part,
-  m: Materials,
-  { z, web, open }: Rings,
-  campagnolo: boolean,
-): void {
-  const hub = campagnolo ? 47 : 29;
-  const bars = FOUR_ARMS.map((a) =>
-    campagnolo
-      ? bar([0, 0], polar(open + 22, a), 2, 24)
-      : bar([0, 0], polar(web, a), 15, 10.5),
-  );
+/** Carbon arms, on the face of the big chainring */
+function addSpider(part: Part, m: Materials, { z, web, open }: Rings): void {
+  const hub = 47;
+  const bars = FOUR_ARMS.map((a) => bar([0, 0], polar(open + 22, a), 2, 24));
   const star: Field = (x, y) => {
     const r = Math.hypot(x, y);
-    const d = bars.reduce(
-      (d, f) => blend(d, f(x, y), campagnolo ? 10 : 20),
-      hub - r,
-    );
-    // Carbon arms end on the face of the chainring
-    return campagnolo ? Math.min(d, open + 9 - r) : d;
+    const d = bars.reduce((d, f) => blend(d, f(x, y), 10), hub - r);
+    return Math.min(d, open + 9 - r);
   };
-  const ring: Field = (x, y) => {
-    const r = Math.hypot(x, y);
-    return Math.min(web - r, r - open);
-  };
-  const face = z + 5.6;
-  if (campagnolo) {
-    // Wide flat chainring, under the arms
-    part.solid(
-      turned(
-        [
-          [open, z],
-          [web, z],
-          [web, z + 1.8],
-          [web - 3, z + 2.6],
-          [open + 1, z + 2.6],
-          [open, z + 1.6],
-        ],
-        { segments: 120 },
-      ),
-      m.black,
-    );
-    const top: Field = (x, y) => {
-      const d = star(x, y);
-      const fall = smoothstep(Math.hypot(x, y), hub - 10, open + 12);
-      return (
-        lerp(z + 9, z + 4.4, fall) -
-        roundOff(d, 1) -
-        0.35 * Math.max(5 - d, 0) * fall
-      );
-    };
-    part.solid(
-      relief(star, square(open + 24), {
-        top,
-        bottom: () => z + 1,
-        edges: [1, 5],
-      }),
-      m.carbon,
-    );
-    return;
-  }
-  const inside: Field = (x, y) =>
-    Math.min(blend(ring(x, y), star(x, y), 20), web - Math.hypot(x, y));
+  // Wide flat chainring, under the arms
+  part.solid(
+    turned(
+      [
+        [open, z],
+        [web, z],
+        [web, z + 1.8],
+        [web - 3, z + 2.6],
+        [open + 1, z + 2.6],
+        [open, z + 1.6],
+      ],
+      { segments: 120 },
+    ),
+    m.black,
+  );
   const top: Field = (x, y) => {
-    const r = Math.hypot(x, y);
-    // Each arm is a ridge between hollow sides, which goes through the ring
-    const lateral = Math.min(
-      ...FOUR_ARMS.map((a) => {
-        const [c, s] = polar(1, a);
-        return x * c + y * s > 0 ? Math.abs(y * c - x * s) : Infinity;
-      }),
+    const d = star(x, y);
+    const fall = smoothstep(Math.hypot(x, y), hub - 10, open + 12);
+    return (
+      lerp(z + 9, z + 4.4, fall) -
+      roundOff(d, 1) -
+      0.35 * Math.max(5 - d, 0) * fall
     );
-    const beside = Math.sqrt(lateral * lateral + 1) - 1;
-    const ridge = 7 * (1 - Math.exp(-beside / 7.5));
-    // The crank arm comes out of it without a step
-    const height = lerp(HUB_FACE - 0.4, face, smoothstep(r, 13, open + 3));
-    const across = clamp((r - open) / (web - 3.4 - open), 0, 1);
-    const hollow = 3.3 * Math.sin(Math.PI * across ** 0.8) ** 2;
-    const roof = blend(
-      -ridge * smoothstep(r, 12, 34),
-      -hollow - 7 * (1 - smoothstep(r, open - 8, open + 2)),
-      1.5,
-    );
-    const slope = 1.6 * smoothstep(r, open + 4, web) ** 2;
-    // Thick enough everywhere for its rounded edges
-    return blend(height - slope + Math.min(roof, 0), z + 3, 1.5);
   };
   part.solid(
-    sculpt(
-      (x, y, h) => {
-        const d = inside(x, y);
-        // Far from the outline, the height does not matter
-        if (d < -6) return -d;
-        // Softer edges on the arms, which are thicker than the ring
-        const thin = smoothstep(Math.hypot(x, y), open - 12, open);
-        const edge = lerp(2.4, 1, thin);
-        return (
-          corner(edge - d, 0.85 * (h - top(x, y)) + edge, z + 0.8 - h + edge) -
-          edge
-        );
-      },
-      [-web - 2, -web - 2, z - 1, web + 2, web + 2, HUB_FACE + 3],
-      1.2,
-    ),
-    m.crank,
+    relief(star, square(open + 24), {
+      top,
+      bottom: () => z + 1,
+      edges: [1, 5],
+    }),
+    m.carbon,
   );
-  // Joint between the arms and the crown, a thin dark line across each arm
-  for (const arm of FOUR_ARMS) {
-    const r = 50;
-    const across: THREE.Vector3[] = [];
-    for (let a = arm - 40; a <= arm + 40; a += 0.75) {
-      const [x, y] = polar(r, a);
-      const d = inside(x, y);
-      if (d < 1.2) continue;
-      const height = Math.min(top(x, y), top(x, y) - 1.6 + 0.45 * d);
-      across.push(v3(x, y, height - 0.12));
-    }
-    if (across.length < 4) continue;
-    part.solid(
-      sweep(new THREE.CatmullRomCurve3(across), {
-        section: ellipse(0.32),
-        segments: 60,
-        radial: 6,
-      }),
-      m.rubber,
-    );
-  }
+}
+
+const shaped = ({ inside, bounds, ...faces }: Relief): THREE.BufferGeometry =>
+  relief(inside, bounds, faces);
+
+/** Around the pockets of the big chainring */
+const WALL = 1.5;
+
+/** Hollow face of the big chainring, up to its joints with the spider */
+function addCrown(
+  part: Part,
+  m: Materials,
+  rings: Rings,
+  pockets: Pockets | null,
+): void {
+  const { z, web, open } = rings;
+  part.solid(shaped(chainringCrown(rings, pockets)), m.crank);
+  for (const tongue of jointTongues(rings)) part.solid(shaped(tongue), m.black);
+  const face = crownFace(rings);
   // Rivets of the pins behind, and the marking between two arms
   for (const a of [57, 101, 237, 281]) {
     const [x, y] = polar(web - 4.4, a);
-    const rivet = disc(1.7, face - 3, face - 0.7, {
+    const height = face(web - 4.4);
+    const rivet = disc(1.7, height - 2, height + 0.2, {
       segments: 18,
       chamfer: 0.4,
     });
     part.solid(rivet.translate(x, y, 0), m.steel);
   }
   part.add(
-    arcDecal("BIKE3D", degToRad(180), web - 11, 1, (r) => top(-r, 0), {
+    arcDecal("BIKE3D", degToRad(180), lerp(open, web, 0.4), 1, face, {
       height: 6,
       color: "#9a9da1",
     }),
   );
   // Bright line machined at the edge
   part.solid(
-    disc(web - 1.7, face - 2.4, face - 1.42, {
+    disc(web - 1.7, z + 3, face(web - 2) + 0.1, {
       hole: web - 2.3,
       chamfer: 0,
       segments: 160,
     }),
     m.steel,
   );
+  if (!pockets) return;
+  // Slanted ribs between the pockets, behind
+  const { from, to } = pockets;
+  const count = Math.round((FULL_TURN * to) / 15);
+  const at = (r: number, a: number) =>
+    new THREE.Vector2(r * Math.cos(a), r * Math.sin(a));
+  const ribs = new THREE.Shape().absarc(0, 0, to + WALL, 0, FULL_TURN, false);
+  ribs.holes.push(polarHole(() => from - 4.5));
+  for (let i = 0; i < count; i++) {
+    const a = (i * FULL_TURN) / count;
+    // Each is a leaning quadrilateral, with cut corners
+    const [w, lean] = [(0.78 * FULL_TURN) / count, (-0.55 * FULL_TURN) / count];
+    const corner = (u: number, v: number) =>
+      at(lerp(from, to, v), a + w * u + lean * (1 - v));
+    ribs.holes.push(
+      new THREE.Path([
+        corner(0.1, 0),
+        corner(0, 0.12),
+        corner(0, 0.88),
+        corner(0.1, 1),
+        corner(0.9, 1),
+        corner(1, 0.88),
+        corner(1, 0.12),
+        corner(0.9, 0),
+      ]),
+    );
+  }
+  part.solid(tubesPlate(ribs, z - 0.55, z + 2.3, 0.3, 40), m.black);
 }
 
 /** Five polished arms, screwed on the chainrings */
@@ -501,9 +481,14 @@ function addStar(part: Part, m: Materials, { z, web, bolts }: Rings): void {
 }
 
 /** Machined chainrings, screwed on the crank arm without a spider */
-function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
+function addDirectMount(
+  part: Part,
+  m: Materials,
+  { z, web, open }: Rings,
+  silver: boolean,
+): void {
   const inner = 44;
-  // Silver bars: angles of their inner and outer ends, half widths
+  // Bars, silver on the lightest crankset only: angles of their inner and outer ends, half widths
   const bars = [
     [131, 118, 2.4, 3.2],
     [157, 131, 2, 2],
@@ -514,7 +499,7 @@ function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
       bar(polar(inner + 6, from + turn), polar(web, to + turn), wa, wb),
     ),
   );
-  const silver: Field = (x, y) => {
+  const frame: Field = (x, y) => {
     const r = Math.hypot(x, y);
     const a = THREE.MathUtils.radToDeg(Math.atan2(y, x)) + 360;
     // The rim is wide at the front and at the back
@@ -526,13 +511,13 @@ function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
     return Math.min(all, web - r);
   };
   part.solid(
-    relief(silver, square(web + 2), {
-      top: (x, y) => z + 4 - roundOff(silver(x, y), 0.5),
+    relief(frame, square(web + 2), {
+      top: (x, y) => z + 4 - roundOff(frame(x, y), 0.5),
       bottom: () => z,
       step: 2.2,
       edges: [0.5],
     }),
-    m.brushed,
+    silver ? m.brushed : m.anodized,
   );
   // Black pockets between them
   part.solid(
@@ -557,16 +542,50 @@ function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
         [40, z - 6],
         [inner, z],
         [inner, z + 4.6],
-        [inner - 2, z + 5.4],
-        [22, z + 9],
+        [inner - 1, z + 5.4],
+        [inner - 6, z + 5.6],
+        [inner - 7.4, z + 7],
+        [22, z + 7.8],
+        [18, z + 9],
         [14, z + 9],
       ],
       { segments: 96 },
     ),
     m.crank,
   );
+  // Block of the power meter, on the other side of the crank arm
+  const block = polygonField(
+    symmetric([
+      [-60, 12.5],
+      [-36, 17],
+      [0, 23],
+      [8, 12],
+    ]),
+    3,
+  );
+  part.solid(
+    relief(block, [-64, -26, 12, 26], {
+      top: (x, y) =>
+        z +
+        lerp(7.4, 10.4, smoothstep(x, -60, -22)) -
+        0.35 * Math.max(5 - block(x, y), 0) -
+        roundOff(block(x, y), 1.4),
+      bottom: () => z + 2,
+      edges: [1.4, 5],
+    }),
+    m.crank,
+  );
+  // The back of the big chainring is black
+  part.solid(
+    disc(web + 1.5, z - 1.05, z - 0.5, {
+      hole: open,
+      chamfer: 0,
+      segments: 120,
+    }),
+    m.black,
+  );
   for (let i = 0; i < 8; i++) {
-    const seat = v3(...polar(33, i * 45), z - 5.8);
+    const seat = v3(...polar(33, i * 45), z - 4.9);
     addSocketHead(part, seat, INWARD, [3.4, 1.8], [m.steel, m.rubber]);
   }
 }
@@ -574,80 +593,106 @@ function addDirectMount(part: Part, m: Materials, { z, web, open }: Rings) {
 /** Split end of the left arm: from the spindle, half width, place of the bolts */
 const EARS = { end: 25, half: 13, bolt: 18.5 };
 
+/** Arms of the cranksets drawn without a photo of their own */
+function plainArm(
+  classic: boolean,
+  hubDepth: number,
+  length: number,
+): ArmShape {
+  const end = classic ? 15 : 18.5;
+  const body = bar([0, 0], [length, 0], classic ? 17 : 19.5, end);
+  const hub = classic ? 20 : 25;
+  const face = (x: number) =>
+    lerp(HUB_FACE, PEDAL_FACE, smoothstep(x, 5, length * 0.75));
+  return {
+    outline: (x, y) => blend(body(x, y), hub - Math.hypot(x, y), 14),
+    face,
+    top: (d, x, y) =>
+      classic
+        ? face(x) - roundOff(d, 7) - 0.0045 * y * y
+        : // Wide chamfers along the arm
+          face(x) - Math.max(0, 4 - d) * 0.45 - roundOff(d, 2.4),
+    bottom: (d, x) =>
+      lerp(HUB_FACE - hubDepth, PEDAL_FACE - 12.5, smoothstep(x, 20, 75)) +
+      roundOff(d, 3),
+    edges: classic ? [2, 7] : [0.9, 2.4, 4],
+  };
+}
+
 /** Crank arm along x, on the drive side */
 function createArm(
   m: Materials,
   { style }: RoadParts,
+  rings: Rings,
   length: number,
   side: number,
 ): Part {
   const arm = new Part();
   const sram = style === "sram";
   const classic = style === "classic";
+  const forged = style === "shimano";
   const carbon = sram || style === "campagnolo";
-  const end = classic ? 15 : 18.5;
-  const hub = classic ? 20 : carbon ? 25 : 21;
   /** Split and tightened on the spindle by two bolts */
   const clamped = side < 0 && !carbon;
-  const body = classic
-    ? bar([0, 0], [length, 0], 17, end)
-    : bar([0, 0], [length, 0], carbon ? 19.5 : 20, end);
-  const ears = convex([
-    [-EARS.end, -EARS.half],
-    [0, -EARS.half],
-    [0, EARS.half],
-    [-EARS.end, EARS.half],
-  ]);
-  const outline: Field = (x, y) => {
-    const d = blend(body(x, y), hub - Math.hypot(x, y), 14);
-    if (!clamped) return d;
-    // Seats of the heads of the bolts, on both sides of the ears
-    const seat = Math.max(x + EARS.bolt - 5, EARS.half - Math.abs(y));
-    return Math.max(Math.min(d, seat), ears(x, y));
-  };
-  const inside: Field = (x, y) =>
-    Math.min(
-      outline(x, y),
-      Math.hypot(x - length, y) - 8.4,
-      carbon ? Math.hypot(x, y) - 14 : Infinity,
-      clamped ? Math.hypot(x, y) - 12 : Infinity,
-      clamped ? Math.max(Math.abs(y) - 1.1, x + 8) : Infinity,
-    );
-  const outer = (x: number) =>
-    lerp(HUB_FACE, PEDAL_FACE, smoothstep(x, 5, length * 0.75));
-  const top: Field = (x, y) => {
-    const d = outline(x, y);
-    const z = outer(x);
-    if (classic) return z - roundOff(d, 7) - 0.0045 * y * y;
-    // Wide chamfers along the arm
-    const chamfer = Math.max(0, (carbon ? 4 : 5) - d) * (carbon ? 0.45 : 0.35);
-    return z - chamfer - roundOff(d, 2.4);
-  };
-  const bottom: Field = (x, y) =>
-    lerp(
-      HUB_FACE - (clamped ? 18.5 : 15),
-      PEDAL_FACE - 12.5,
-      smoothstep(x, 20, 75),
-    ) + roundOff(outline(x, y), 3);
-  arm.solid(
-    // A row of the mesh is in the slit
-    relief(inside, [-27, -27, length + end + 2, 27], {
-      top,
-      bottom,
-      edges: classic ? [2, 7] : [0.9, 2.4, carbon ? 4 : 5],
-    }),
-    classic ? m.polished : sram ? m.bareCarbon : carbon ? m.carbon : m.crank,
-  );
-  if (!classic && !sram) {
-    // Name along the arm, read from the spindle to the pedal
+  const shape = sram
+    ? moldedArm(length)
+    : forged
+      ? forgedLeft(length)
+      : plainArm(classic, clamped ? 18.5 : 15, length);
+  if (forged && side > 0) {
+    const { root, end } = forgedCrank(rings, length);
     arm.add(
-      decal(
-        "BIKE3D",
-        (x, y) => {
-          return v3(78 + x, y, outer(78 + x) + 0.12);
-        },
-        { height: 17, color: "#8d9095", font: "italic 800 $px sans-serif" },
-      ),
+      keep(`crank root ${rings.z}`, () => {
+        const part = new Part();
+        part.solid(shaped(root), m.crank);
+        return part;
+      }),
+    );
+    arm.solid(shaped(end), m.crank);
+  } else {
+    const ears = convex([
+      [-EARS.end, -EARS.half],
+      [0, -EARS.half],
+      [0, EARS.half],
+      [-EARS.end, EARS.half],
+    ]);
+    const outline: Field = (x, y) => {
+      const d = shape.outline(x, y);
+      if (!clamped) return d;
+      // Seats of the heads of the bolts, on both sides of the ears
+      const seat = Math.max(x + EARS.bolt - 5, EARS.half - Math.abs(y));
+      return Math.max(Math.min(d, seat), ears(x, y));
+    };
+    const inside: Field = (x, y) =>
+      Math.min(
+        outline(x, y),
+        Math.hypot(x - length, y) - 8.4,
+        carbon ? Math.hypot(x, y) - 14 : Infinity,
+        clamped ? Math.hypot(x, y) - 12 : Infinity,
+        clamped ? Math.max(Math.abs(y) - 1.1, x + 8) : Infinity,
+      );
+    arm.solid(
+      // A row of the mesh is in the slit
+      relief(inside, [-27, -27, length + 20.5, 27], {
+        top: (x, y) => shape.top(outline(x, y), x, y),
+        bottom: (x, y) => shape.bottom(outline(x, y), x, y),
+        step: shape.step,
+        edges: shape.edges,
+        ridged: shape.ridged,
+      }),
+      classic ? m.polished : sram ? m.bareCarbon : carbon ? m.carbon : m.crank,
+    );
+  }
+  if (!classic) {
+    // Name along the arm: at the spindle, in the middle or at the pedal
+    const face = forged && side > 0 ? crankFace : shape.face;
+    const middle = forged ? 60 : sram ? length - 48 : 78;
+    arm.add(
+      decal("BIKE3D", (x, y) => v3(middle + x, y, face(middle + x) + 0.12), {
+        height: sram ? 9 : forged && side < 0 ? 13 : 17,
+        color: sram ? "#d5d7da" : "#8d9095",
+        font: "italic 800 $px sans-serif",
+      }),
     );
   }
   // Metal insert for the pedal
@@ -681,7 +726,8 @@ function createArm(
     );
     arm.solid(cap, m.black);
     const seat = v3(0, 0, HUB_FACE - 5);
-    addSocketHead(arm, seat, OUTWARD, [8.4, 2.6], [m.steel, m.rubber]);
+    const bolt = sram ? m.black : m.steel;
+    addSocketHead(arm, seat, OUTWARD, [8.4, 2.6], [bolt, m.rubber]);
   } else if (clamped) {
     // Cap which sets the play of the bearings
     arm.solid(

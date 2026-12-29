@@ -356,7 +356,15 @@ export function relief(
     bottom,
     step = 3,
     edges = [],
-  }: { top: Field; bottom: Field; step?: number; edges?: number[] },
+    ridged = false,
+  }: {
+    top: Field;
+    bottom: Field;
+    step?: number;
+    edges?: number[];
+    /** Cuts the cells of the mesh along the ridges of the top, not across */
+    ridged?: boolean;
+  },
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -462,6 +470,17 @@ export function relief(
           polygon = clip(polygon, level + 1, false);
         }
         const v = polygon.map(vertex);
+        if (ridged && v.length === 4) {
+          const alike = (a: number, b: number) =>
+            [0, 1, 2].reduce(
+              (sum, c) => sum + normals[3 * a + c] * normals[3 * b + c],
+              0,
+            );
+          if (alike(v[1], v[3]) > alike(v[0], v[2])) {
+            v.push(v.shift()!);
+            polygon.push(polygon.shift()!);
+          }
+        }
         for (let k = 2; k < v.length; k++) {
           index.push(v[0], v[k - 1], v[k], v[0] + 1, v[k] + 1, v[k - 1] + 1);
         }
