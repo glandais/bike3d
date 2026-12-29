@@ -1086,8 +1086,8 @@ export function createCassette(m: Materials, parts: RoadParts): Part {
   // Arms of the carrier, behind the holes
   const first = stack.findIndex((_, i) => bore(i) > CORE + 6);
   if (first > 0 && !sram) {
-    // The bevel of the arms goes 0.6 mm further, up to the cogs
-    const [z0, z1] = [big.z + half + 0.6, stack[first].z + half - 0.3];
+    // From the face of the biggest cog, which they hold
+    const [z0, z1] = [big.z + half - 0.1, stack[first].z + half - 0.3];
     const arm = polygon([
       [14, z0],
       [bore(stack.length - 1) + 4, z0],
