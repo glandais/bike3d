@@ -46,10 +46,10 @@ export function createHoses(
   const bar = stemBar(g, stem);
   const foot = stemFoot(g, stem);
   const { usual } = COCKPITS.teammachine;
-  const { solid, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
+  const { solids, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
   const loom = new Loom(group, m, [
     ...[head, down, top, ...fork].map(tubeSolid),
-    solid,
+    ...solids,
     rounded([bar, foot], 17),
     rounded([at(headTubeTop(g)), foot], 19),
   ]);

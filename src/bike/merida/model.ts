@@ -1,6 +1,5 @@
-import * as THREE from "three";
-import { type Cockpit, COCKPITS } from "../../cockpit.ts";
-import { type BikeGeometry, headTubeTop } from "../../geometry.ts";
+import { COCKPITS } from "../../cockpit.ts";
+import { headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
 import {
   type MouldedStem,
@@ -10,7 +9,7 @@ import {
   fitMoulded,
   stemFit,
 } from "../carbon/stem.ts";
-import type { Materials } from "../materials.ts";
+import { rounded } from "../housings.ts";
 import {
   type PostShape,
   type SaddleShape,
@@ -19,12 +18,9 @@ import {
   createPost,
 } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
-import {
-  barOutlets,
-  createRoadCockpit,
-  createStemHoses,
-} from "../road-cockpit.ts";
+import { barOutlets, createRoadCockpit } from "../road-cockpit.ts";
 import type { BarShape } from "../road/cockpit.ts";
+import { createCoverHoses } from "../road/hoses.ts";
 import { barrel, box } from "../sculpt.ts";
 import { at, splined } from "../shapes.ts";
 import { BRAND, LOGO } from "./artwork.ts";
@@ -123,7 +119,9 @@ const BAR: BarShape = {
   radius: splined([0, 15.4], [0.4, 14.4], [1, 14]),
 };
 
-/** The hoses go along the stem, then into the head tube */
+/** Radius of the foot of the stem: the hoses go in the cover ahead of it */
+const ROUND = 18.6;
+
 const STEM: MouldedStem = {
   bar: [102, 19],
   pieces: [
@@ -158,6 +156,8 @@ const STEM: MouldedStem = {
       ],
       material: "crank",
       holes: [
+        // Round in front, under the extension
+        (x, y, z) => Math.max(ROUND - Math.hypot(x, z), y - 13.6, 2 - x),
         box([-27, 35.5, 0], [17, 4.4, 60], 4),
         ...[46.5, 25.5].flatMap((y) =>
           [1, -1].map((s) =>
@@ -206,15 +206,16 @@ const STEM: MouldedStem = {
   ],
   spacer: {
     base: 4,
-    x: [-30, 23],
+    x: [-30, 18.6],
     width: [
       [-31, 8],
       [-26, 14],
-      [-14, 19],
-      [0, 20],
-      [12, 18],
-      [20, 12],
-      [24, 5],
+      [-14, 18.4],
+      [0, 18.8],
+      [9, 16.4],
+      [15, 11.2],
+      [18, 5.4],
+      [19, 1],
     ],
   },
   clamp: {
@@ -226,24 +227,29 @@ const STEM: MouldedStem = {
   },
 };
 
-/** They are inside of the drop bar, but come out of the levers of a flat one */
-function createHoses(
-  m: Materials,
-  g: BikeGeometry,
-  cockpit: Cockpit,
-): THREE.Group {
-  if (cockpit.kind !== "flat") return new THREE.Group();
+/** From the bar to both sides of the foot of the stem, into its cover */
+const createHoses: NonNullable<RoadModel["cables"]> = (
+  m,
+  g,
+  control,
+  cockpit,
+  single,
+) => {
   const fit = stemFit(STEM, USUAL, cockpit);
-  const outlets = barOutlets(cockpit, barCenter(g, fit(STEM.bar)), BAR, USUAL);
-  const [into, below] = [fit([72, 15]), fit([90, -3])];
-  return createStemHoses(
-    m,
-    g,
-    outlets,
-    barCenter(g, into),
-    barCenter(g, below),
-  );
-}
+  const on = (x: number, y: number) => barCenter(g, fit([x, y]));
+  const bar = on(...STEM.bar);
+  return createCoverHoses(m, g, control, single, {
+    outlets: barOutlets(cockpit, bar, BAR, USUAL),
+    bar,
+    holes: { brake: 0.44, shift: 0.92 },
+    reach: 22.6,
+    height: 4.2,
+    solids: [
+      rounded([on(20, 33), on(86, 29)], 17.5),
+      rounded([barCenter(g, [0, 0]), on(0, 40)], ROUND),
+    ],
+  });
+};
 
 /** Merida Scultura Endurance of 2025, gold with black markings */
 export const SCULTURA_MODEL: RoadModel = {
@@ -276,6 +282,6 @@ export const SCULTURA_MODEL: RoadModel = {
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),
   saddlePosition: (rails, g) => clampPosition(rails, g, POST),
-  cables: (m, g, _, cockpit) => createHoses(m, g, cockpit),
+  cables: createHoses,
   braze: true,
 };

@@ -1,6 +1,13 @@
 import * as THREE from "three";
 import { along, type BikeGeometry } from "../../geometry.ts";
-import { type Held, Loom, column, rounded, tubeSolid } from "../housings.ts";
+import {
+  type Held,
+  Loom,
+  clampSolid,
+  column,
+  rounded,
+  tubeSolid,
+} from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import { at, v3 } from "../shapes.ts";
 import type { HalfBar } from "./bars.ts";
@@ -43,6 +50,7 @@ export function addTrackHousings(
   const foot = stemFoot(g, stem);
   const loom = new Loom(group, m, [
     ...[head, seat, top, down, ...seatStays].map(tubeSolid),
+    clampSolid(bar),
     rounded([bar, foot], 17.5),
     rounded([at(g.s), foot], 18.4),
     rounded([at(g.j), at(along(g.j, g.seatAxis, 80))], post + 1),

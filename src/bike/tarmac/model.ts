@@ -208,7 +208,7 @@ export const TARMAC_MODEL: RoadModel = {
   saddle: (m) => createMetalSaddle(m, POWER),
   saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   braze: true,
-  cables: (m, g, _, cockpit) => {
+  cables: (m, g, control, cockpit, single) => {
     const fit = stemFit(STEM, USUAL, cockpit);
     const bar = barCenter(g, fit(STEM.bar));
     return createStemHoses(
@@ -217,6 +217,8 @@ export const TARMAC_MODEL: RoadModel = {
       barOutlets(cockpit, bar, BAR, USUAL),
       barCenter(g, fit([70, 8])),
       barCenter(g, fit([84, -1])),
+      control,
+      single,
     );
   },
 };

@@ -79,11 +79,9 @@ export function addCaliper(
   );
   const swell = splined([0, 0.7], [0.3, 2.3], [0.6, 2.2], [1, 0.2]);
   part.solid(
-    tubeAround(
-      around,
-      (t) => [BRAKE + swell(t), BRAKE + swell(t)],
-      { sides: 20 },
-    ),
+    tubeAround(around, (t) => [BRAKE + swell(t), BRAKE + swell(t)], {
+      sides: 20,
+    }),
     m.rubber,
   );
 }
@@ -95,7 +93,10 @@ function axisAt(
   dir: Point,
   far: number,
 ): THREE.Vector3 {
-  const axes = Array.from({ length: 241 }, (_, i) => tube.point(i / 240, 0).axis);
+  const axes = Array.from(
+    { length: 241 },
+    (_, i) => tube.point(i / 240, 0).axis,
+  );
   const gap = ({ x, y }: THREE.Vector3) =>
     Math.abs((x - axle.x) * dir.x + (y - axle.y) * dir.y - far);
   return axes

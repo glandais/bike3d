@@ -230,16 +230,7 @@ export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
   );
   const mount = stayMount(g);
   return {
-    all: [
-      head,
-      down,
-      topTube,
-      seat,
-      shell,
-      ...stays,
-      ...dropouts,
-      mount,
-    ],
+    all: [head, down, topTube, seat, shell, ...stays, ...dropouts, mount],
     head,
     down,
     top: topTube,

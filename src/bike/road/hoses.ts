@@ -9,40 +9,43 @@ import {
   addGrommet,
   rounded,
 } from "../housings.ts";
+import type { Solid3 } from "../../sim/rod.ts";
 import type { Materials } from "../materials.ts";
-import { barOutlets } from "../road-cockpit.ts";
+import { barOutlets, shifted } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import { at, v3 } from "../shapes.ts";
 import { mergeMeshes } from "../tubes.ts";
 import { COVER, CUSTOM_BAR, handlebarCenter } from "./cockpit.ts";
 
-/** Holes of the cover of the headset, around the spacers: from the front */
-const HOLES = { brake: 0.42, shift: 0.98 };
-
-/** Of the bar above the head tube, on the bike as it is at first */
+/** Of the bar above the head tube, on the custom bike as it is at first */
 const USUAL_HEIGHT = 29;
 
+interface CoverPlace {
+  outlets: ReturnType<typeof barOutlets>;
+  /** Middle of the bar */
+  bar: THREE.Vector3;
+  /** Holes of the cover around the spacers: angles from the front */
+  holes: { brake: number; shift: number };
+  /** From the steerer to these holes, and their height on the head tube */
+  reach: number;
+  height: number;
+  /** Stem and spacers */
+  solids: Solid3[];
+}
+
 /** From the bar to the cover of the headset, under the stem */
-export function createRoadHoses(
+export function createCoverHoses(
   m: Materials,
   g: BikeGeometry,
   control: Control,
-  cockpit: Cockpit,
   single: boolean,
+  { outlets, bar, holes, reach, height: lift, solids }: CoverPlace,
 ): THREE.Group {
   const group = new THREE.Group();
   const top = headTubeTop(g);
-  const bar = at(handlebarCenter(g, cockpit));
-  const { usual } = COCKPITS.road;
-  const outlets = barOutlets(cockpit, bar, CUSTOM_BAR, usual);
   const up = at(g.steerAxis).negate();
   const ahead = at(g.steerNormal);
-  const foot = at(along(top, g.steerAxis, -COVER - cockpit.spacers - 20));
-  const loom = new Loom(group, m, [
-    outlets.solid,
-    rounded([bar, foot], 15.5),
-    rounded([at(top), foot], 19.2),
-  ]);
+  const loom = new Loom(group, m, [...outlets.solids, ...solids]);
 
   const height = bar.clone().sub(at(top)).dot(up);
   /** 1 when the bar is close to the head tube: they come from the front */
@@ -54,7 +57,7 @@ export function createRoadHoses(
       .multiplyScalar(Math.cos(angle))
       .add(v3(0, 0, Math.sin(angle)));
     return {
-      point: at(top).addScaledVector(out, 23.4).addScaledVector(up, 3.4),
+      point: at(top).addScaledVector(out, reach).addScaledVector(up, lift),
       direction: out
         .multiplyScalar(-Math.cos(slope))
         .addScaledVector(up, -Math.sin(slope)),
@@ -80,10 +83,28 @@ export function createRoadHoses(
     });
     addGrommet(group, m, to, radius);
   };
-  for (const side of [1, -1]) {
-    lay(side, HOLES.brake, 1.75, BRAKE);
-    if (control === "cable" && (side > 0 || !single))
-      lay(side, HOLES.shift, 2.35, SHIFT);
-  }
+  for (const side of [1, -1]) lay(side, holes.brake, 1.75, BRAKE);
+  for (const side of shifted(control, single))
+    lay(side, holes.shift, 2.35, SHIFT);
   return mergeMeshes(group);
+}
+
+export function createRoadHoses(
+  m: Materials,
+  g: BikeGeometry,
+  control: Control,
+  cockpit: Cockpit,
+  single: boolean,
+): THREE.Group {
+  const top = headTubeTop(g);
+  const bar = at(handlebarCenter(g, cockpit));
+  const foot = at(along(top, g.steerAxis, -COVER - cockpit.spacers - 20));
+  return createCoverHoses(m, g, control, single, {
+    outlets: barOutlets(cockpit, bar, CUSTOM_BAR, COCKPITS.road.usual),
+    bar,
+    holes: { brake: 0.42, shift: 0.98 },
+    reach: 23.4,
+    height: 3.4,
+    solids: [rounded([bar, foot], 17), rounded([at(top), foot], 20)],
+  });
 }

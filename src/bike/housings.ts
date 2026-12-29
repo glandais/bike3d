@@ -181,6 +181,14 @@ export const barSolid = (
   );
 };
 
+/** Clamp of a stem around the bar, with the heads of its bolts */
+export const clampSolid = (center: THREE.Vector3): Solid3 =>
+  column(center.clone().setZ(-24), center.clone().setZ(24), 26.5);
+
+/** Ring of the mount of the computer, on the right */
+export const mountSolid = (center: THREE.Vector3): Solid3 =>
+  column(center.clone().setZ(26), center.clone().setZ(38), 18.4);
+
 /**
  * Where a housing comes out of the tape of a road bar; angle: around the bar,
  * from the front to the bottom

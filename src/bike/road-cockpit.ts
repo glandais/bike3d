@@ -2,11 +2,21 @@ import * as THREE from "three";
 import type { BarSizes, Cockpit } from "../cockpit.ts";
 import type { BikeGeometry } from "../geometry.ts";
 import { createFlatBar, flatOutlet, flatPoints } from "./flat-bar.ts";
-import { type Held, Loom, barSolid, tapeEnd } from "./housings.ts";
+import {
+  BRAKE,
+  type Held,
+  Loom,
+  SHIFT,
+  barSolid,
+  clampSolid,
+  mountSolid,
+  tapeEnd,
+} from "./housings.ts";
 import { createIntegratedCockpit } from "./integrated.ts";
 import type { Materials } from "./materials.ts";
 import { type BarShape, createHandlebar, fitBar } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
+import type { Control } from "./road-model.ts";
 import { type Controls, HOODS } from "./road/hoods.ts";
 import { at, v3 } from "./shapes.ts";
 import { mergeMeshes } from "./tubes.ts";
@@ -63,9 +73,11 @@ export function barOutlets(
   const flat = cockpit.kind === "flat";
   const shape = flat ? own : fitBar(own, usual, cockpit);
   return {
-    solid: barSolid(center, {
-      points: flat ? flatPoints(cockpit) : shape.points,
-    }),
+    solids: [
+      barSolid(center, { points: flat ? flatPoints(cockpit) : shape.points }),
+      clampSolid(center),
+      mountSolid(center),
+    ],
     /** angle: around a drop bar, see tapeEnd */
     outlet: (side: number, angle: number, shifter = false): Held =>
       flat
@@ -77,30 +89,45 @@ export function barOutlets(
   };
 }
 
+/** Sides whose lever pulls a derailleur, with a cable: right first */
+export const shifted = (control: Control, single: boolean): number[] =>
+  control === "cable" ? (single ? [1] : [1, -1]) : [];
+
 /** From the bar into the stem, close under the bar; into: its place there */
 export function createStemHoses(
   m: Materials,
   g: BikeGeometry,
-  { solid, outlet, lead }: ReturnType<typeof barOutlets>,
+  { solids, outlet, lead }: ReturnType<typeof barOutlets>,
   into: THREE.Vector3,
   below: THREE.Vector3,
+  control: Control,
+  single: boolean,
 ): THREE.Group {
   const group = new THREE.Group();
-  const loom = new Loom(group, m, [solid]);
-  for (const side of [1, -1]) {
-    const from = outlet(side, 1.9);
+  const loom = new Loom(group, m, solids);
+  const lay = (side: number, shifter: boolean) => {
+    const from = outlet(side, shifter ? 2.5 : 1.9, shifter);
+    // Behind the hose of the brake
+    const behind = (p: THREE.Vector3, z: number) =>
+      p
+        .clone()
+        .addScaledVector(at(g.steerNormal), shifter ? -8 : 0)
+        .setZ(side * z);
     loom.lay({
       from,
       to: {
-        point: into.clone().setZ(side * 8),
+        point: behind(into, shifter ? 9 : 8),
         direction: at(g.steerNormal)
           .multiplyScalar(-0.62)
           .addScaledVector(at(g.steerAxis), -0.38)
           .add(v3(0, 0, -0.68 * side))
           .normalize(),
       },
-      route: [...lead(from), below.clone().setZ(side * 38)],
+      route: [...lead(from), behind(below, 38)],
+      radius: shifter ? SHIFT : BRAKE,
     });
-  }
+  };
+  for (const side of [1, -1]) lay(side, false);
+  for (const side of shifted(control, single)) lay(side, true);
   return mergeMeshes(group);
 }

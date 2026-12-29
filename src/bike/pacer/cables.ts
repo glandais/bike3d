@@ -6,7 +6,7 @@ import type { Materials } from "../materials.ts";
 import { addRimBrakes } from "../metal/brakes.ts";
 import { chainStayOf, metalTubes } from "../metal/skins.ts";
 import { fitStem, stemBar, stemFoot } from "../metal/stem.ts";
-import { barOutlets } from "../road-cockpit.ts";
+import { barOutlets, shifted } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import type { Tube } from "../road/blend.ts";
 import type { Port } from "../road/derailleurs.ts";
@@ -102,7 +102,7 @@ export function createCables(
   const stem = fitStem(STEM, cockpit);
   const [bar, foot] = [stemBar(g, stem), stemFoot(g, stem)];
   const { usual } = COCKPITS.pacer;
-  const { solid, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
+  const { solids, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
   const flat = cockpit.kind === "flat";
   const from = (u: number, v: number, z: number) =>
     bar
@@ -114,7 +114,7 @@ export function createCables(
   const loom = new Loom(group, m, [
     ...[head, top, down, seat].map(tubeSolid),
     ...seatStays.map(tubeSolid),
-    solid,
+    ...solids,
     // Stem, spacers and seatpost
     rounded([bar, foot], 18),
     rounded([steerer, foot], 19),
@@ -189,12 +189,13 @@ export function createCables(
     ],
     ferrules: [true, true],
   });
-  if (control !== "cable") return mergeMeshes(group);
+  const sides = shifted(control, single);
+  if (!sides.length) return mergeMeshes(group);
 
   // Derailleurs: each one goes around the front of the head tube and back
   const stop = down.length - 86;
   const guide = (side: number) => at(g.bb).add(v3(-2, -23.5, side * 7));
-  for (const side of single ? [1] : [1, -1]) {
+  for (const side of sides) {
     const angle = side > 0 ? -0.35 : Math.PI + 0.35;
     const place = beside(down, stop, angle);
     const dir = heading(down, stop);
