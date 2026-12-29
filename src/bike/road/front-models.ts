@@ -1,11 +1,18 @@
 import * as THREE from "three";
-import type { Point } from "../../geometry.ts";
 import { FRONT_CAGE } from "../../sim/road/drive.ts";
 import { turn as rotated } from "../../sim/road/mechanism.ts";
-import type { RearModel } from "../../sim/road/parts.ts";
+import type { RearModel, RoadParts } from "../../sim/road/parts.ts";
 import type { Materials } from "../materials.ts";
 import { barrel, box, carve, melt, pill, sculpt, slab } from "../sculpt.ts";
-import { Part, addSocketHead, disc, keep, rod, v3 } from "../shapes.ts";
+import {
+  Part,
+  addSocketHead,
+  disc,
+  keep,
+  rod,
+  rodMatrix,
+  v3,
+} from "../shapes.ts";
 import { addBolt, common, inlay, outerFace } from "./forging.ts";
 import {
   type FrontLook,
@@ -18,13 +25,16 @@ import {
   bounds,
   facet,
   flared,
+  hanger,
   lowered,
   outline,
   rooms,
   sheet,
   text,
 } from "./front-parts.ts";
+import { DI2_FRONT } from "./front-di2.ts";
 import { DURA_FRONT } from "./front-shimano.ts";
+import { TIAGRA_FRONT } from "./front-tiagra.ts";
 import { CAMPAGNOLO, SRAM } from "./front-shapes.ts";
 
 const { smoothstep } = THREE.MathUtils;
@@ -377,6 +387,13 @@ const LOOKS: Partial<Record<RearModel, FrontLook>> = {
   "record-13": campagnolo(false),
 };
 
+const frontLook = ({ derailleur, control }: RoadParts): FrontLook =>
+  derailleur === "shimano"
+    ? control === "cable"
+      ? TIAGRA_FRONT
+      : DI2_FRONT
+    : (LOOKS[derailleur] ?? sram(false));
+
 /** The cage follows the ring: longer in angle around a smaller one */
 function bend(part: Part, radius: number, toward: number): void {
   part.updateMatrixWorld(true);
@@ -402,35 +419,35 @@ function bend(part: Part, radius: number, toward: number): void {
 /** Front derailleur with its own shapes, relative to the bottom bracket */
 export class ModelFront extends Part {
   /** Where the body is held */
-  readonly mount: Point;
+  readonly mount: THREE.Vector3;
+  /** Half height of the plate behind the body */
+  readonly plate: number;
   private readonly cage = new Part();
   private readonly links: Part[];
   private readonly length: number;
   private readonly middle: number;
   private readonly clamp?: THREE.Vector3;
+  /** Where the cable comes from */
+  readonly exit?: THREE.Vector3;
 
   /** radius: of the cage around the big ring; middle: z of the body */
-  constructor(
-    m: Materials,
-    model: RearModel,
-    radius: number,
-    width: number,
-    middle: number,
-  ) {
+  constructor(m: Materials, parts: RoadParts, radius: number, middle: number) {
     super();
     this.middle = middle;
-    const look = LOOKS[model] ?? sram(false);
-    const { toward, lean, high } = look;
+    const look = frontLook(parts);
+    const { toward, lean, high, spread = SPREAD } = look;
+    const { width } = parts.chain;
     const away = radius - RADIUS;
     const shift = v3(away * Math.cos(toward), away * Math.sin(toward), middle);
     const same = (name: string, create: () => Part) =>
-      keep(`front ${model} ${name}`, create);
+      keep(`front ${parts.derailleur} ${parts.control} ${name}`, create);
     this.rotation.z = lean;
     const body = same("body", () => look.body(m));
     body.position.copy(shift);
     this.add(body);
-    this.links = [SPREAD, -SPREAD].map((z, i) => {
-      const link = same(`link ${i}`, () => look.link(m, i));
+    this.links = [spread, -spread].map((z, i) => {
+      const link = new Part();
+      link.add(same(`link ${i}`, () => look.link(m, i)));
       link.position
         .copy(shift)
         .add(v3(0, high - (i ? (look.drop ?? 0) : 0), z));
@@ -438,6 +455,7 @@ export class ModelFront extends Part {
       return link;
     });
     if (look.clamp) this.clamp = v3(...look.clamp);
+    if (look.exit) this.exit = v3(...look.exit);
     this.length = high - look.low;
     this.cage.add(
       same(`cage ${radius} ${width}`, () => {
@@ -447,10 +465,12 @@ export class ModelFront extends Part {
       }),
     );
     this.add(this.cage);
-    this.mount = rotated(
-      { x: look.mount.x + shift.x, y: look.mount.y + shift.y },
-      lean,
-    );
+    const { mount, plate = 8.5 } = look;
+    this.plate = plate;
+    const { x, y } = mount
+      ? rotated({ x: mount.x + shift.x, y: mount.y + shift.y }, lean)
+      : hanger(radius);
+    this.mount = v3(x, y, middle - (mount ? 11 : 6));
   }
 
   /** What move() moves */
@@ -463,6 +483,18 @@ export class ModelFront extends Part {
     this.cage.position.z = z;
     const swing = Math.asin((z + INWARDS - this.middle) / this.length);
     for (const link of this.links) link.rotation.x = -swing;
+  }
+
+  /** wire: held by the outer link, and stretched from this point */
+  stretch(wire: THREE.Mesh, start: THREE.Vector3): void {
+    const end = this.cableEnd();
+    if (!end) return;
+    const [link] = this.links;
+    if (wire.parent !== link) link.add(wire);
+    wire.matrix
+      .multiplyMatrices(this.matrix, link.matrix)
+      .invert()
+      .multiply(rodMatrix(start, end, 0.7));
   }
 
   /** End of the cable, which moves with the outer link */

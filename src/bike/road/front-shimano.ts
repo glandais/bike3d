@@ -1,15 +1,6 @@
 import * as THREE from "three";
 import { barrel, box, carve, melt, pill, sculpt, slab } from "../sculpt.ts";
-import {
-  Part,
-  addSocketHead,
-  curveThrough,
-  disc,
-  ellipse,
-  rod,
-  sweep,
-  v3,
-} from "../shapes.ts";
+import { Part, addSocketHead, disc, rod, v3 } from "../shapes.ts";
 import type { Outline } from "./derailleur-shapes.ts";
 import { addBolt, common, curved } from "./forging.ts";
 import {
@@ -17,6 +8,7 @@ import {
   INWARDS,
   RADIUS,
   SPREAD,
+  addCoil,
   addPin,
   along,
   bounds,
@@ -310,21 +302,7 @@ export const DURA_FRONT: FrontLook = {
     // Spring around the lower pivot of the inner link
     cage.solid(rod(v3(-18, low, z), v3(5, low, z), 1.6), m.steel);
     cage.solid(rod(v3(4.4, low, z), v3(5.4, low, z), 4), m.steel);
-    const turns = 6;
-    const coil = curveThrough(
-      Array.from({ length: turns * 12 + 1 }, (_, n) => {
-        const a = (n * Math.PI) / 6;
-        return v3(
-          -3.6 + (7.4 * n) / (turns * 12),
-          low + 3.7 * Math.cos(a),
-          z + 3.7 * Math.sin(a),
-        );
-      }),
-    );
-    cage.solid(
-      sweep(coil, { section: ellipse(0.62), segments: 200, radial: 8 }),
-      m.steel,
-    );
+    addCoil(cage, [-3.6, 3.8], low, z, m.steel);
     cage.solid(
       rod(v3(3.6, low - 2, z + 3.2), v3(3.2, low - 9, -side - 1), 0.62),
       m.steel,

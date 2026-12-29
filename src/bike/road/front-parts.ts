@@ -2,9 +2,19 @@ import * as THREE from "three";
 import type { Point } from "../../geometry.ts";
 import { turn as rotated } from "../../sim/road/mechanism.ts";
 import { decal } from "../decals.ts";
+import { FRONT_CAGE_X } from "../../sim/road/drive.ts";
 import type { Materials } from "../materials.ts";
-import { type Solid, barrel, polygonField } from "../sculpt.ts";
-import { type Part, addSocketHead, rod, v3 } from "../shapes.ts";
+import { type Solid, barrel, polygonField, slab } from "../sculpt.ts";
+import {
+  type Field,
+  type Part,
+  addSocketHead,
+  curveThrough,
+  ellipse,
+  rod,
+  sweep,
+  v3,
+} from "../shapes.ts";
 import type { Outline } from "./derailleur-shapes.ts";
 import { under } from "./forging.ts";
 
@@ -16,10 +26,21 @@ const { smoothstep } = THREE.MathUtils;
 export const RADIUS = 107;
 /** Pivots of the links, on each side of the middle of the parallelogram */
 export const SPREAD = 6;
+/** The same on the ones of Shimano, which are wider */
+export const WIDE = 9;
 /** The parallelogram is inside of the cage */
 export const INWARDS = -9;
 
 export type Span = [number, number];
+
+/** Hanger of the frames, by radius of the cage: above the guided chain */
+export function hanger(radius: number): Point {
+  const a = Math.acos(-FRONT_CAGE_X / radius) + 0.02;
+  return {
+    x: (radius + 25) * Math.cos(a) + 2,
+    y: (radius + 25) * Math.sin(a) + 24,
+  };
+}
 
 export interface FrontLook {
   /** The derailleur leans back with the seat tube */
@@ -31,8 +52,12 @@ export interface FrontLook {
   low: number;
   /** The pivots of the inner link are lower by that */
   drop?: number;
-  /** Where the body is held, before it leans */
-  mount: Point;
+  /** From the middle of the parallelogram to the pivots, SPREAD by default */
+  spread?: number;
+  /** Where the body is held, before it leans; where a hanger is by default */
+  mount?: Point;
+  /** Half height of the plate which holds the body from behind */
+  plate?: number;
   /** z: from the middle of the parallelogram */
   body(m: Materials): Part;
   /** Links from their high pivot: the outer one, and the inner one */
@@ -43,6 +68,8 @@ export interface FrontLook {
   cage(m: Materials, side: number): Part;
   /** Where the cable is held, on the outer link from its high pivot */
   clamp?: [number, number, number];
+  /** Where the cable comes out of the frame, from the bottom bracket */
+  exit?: [number, number, number];
 }
 
 export const outline = (points: Outline, r = 1.5) => polygonField(points, r);
@@ -77,7 +104,15 @@ export function sheet(
   face: (x: number, y: number) => number,
   thickness: number,
 ): Solid {
-  const edge = polygonField(points, 1.2);
+  return panel(polygonField(points, 1.2), face, thickness);
+}
+
+/** The same, from the inside of its outline */
+export function panel(
+  edge: Field,
+  face: (x: number, y: number) => number,
+  thickness: number,
+): Solid {
   const half = thickness / 2;
   const r = 0.6;
   return (x, y, z) => {
@@ -99,7 +134,8 @@ export function rooms(look: FrontLook, end: "high" | "low"): Solid[] {
   const pivot = end === "high" ? 0 : look.low - look.high;
   const z0 = end === "high" ? 0 : INWARDS;
   return look.links.map((link, i) => {
-    const middle = z0 + (i ? -SPREAD : SPREAD);
+    const { spread = SPREAD } = look;
+    const middle = z0 + (i ? -spread : spread);
     return (x, y, z) => {
       const [dy, dz] = [y - look[end] + (i ? (look.drop ?? 0) : 0), z - middle];
       // The nearest position of the link: right below or above its pivot
@@ -125,6 +161,39 @@ export const along = (
   edge = 0.8,
 ) => barrel([a, y, z], [b, y, z], r, edge);
 
+/** Wire wound around a pivot along x, between two places */
+export function addCoil(
+  part: Part,
+  [a, b]: Span,
+  y: number,
+  z: number,
+  metal: THREE.Material,
+  { radius = 3.7, turns = 6 } = {},
+) {
+  const points = Array.from({ length: turns * 12 + 1 }, (_, n) => {
+    const angle = (n * Math.PI) / 6;
+    return v3(
+      a + ((b - a) * n) / (turns * 12),
+      y + radius * Math.cos(angle),
+      z + radius * Math.sin(angle),
+    );
+  });
+  part.solid(
+    sweep(curveThrough(points), {
+      section: ellipse(0.62),
+      segments: 200,
+      radial: 8,
+    }),
+    metal,
+  );
+}
+
+/** Ear of a pivot, bent out of a plate: its outline is seen along x */
+export function ear(points: Outline, x0: number, x1: number): Solid {
+  const flat = slab(polygonField(points, 0.8), x0, x1, 0.6);
+  return (x, y, z) => flat(z, y, x);
+}
+
 /** Pin through the parts, with a head at each end */
 export function addPin(
   part: Part,
@@ -137,6 +206,24 @@ export function addPin(
   part.solid(rod(v3(a, y, z), v3(b, y, z), 1.7), metal);
   addSocketHead(part, v3(b, y, z), v3(1, 0, 0), [2.8, 1.8], [metal, pit]);
   part.solid(rod(v3(a - 1.4, y, z), v3(a, y, z), 2.8), metal);
+}
+
+/** The same with plain riveted heads */
+export function addRivet(
+  part: Part,
+  [a, b]: Span,
+  y: number,
+  z: number,
+  metal: THREE.Material,
+) {
+  part.solid(rod(v3(a, y, z), v3(b, y, z), 1.7), metal);
+  for (const [x, out] of [
+    [a, -1],
+    [b, 1],
+  ]) {
+    part.solid(rod(v3(x, y, z), v3(x + 1.1 * out, y, z), 2.8), metal);
+    part.solid(rod(v3(x, y, z), v3(x + 1.6 * out, y, z), 2.1), metal);
+  }
 }
 
 export const text = (
