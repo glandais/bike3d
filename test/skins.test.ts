@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as THREE from "three";
+import { skinsOf } from "../src/bike/skins.ts";
+import type { Surface } from "../src/bike/road/blend.ts";
+import { computeGeometry } from "../src/geometry.ts";
+import { PRESETS } from "../src/presets.ts";
+
+/**
+ * Edges of the mesh which no other triangle goes beyond: holes in the skin.
+ * Its two meshes, along the tubes and through the junctions, overlap.
+ */
+function findHoles({ positions, index }: Surface): THREE.Vector3[] {
+  const SIZE = 4;
+  const at = (i: number) => new THREE.Vector3().fromArray(positions, 3 * i);
+  const place = (p: THREE.Vector3) =>
+    [p.x, p.y, p.z].map((v) => Math.round(v * 1e3)).join();
+  const names = Array.from({ length: positions.length / 3 }, (_, i) =>
+    place(at(i)),
+  );
+  const cells = new Map<string, THREE.Triangle[]>();
+  const edges = new Map<
+    string,
+    {
+      count: number;
+      from: THREE.Vector3;
+      to: THREE.Vector3;
+      out: THREE.Vector3;
+    }
+  >();
+  const box = new THREE.Box3();
+  for (let i = 0; i < index.length; i += 3) {
+    const ids = [index[i], index[i + 1], index[i + 2]];
+    const corners = ids.map(at);
+    const triangle = new THREE.Triangle(corners[0], corners[1], corners[2]);
+    if (triangle.getArea() < 1e-5) continue;
+    box.setFromPoints(corners).expandByScalar(0.3);
+    const [from, to] = [box.min, box.max].map((v) =>
+      v.toArray().map((c) => Math.floor(c / SIZE)),
+    );
+    for (let x = from[0]; x <= to[0]; x++) {
+      for (let y = from[1]; y <= to[1]; y++) {
+        for (let z = from[2]; z <= to[2]; z++) {
+          const key = [x, y, z].join();
+          const cell = cells.get(key);
+          if (cell) cell.push(triangle);
+          else cells.set(key, [triangle]);
+        }
+      }
+    }
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [ids[k], ids[(k + 1) % 3]];
+      const key = [names[a], names[b]].sort().join("/");
+      const known = edges.get(key);
+      if (known) {
+        known.count++;
+        continue;
+      }
+      const [p, q] = [corners[k], corners[(k + 1) % 3]];
+      const along = q.clone().sub(p).normalize();
+      const out = p.clone().sub(corners[(k + 2) % 3]);
+      out.addScaledVector(along, -out.dot(along)).normalize();
+      edges.set(key, { count: 1, from: p, to: q, out });
+    }
+  }
+  const closest = new THREE.Vector3();
+  const isCovered = (p: THREE.Vector3) =>
+    cells
+      .get([p.x, p.y, p.z].map((c) => Math.floor(c / SIZE)).join())
+      ?.some((t) => t.closestPointToPoint(p, closest).distanceTo(p) < 0.25);
+  return [...edges.values()].flatMap(({ count, from, to, out }) => {
+    if (count > 1) return [];
+    const steps = Math.ceil(from.distanceTo(to));
+    return Array.from({ length: steps }, (_, i) =>
+      from
+        .clone()
+        .lerp(to, (i + 0.5) / steps)
+        .addScaledVector(out, 0.4),
+    ).filter((p) => !isCovered(p));
+  });
+}
+
+// Not the surfaces with an open end hidden by another part
+const CLOSED: [name: string, ...surfaces: ("frame" | "fork")[]][] = [
+  ["Specialized Langster", "frame", "fork"],
+  ["Merida Scultura Endurance", "frame"],
+  ["BMC Teammachine SLR", "frame", "fork"],
+  ["All-City Big Block", "fork"],
+  ["Surly Steamroller", "fork"],
+  ["Surly Pacer", "fork"],
+];
+for (const [name, ...surfaces] of CLOSED) {
+  test(`the paint of the ${name} has no hole`, () => {
+    const { model, params } = PRESETS.find((p) => p.name === name)!;
+    if (!model || model === "custom") throw new Error("No frame");
+    const geometry = computeGeometry(params);
+    const skins = skinsOf({ model, geometry, travel: 0 });
+    for (const surface of surfaces) {
+      const holes = findHoles(skins[surface]);
+      assert.deepEqual(
+        holes.map((p) => p.toArray().map(Math.round)),
+        [],
+      );
+    }
+  });
+}

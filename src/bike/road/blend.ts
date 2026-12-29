@@ -293,11 +293,20 @@ class Skin {
     this.ends = tubes.flatMap((tube) =>
       [0, 1]
         .filter((end) => !tube.open[end])
-        .map((t) => tube.point(t, 0).axis)
-        .filter(({ x, y, z }) =>
-          tubes.every((o) => o === tube || o.distance(x, y, z) > -2),
-        )
-        .map((center) => ({ center, radius: 1.42 * tube.halfSize + 6 })),
+        .filter((t) => {
+          // Even a part of its edge
+          const { axis } = tube.point(t, 0);
+          const edge = Array.from({ length: 12 }, (_, i) =>
+            axis.clone().add(tube.point(t, (i * Math.PI) / 6).out),
+          );
+          return [axis, ...edge].some(({ x, y, z }) =>
+            tubes.every((o) => o === tube || o.distance(x, y, z) > -2),
+          );
+        })
+        .map((t) => ({
+          center: tube.point(t, 0).axis,
+          radius: 1.42 * tube.halfSize + 6,
+        })),
     );
   }
 
@@ -504,16 +513,19 @@ export function blend(
     }
   };
 
+  const p = new THREE.Vector3();
   for (const tube of tubes) {
     const { radial } = tube;
     const rings = getRings(tube, tubes);
+    const points: THREE.Vector3[] = [];
     // -1: not on the skin, or in a junction
     const vertices = rings.flatMap((t) =>
       Array.from({ length: radial }, (_, j) => {
         const { axis, out } = tube.point(t, tube.angle(j));
         const p = axis.add(out);
+        points.push(p);
         const d = skin.distance(p.x, p.y, p.z);
-        if (!skin.isJunction(p, d) && d > -0.05) return add(p);
+        if (!skin.isJunction(p, d) && Math.abs(d) < 0.05) return add(p);
         if (Math.abs(d) < CELL) reach(p, 0);
         return -1;
       }),
@@ -524,10 +536,19 @@ export function blend(
         index.push(...v);
         return;
       }
-      // The other mesh has to cover it
-      for (const i of v) {
-        if (i < 0) continue;
-        reach(new THREE.Vector3().fromArray(positions, 3 * i), MARGIN - 1);
+      if (Math.max(...v) < 0) return;
+      // The other mesh has to cover it, its middle too when it is large
+      const [a, b, c] = corners.map((i) => points[i]);
+      const size = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
+      const steps = Math.ceil(size / CELL);
+      for (let i = 0; i <= steps; i++) {
+        for (let j = 0; j <= steps - i; j++) {
+          p.set(0, 0, 0)
+            .addScaledVector(a, i / steps)
+            .addScaledVector(b, j / steps)
+            .addScaledVector(c, 1 - (i + j) / steps);
+          reach(p, MARGIN - 1);
+        }
       }
     };
     for (let i = 0; i < (rings.length - 1) * radial; i += radial) {
@@ -558,7 +579,6 @@ export function blend(
     { cell: Cell; vertex: number; margin: number }
   >();
   const empty = new Set<number>();
-  const p = new THREE.Vector3();
   for (let n = 0; n < queue.length; n++) {
     const { cell, margin } = queue[n];
     const [x, y, z] = cell;
