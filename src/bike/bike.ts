@@ -21,7 +21,7 @@ import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
 import type { Mechanism } from "../sim/road/mechanism.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
-import { CHAIN_WIDTH, ChainView } from "./chain.ts";
+import { type ChainKind, ChainView } from "./chain.ts";
 import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
 import { MotionBlur } from "./motion.ts";
@@ -276,8 +276,12 @@ export class Bike extends THREE.Group {
   private readonly pedals = [new Slot(), new Slot()];
   private readonly rearDerailleur = new Slot<RearDerailleurView | null>();
   private readonly frontDerailleur = new Slot<FrontDerailleurView | null>();
-  private readonly chain = new ChainView(this.materials);
-  private readonly flatTopChain = new ChainView(this.materials, true);
+  /** Only the one of the drivetrain is visible */
+  private readonly chains: Record<ChainKind, ChainView> = {
+    track: new ChainView(this.materials, "track"),
+    flatTop: new ChainView(this.materials, "flatTop"),
+    road: new ChainView(this.materials, "road"),
+  };
   private readonly skeleton = new THREE.LineSegments(
     new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial({ color: "#ff2d55", depthTest: false }),
@@ -305,8 +309,7 @@ export class Bike extends THREE.Group {
       ...this.pedals,
       this.rearDerailleur,
       this.frontDerailleur,
-      this.chain.group,
-      this.flatTopChain.group,
+      ...Object.values(this.chains).map(({ group }) => group),
       this.skeleton,
     );
     this.skeleton.renderOrder = 1;
@@ -450,8 +453,7 @@ export class Bike extends THREE.Group {
       ...this.pedals,
       this.rearDerailleur,
       this.frontDerailleur,
-      this.chain.group,
-      this.flatTopChain.group,
+      ...Object.values(this.chains).map(({ group }) => group),
     ];
     const joints = new Set<THREE.Object3D>([
       ...(this.rearDerailleur.extra?.joints ?? []),
@@ -737,8 +739,7 @@ export class Bike extends THREE.Group {
         ...this.pedals,
         this.rearDerailleur,
         this.frontDerailleur,
-        this.chain.group,
-        this.flatTopChain.group,
+        ...Object.values(this.chains).map(({ group }) => group),
       ].flatMap((o) => solidsOf("DRIVETRAIN", o)),
     ];
   }
@@ -762,8 +763,9 @@ export class Bike extends THREE.Group {
       ["Left pedal", this.pedals[1]],
       ["Rear derailleur", this.rearDerailleur],
       ["Front derailleur", this.frontDerailleur],
-      ["Chain", this.chain.group],
-      ["Flat top chain", this.flatTopChain.group],
+      ["Chain", this.chains.track.group],
+      ["Flat top chain", this.chains.flatTop.group],
+      ["Road chain", this.chains.road.group],
     ];
     return modelOf(
       name,
@@ -852,11 +854,11 @@ export class Bike extends THREE.Group {
     this.previousPose = pose;
 
     const { width, flatTop } = spec.parts.chain;
-    const flat = style === "road" && flatTop;
-    this.chain.group.visible = !flat;
-    this.flatTopChain.group.visible = flat;
-    (flat ? this.flatTopChain : this.chain).update(pose, {
-      narrow: style === "road" ? width / CHAIN_WIDTH : 1,
+    const kind = style === "track" ? "track" : flatTop ? "flatTop" : "road";
+    for (const [name, { group }] of Object.entries(this.chains))
+      group.visible = name === kind;
+    this.chains[kind].update(pose, {
+      width: style === "road" ? width : undefined,
       colored: display.debug,
       marked: display.marked || display.debug,
     });
