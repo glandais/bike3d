@@ -10,8 +10,15 @@ import {
   fitBar,
 } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
-import { barrel, box, carve, melt, sculpt } from "./sculpt.ts";
-import { Part, addSocketHead, at, splined, v3 } from "./shapes.ts";
+import { type Solid, barrel, box, carve, melt, sculpt } from "./sculpt.ts";
+import {
+  Part,
+  addSocketHead,
+  at,
+  curveThrough,
+  splined,
+  v3,
+} from "./shapes.ts";
 import { decal } from "./decals.ts";
 
 /* Stem and bar in one piece of carbon: the hoses are inside of it */
@@ -56,7 +63,37 @@ const RADIUS = 18.4;
 const BACK = 22.5;
 /** Half heights and half widths of the stem, at the steerer and at the bar */
 const FOOT: [number, number] = [14, 17];
-const FACE: [number, number] = [10.5, 23];
+const FACE: [number, number] = [8.6, 23];
+
+/** Where the bar comes out of the stem, on both sides */
+const MIDDLE = 64;
+
+/**
+ * Middle of the bar in the stem: the same section, whose flat tops stay level
+ * when the stem goes up. It ends inside the bar, without a step.
+ */
+function middle({ points, bare, taped }: BarShape, slope: number): Solid {
+  const curve = curveThrough(points.map((p) => v3(...p)));
+  const length = curve.getLength();
+  const sections = Array.from({ length: MIDDLE + 2 }, (_, z) => {
+    const t = z / length / (taped + 0.02);
+    const over = 0.4 - 2 * THREE.MathUtils.smoothstep(z, 40, MIDDLE - 4);
+    return [bare[0](t) + over, bare[1](t) + over];
+  });
+  const [sin, cos] = [Math.sin(slope), Math.cos(slope)];
+  return (x, y, z) => {
+    const far = Math.abs(z);
+    const i = Math.min(Math.floor(far), MIDDLE);
+    const [a, b] = [0, 1].map((n) =>
+      THREE.MathUtils.lerp(sections[i][n], sections[i + 1][n], far - i),
+    );
+    const [u, v] = [x * cos - y * sin, x * sin + y * cos];
+    const k = Math.hypot(u / a, v / b);
+    const slant = Math.hypot(u / a ** 2, v / b ** 2);
+    const side = k < 0.2 ? -0.8 * b : (k * (k - 1)) / slant;
+    return Math.max(side, far - MIDDLE + 1);
+  };
+}
 
 interface Place {
   /** Top of the head tube, and height above it where the spacers start */
@@ -85,6 +122,7 @@ export function createIntegratedCockpit(
     .addScaledVector(up, base + stack + HALF)
     .addScaledVector(v3(Math.cos(slope), Math.sin(slope)), length);
 
+  const shape = fitBar(BAR, INTEGRATED_SIZES, cockpit);
   const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
   const on = (d: number, back = 0): [number, number] => [
     -length - d * sin - back * cos,
@@ -101,10 +139,9 @@ export function createIntegratedCockpit(
         melt(
           10,
           barrel([...on(-HALF), 0], [...on(HALF), 0], RADIUS, 2),
-          tapered(FOOT, FACE, 8)(-length, -4),
+          tapered(FOOT, FACE, 8)(-length, -12),
         ),
-        // Middle of the bar, which goes on beside it
-        box([0, 0, 0], [19.5, 9.4, 56], 9),
+        middle(shape, slope),
       ),
       ...backs.map(([x, y]) => barrel([x, y, -10], [x, y, 10], 5.4, 1.2)),
     ),
@@ -115,7 +152,7 @@ export function createIntegratedCockpit(
   stem.position.copy(center);
   stem.rotation.z = slope;
   stem.solid(
-    sculpt(body, [-length - 38, -30, -62, 26, 30, 62], 1.1),
+    sculpt(body, [-length - 38, -30, -MIDDLE, 26, 30, MIDDLE], 1.1),
     m.bareCarbon,
   );
   for (const [x, y] of backs) {
@@ -129,7 +166,8 @@ export function createIntegratedCockpit(
       );
     }
   }
-  for (const side of [1, -1]) {
+  // A short stem has no room for its name
+  for (const side of length < 88 ? [] : [1, -1]) {
     stem.add(
       decal(
         "BIKE3D",
@@ -138,16 +176,15 @@ export function createIntegratedCockpit(
           const t = (u + length) / (length - 4);
           return v3(u, y, side * (FOOT[1] + t * (FACE[1] - FOOT[1]) + 0.35));
         },
-        { height: 7, color: "#a9acb0", font: "italic 800 $px sans-serif" },
+        {
+          height: Math.min(7, 0.066 * length),
+          color: "#a9acb0",
+          font: "italic 800 $px sans-serif",
+        },
       ),
     );
   }
-  const bar = createHandlebar(
-    m,
-    gps ?? null,
-    fitBar(BAR, INTEGRATED_SIZES, cockpit),
-    hood,
-  );
+  const bar = createHandlebar(m, gps ?? null, shape, hood);
   bar.position.copy(center);
   group.add(stem, bar);
   if (spacers) addSpacers(group, m, top, up, [base, base + stack]);
