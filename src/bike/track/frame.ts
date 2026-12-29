@@ -582,7 +582,8 @@ function addMainTriangle(
     forward,
     {
       radius: [TUBE_RADIUS, TUBE_RADIUS],
-      edge: slanted(22, 26),
+      // Its point is seen below the lug of the top tube
+      edge: slanted(22, 38),
     },
   );
   const ear = (z0: number, z1: number, r: number, m: THREE.Material) =>
