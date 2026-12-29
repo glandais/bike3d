@@ -72,12 +72,13 @@ export function barOutlets(
 ) {
   const flat = cockpit.kind === "flat";
   const shape = flat ? own : fitBar(own, usual, cockpit);
+  const bar = barSolid(center, {
+    points: flat ? flatPoints(cockpit) : shape.points,
+  });
   return {
-    solids: [
-      barSolid(center, { points: flat ? flatPoints(cockpit) : shape.points }),
-      clampSolid(center),
-      mountSolid(center),
-    ],
+    solids: [bar, clampSolid(center), mountSolid(center)],
+    /** For the hoses which go in the stem, close under its clamp */
+    bare: [bar, mountSolid(center)],
     /** angle: around a drop bar, see tapeEnd */
     outlet: (side: number, angle: number, shifter = false): Held =>
       flat
@@ -97,14 +98,14 @@ export const shifted = (control: Control, single: boolean): number[] =>
 export function createStemHoses(
   m: Materials,
   g: BikeGeometry,
-  { solids, outlet, lead }: ReturnType<typeof barOutlets>,
+  { bare, outlet, lead }: ReturnType<typeof barOutlets>,
   into: THREE.Vector3,
   below: THREE.Vector3,
   control: Control,
   single: boolean,
 ): THREE.Group {
   const group = new THREE.Group();
-  const loom = new Loom(group, m, solids);
+  const loom = new Loom(group, m, bare);
   const lay = (side: number, shifter: boolean) => {
     const from = outlet(side, shifter ? 2.5 : 1.9, shifter);
     // Behind the hose of the brake
