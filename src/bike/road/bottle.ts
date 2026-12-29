@@ -18,6 +18,8 @@ import {
 
 export const BOTTLE_RADIUS = 36.5;
 export const BOTTLE_HEIGHT = 196;
+/** From the axis of the bottle to the back of its cage, on the tube */
+export const CAGE_BACK = BOTTLE_RADIUS + 4.4;
 
 /** Bends a flat part around the bottle: x along the circle, z outwards */
 function wrap(geometry: THREE.BufferGeometry, radius: number) {

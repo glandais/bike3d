@@ -22,7 +22,12 @@ import {
   keep,
 } from "../shapes.ts";
 import type { Surface, Tube } from "./blend.ts";
-import { BOTTLE_HEIGHT, BOTTLE_RADIUS, createBottle } from "./bottle.ts";
+import {
+  BOTTLE_HEIGHT,
+  BOTTLE_RADIUS,
+  CAGE_BACK,
+  createBottle,
+} from "./bottle.ts";
 import { type CaliperName, addCaliper } from "./calipers.ts";
 import { FRONT_ROTOR_Z, REAR_ROTOR_Z } from "./rotors.ts";
 import { LATERAL, forkTubes, frameTubes, toGeometry, unit } from "./skins.ts";
@@ -152,7 +157,11 @@ function addBottle(
   const normal = { x: -dir.y, y: dir.x };
   const start = 128;
   const [radius, height] = [BOTTLE_RADIUS, BOTTLE_HEIGHT];
-  const axis = 25 + 5 + radius;
+  // Its cage is tight on the tube, all along its spine
+  const tall = [0, 60, 118].map((d) =>
+    down.point((start + d) / down.length, Math.PI / 2).out.length(),
+  );
+  const axis = Math.min(...tall) + CAGE_BACK - 0.2;
   // Only when it fits under the top tube
   const corner = along(along(g.bb, dir, start + height), normal, axis + radius);
   const topDir = unit(topStart, topEnd);
