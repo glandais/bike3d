@@ -133,7 +133,8 @@ export function addTrackHousings(
       rear.cable.clone().addScaledVector(rear.entry, 50),
     ],
   });
-  loom.draw([...lead, ...straight.slice(1), ...tail.slice(1)], {
+  const before = right.hidden ? [right.hidden] : [];
+  loom.draw([...before, ...lead, ...straight.slice(1), ...tail.slice(1)], {
     ferrules: [ferrule, true],
   });
 }

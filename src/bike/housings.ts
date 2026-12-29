@@ -18,6 +18,8 @@ const TIGHT = 28;
 export interface Held {
   point: THREE.Vector3;
   direction: THREE.Vector3;
+  /** Where it starts before this place, out of sight */
+  hidden?: THREE.Vector3;
 }
 
 const held = ({ point, direction }: Held) => ({
@@ -158,7 +160,8 @@ export class Loom {
 
   lay(options: Bend & Drawn): THREE.Vector3[] {
     const points = this.bend(options);
-    this.draw(points, options);
+    const { hidden } = options.from;
+    this.draw(hidden ? [hidden, ...points] : points, options);
     return points;
   }
 }
@@ -203,13 +206,16 @@ export function tapeEnd(
   const direction = bar.getTangentAt(taped).negate();
   const out = v3(Math.cos(angle), -Math.sin(angle));
   out.addScaledVector(direction, -out.dot(direction)).normalize();
+  const from = (radius: number, d: number) =>
+    bar
+      .getPointAt(taped)
+      .addScaledVector(out, radius)
+      .addScaledVector(direction, d)
+      .add(center);
   // It comes from under the tape, and leaves it on its surface
   return {
-    point: bar
-      .getPointAt(taped)
-      .addScaledVector(out, 15.6)
-      .addScaledVector(direction, 2)
-      .add(center),
+    point: from(15.6, 2),
+    hidden: from(11.5, -7),
     direction: direction.addScaledVector(out, 0.24).normalize(),
   };
 }
