@@ -152,9 +152,10 @@ export class Studio {
     this.key.shadow.autoUpdate = again;
   }
 
-  /** Where the wheels touch the floor */
-  stand(stance: Stance): void {
+  /** Where the wheels touch the floor; box: around the bike */
+  stand(stance: Stance, box: THREE.Box3): void {
     this.floor.stand(stance);
+    this.floor.cover(box);
   }
 
   showWheels(shown: boolean): void {

@@ -5,6 +5,7 @@ import { HIDDEN } from "../src/bike/occlusion.ts";
 import {
   Merged,
   canMerge,
+  isThin,
   merge,
   mergeable,
   rigidParts,
@@ -142,4 +143,45 @@ test("a stand-in is not a part of the bike", () => {
   assert.ok(node.children[2] instanceof Merged);
   assert.equal(solidsOf("FRAME", node).length, 2);
   assert.equal(rigidParts(node, new Set())[0].meshes.length, 2);
+});
+
+test("the drawings of a material are printed at once, in the same order", () => {
+  const [ink, other] = [0, 1].map(
+    () => new THREE.MeshStandardMaterial({ transparent: true }),
+  );
+  const print = (x: number, order: number, of = ink) => {
+    const mesh = box(x, of);
+    mesh.renderOrder = order;
+    return mesh;
+  };
+  const [a, between, b, over] = [
+    print(0, 1),
+    print(100, 2, other),
+    print(50, 3),
+    // Above the one of the other material: it cannot go back under it
+    print(105, 4),
+  ];
+  const last = print(200, 5);
+  const node = new THREE.Group().add(last, over, b, between, a);
+  const meshes = node.children as THREE.Mesh[];
+  const groups = mergeable({ node, meshes });
+  assert.deepEqual(
+    groups.map((group) => group.meshes),
+    [
+      [a, b],
+      [over, last],
+    ],
+  );
+  const merged = finish(merge(groups[1]));
+  assert.equal(merged.renderOrder, 4);
+  ink.opacity = 0;
+  merged.choose(new THREE.Vector3(), 0.001);
+  assert.equal(merged.visible, false);
+});
+
+test("a cable is thin, a tube is not", () => {
+  const rod = (radius: number) =>
+    new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 200, 24));
+  assert.ok(isThin(rod(0.6), 2));
+  assert.ok(!isThin(rod(4), 2));
 });

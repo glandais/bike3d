@@ -69,6 +69,9 @@ export class Merged extends StandIn {
   /** Leaves out what is not seen; eye: in the scene, angle: of a pixel, rad */
   choose(eye: THREE.Vector3, angle: number): void {
     const { geometry, levels, matrixWorld } = this;
+    // The markings of a wheel fade out when it turns
+    this.visible = this.material.opacity > 0;
+    if (levels.length === 1) return;
     const near = scratch
       .copy(eye)
       .applyMatrix4(inverse.copy(matrixWorld).invert());
@@ -106,6 +109,30 @@ export const canMerge = (mesh: THREE.Mesh): boolean =>
   !(mesh instanceof THREE.InstancedMesh) &&
   !Array.isArray(mesh.material) &&
   mesh.material.side === THREE.FrontSide;
+
+/**
+ * Whether cells of this size, mm, would leave nothing of a closed shape: a
+ * cable. The volume over the surface is half of the radius of a rod.
+ */
+export function isThin({ geometry }: THREE.Mesh, size: number): boolean {
+  const { index, attributes } = geometry;
+  const { position } = attributes;
+  const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const count = (index ?? position).count;
+  let volume = 0;
+  let surface = 0;
+  for (let i = 0; i + 2 < count; i += 3) {
+    [a, b, c].forEach((p, k) =>
+      p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k),
+    );
+    b.sub(a);
+    c.sub(a);
+    n.crossVectors(b, c);
+    volume += a.dot(n) / 6;
+    surface += n.length() / 2;
+  }
+  return Math.abs(volume) / surface < size / 4;
+}
 
 /** Vertices or triangles read at each stage */
 const CHUNK = 15000;
@@ -244,6 +271,51 @@ function keepsAxis(matrix: THREE.Matrix4): boolean {
 /** A single mesh is also worth it with more vertices, for its coarser levels */
 const MANY = 1000;
 
+/**
+ * The drawings of a part which can be printed at once. One of them goes back to
+ * the first of its material: not over another drawing printed in between.
+ */
+function printable({ node, meshes }: Rigid): Rigid[] {
+  const drawings = placesOf({ node, meshes })
+    .map(({ geometry, matrix }, i) => {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      const box = geometry.boundingBox!.clone().applyMatrix4(matrix);
+      return { mesh: meshes[i], box };
+    })
+    .filter(
+      ({ mesh }) =>
+        mesh.renderOrder > 0 &&
+        mesh.visible &&
+        mesh.receiveShadow &&
+        !(mesh instanceof THREE.InstancedMesh) &&
+        !Array.isArray(mesh.material) &&
+        mesh.material.transparent &&
+        mesh.material instanceof THREE.MeshStandardMaterial &&
+        !mesh.material.vertexColors,
+    )
+    .sort((a, b) => a.mesh.renderOrder - b.mesh.renderOrder);
+  const groups: { first: number; meshes: THREE.Mesh[] }[] = [];
+  drawings.forEach(({ mesh, box }, i) => {
+    const group = groups.findLast(
+      (g) => g.meshes[0].material === mesh.material,
+    );
+    const free =
+      group &&
+      drawings
+        .slice(group.first, i)
+        .every(
+          (other) =>
+            other.mesh.material === mesh.material ||
+            !other.box.intersectsBox(box),
+        );
+    if (free) group.meshes.push(mesh);
+    else groups.push({ first: i, meshes: [mesh] });
+  });
+  return groups
+    .filter((group) => group.meshes.length > 1)
+    .map((group) => ({ node, meshes: group.meshes }));
+}
+
 /** The meshes of a part which can be drawn at once, by groups */
 export function mergeable({ node, meshes }: Rigid): Rigid[] {
   const groups = new Map<string, THREE.Mesh[]>();
@@ -266,12 +338,13 @@ export function mergeable({ node, meshes }: Rigid): Rigid[] {
     const key = [material.uuid, ...names].join();
     groups.set(key, [...(groups.get(key) ?? []), mesh]);
   });
-  return [...groups.values()]
+  const solid = [...groups.values()]
     .filter(
       (group) =>
         group.length > 1 || group[0].geometry.attributes.position.count > MANY,
     )
     .map((group) => ({ node, meshes: group }));
+  return [...solid, ...printable({ node, meshes })];
 }
 
 /** Of what the levels leave out, mm */
@@ -392,5 +465,7 @@ export function* merge(part: Rigid): Generator<void, Merged> {
     merged.setIndex(new THREE.BufferAttribute(indexes, 1));
   }
   const material = part.meshes[0].material as THREE.Material;
-  return new Merged(merged, material, levels);
+  const mesh = new Merged(merged, material, levels);
+  mesh.renderOrder = part.meshes[0].renderOrder;
+  return mesh;
 }

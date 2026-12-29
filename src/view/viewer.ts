@@ -357,12 +357,15 @@ export class Viewer {
       wheelbase: g.wheelbase,
       chain: style === "track" ? TRACK_CHAIN_LINE : cogs[cogs.length >> 1].z,
     });
-    this.studio.stand({
-      rear: -g.bb.x,
-      front: g.wheelbase - g.bb.x,
-      wheelRadius: g.wheelRadius,
-      tireWidth: params.tireWidth,
-    });
+    this.studio.stand(
+      {
+        rear: -g.bb.x,
+        front: g.wheelbase - g.bb.x,
+        wheelRadius: g.wheelRadius,
+        tireWidth: params.tireWidth,
+      },
+      this.bike.box(),
+    );
     if (this.pendingView) this.camera.restore(this.pendingView);
     this.pendingView = null;
   }

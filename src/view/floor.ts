@@ -10,6 +10,13 @@ const RADIUS = 5000;
 export const LIGHT_SPREAD = 0.07;
 /** Longest way of the light from a part of the bike to the floor, in mm */
 const FARTHEST = 1400;
+/**
+ * How far from its shadow a part still hides some of the light, in mm: the
+ * light is tilted, and a photo moves the lamp by the size of the light
+ */
+const MARGIN = 1.6 * FARTHEST * LIGHT_SPREAD;
+/** Of the radius: the floor is transparent from 0.75 */
+const DRAWN = 0.78;
 
 /** How the wheels stand on the floor, in mm */
 export interface Stance {
@@ -67,6 +74,20 @@ function createMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
+/** Only what is seen of the floor, with the coordinates of all of it */
+function createShape(): THREE.CircleGeometry {
+  const shape = new THREE.CircleGeometry(DRAWN * RADIUS, 64);
+  const { position, uv } = shape.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(
+      i,
+      0.5 + position.getX(i) / (2 * RADIUS),
+      0.5 + position.getY(i) / (2 * RADIUS),
+    );
+  }
+  return shape;
+}
+
 const FUNCTIONS = /* glsl */ `
 varying vec2 vFloor;
 uniform sampler2D keyNearness;
@@ -74,10 +95,26 @@ uniform float keySpread;
 uniform float keyTurn;
 uniform vec4 stance;
 uniform float standing;
+/** Around the bike, on the floor and above it */
+uniform vec4 around;
+uniform float top;
+/** Way of the light across the floor for each mm down */
+uniform vec2 slope;
 
 #ifdef USE_SHADOWMAP
+/** Whether the light goes through the box around the bike before it is here */
+bool behindBike() {
+  vec2 here = vec2(vFloor.x, -vFloor.y);
+  vec2 a = (around.xy - here) / slope;
+  vec2 b = (around.zw - here) / slope;
+  vec2 low = min(a, b);
+  vec2 high = max(a, b);
+  return max(max(low.x, low.y), 0.0) <= min(min(high.x, high.y), top);
+}
+
 /** The farther a part is from the floor, the softer its shadow is */
 float softShadow(sampler2DShadow map, vec2 size, vec4 coord) {
+  if (!behindBike()) return 1.0;
   vec3 here = coord.xyz / coord.w;
   if (any(lessThan(here, vec3(0.0))) || any(greaterThan(here, vec3(1.0)))) {
     return 1.0;
@@ -136,16 +173,21 @@ export class Floor extends THREE.Mesh<
     /** Rear contact, front contact, radius of the wheels, width of the tires */
     stance: { value: new THREE.Vector4(-400, 580, 334, 28) },
     standing: { value: 1 },
+    around: { value: new THREE.Vector4(-RADIUS, -RADIUS, RADIUS, RADIUS) },
+    top: { value: FARTHEST },
+    slope: { value: new THREE.Vector2() },
   };
 
   constructor(key: THREE.DirectionalLight) {
-    super(new THREE.CircleGeometry(RADIUS, 64), createMaterial());
+    super(createShape(), createMaterial());
     this.rotation.x = -Math.PI / 2;
     this.receiveShadow = true;
 
     const { left, right, near, far } = key.shadow.camera;
     this.spread = (LIGHT_SPREAD * (far - near)) / (right - left);
     this.uniforms.keySpread.value = this.spread;
+    const { x, y, z } = key.position.clone().sub(key.target.position);
+    this.uniforms.slope.value.set(x / y, z / y);
     this.material.defines = {
       ...this.material.defines,
       SEARCHES: 8,
@@ -197,6 +239,14 @@ outgoingLight *= mix(1.0, 0.6, smoothstep(500.0, 3200.0, length(vFloor)));
   /** Where the wheels touch the floor */
   stand({ rear, front, wheelRadius, tireWidth }: Stance): void {
     this.uniforms.stance.value.set(rear, front, wheelRadius, tireWidth);
+  }
+
+  /** box: around the bike, however its parts turn; elsewhere it has no shadow */
+  cover({ min, max }: THREE.Box3): void {
+    const { around, top } = this.uniforms;
+    around.value.set(min.x, min.z, max.x, max.z);
+    around.value.add(new THREE.Vector4(-MARGIN, -MARGIN, MARGIN, MARGIN));
+    top.value = max.y;
   }
 
   showWheels(shown: boolean): void {

@@ -7,6 +7,7 @@ import {
   SHADOWS,
   canMerge,
   castAlone,
+  isThin,
   merge,
   mergeable,
   simplify,
@@ -21,6 +22,8 @@ const SLICE = 4;
 const LONG_SLICE = 40;
 /** Of the cells of the rough shapes, in pixels of the shadow map */
 const ROUGH = 2;
+/** The same at least, mm: the shadows on the floor are softer than this */
+const ROUGHEST = 2;
 
 /** Whether the camera sees the mesh, or what replaces it */
 function show(mesh: THREE.Mesh, itself: boolean): void {
@@ -39,7 +42,8 @@ function show(mesh: THREE.Mesh, itself: boolean): void {
  * The meshes stay as they were built, for everything else.
  */
 export class Lighter {
-  /** Of the cells of the rough shapes, mm */
+  /** Of the cells of the rough shapes, mm: of the thin parts, and of the others */
+  private readonly fine: number;
   private readonly size: number;
   private parts: readonly Rigid[] = [];
   private work: Generator<void, void> | null = null;
@@ -47,7 +51,8 @@ export class Lighter {
 
   /** shadowPixel: of the shadow map, mm */
   constructor(shadowPixel: number) {
-    this.size = ROUGH * shadowPixel;
+    this.fine = ROUGH * shadowPixel;
+    this.size = Math.max(this.fine, ROUGHEST);
   }
 
   get busy(): boolean {
@@ -111,8 +116,23 @@ export class Lighter {
         (mesh) => mesh.castShadow && canMerge(mesh),
       );
       if (casting.length && !node.children.some((o) => o instanceof Caster)) {
-        const rigid = { node, meshes: casting };
-        node.add(new Caster(yield* simplify(rigid, this.size)));
+        const thin: THREE.Mesh[] = [];
+        const thick: THREE.Mesh[] = [];
+        for (const mesh of casting) {
+          (isThin(mesh, this.size) ? thin : thick).push(mesh);
+          yield;
+        }
+        const casters: Caster[] = [];
+        for (const [list, size] of [
+          [thin, this.fine],
+          [thick, this.size],
+        ] as const) {
+          if (!list.length) continue;
+          const rigid = { node, meshes: list };
+          casters.push(new Caster(yield* simplify(rigid, size)));
+        }
+        // At once: the others are not seen by the light any more
+        node.add(...casters);
         for (const mesh of casting) mesh.layers.disable(SHADOWS);
       }
       if (node.children.some((o) => o instanceof Merged)) continue;

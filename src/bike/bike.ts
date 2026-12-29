@@ -774,6 +774,19 @@ export class Bike extends THREE.Group {
     return raycaster.intersectObjects(meshes, false)[0]?.point ?? null;
   }
 
+  /** Around the bike, in the scene: what turns stays inside */
+  box(): THREE.Box3 {
+    this.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const one = new THREE.Box3();
+    this.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof MotionBlur) return;
+      if (o instanceof THREE.InstancedMesh) o.boundingBox = null;
+      if (o.castShadow) box.union(one.setFromObject(o));
+    });
+    return box;
+  }
+
   /** angle: turned by the wheels since the last image */
   private blur(angle: number): void {
     for (const wheel of [this.frontWheel, this.rearWheel]) {
