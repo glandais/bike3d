@@ -91,6 +91,12 @@ export class Viewer {
     this.renderer.domElement.addEventListener("dblclick", (e) =>
       this.target(e),
     );
+    // A phone may take the graphics card back for a while
+    this.renderer.domElement.addEventListener("webglcontextrestored", () => {
+      this.studio.reflect(this.renderer);
+      this.exposure.restart();
+      this.invalidate();
+    });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }

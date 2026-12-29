@@ -96,13 +96,14 @@ function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
 
 /** Lights, reflections and floor */
 export class Studio {
+  private readonly scene: THREE.Scene;
   private readonly floor: Floor;
   private readonly key = new THREE.DirectionalLight("#fff4e6", 3.4);
   /** Size of a pixel of the shadow map, mm */
   readonly shadowPixel: number;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
-    scene.environment = createEnvironment(renderer);
+    this.scene = scene;
     scene.environmentIntensity = 0.62;
 
     const { key } = this;
@@ -128,9 +129,16 @@ export class Studio {
 
     this.floor = new Floor(key);
     // Less ambient light on the floor gives deeper shadows
-    this.floor.material.envMap = scene.environment;
     this.floor.material.envMapIntensity = 0.25;
+    this.reflect(renderer);
     scene.add(key, key.target, rim, new Backdrop(), this.floor);
+  }
+
+  /** The reflections, drawn by the graphics card: again when it lost them */
+  reflect(renderer: THREE.WebGLRenderer): void {
+    const texture = createEnvironment(renderer);
+    this.scene.environment = texture;
+    this.floor.material.envMap = texture;
   }
 
   /** Lights the bike from a point of the key light, or from all of it */

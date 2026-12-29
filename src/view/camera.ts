@@ -235,7 +235,7 @@ export class BikeCamera {
   private get hidden(): Insets {
     const { left, right, top, bottom } = this.insets;
     const wide = this.strict || this.width - left - right > 240;
-    const high = this.strict || this.height - top - bottom > 120;
+    const high = this.strict || this.height - top - bottom > 90;
     return {
       left: wide ? left : 0,
       right: wide ? right : 0,

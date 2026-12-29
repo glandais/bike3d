@@ -92,10 +92,14 @@ export function setupPanels(onInsets: (insets: Insets) => void): () => void {
       root.style.setProperty(`--${name}`, `${size}px`);
     }
     const docked = dock.getBoundingClientRect();
+    let top = views.getBoundingClientRect().bottom;
+    // On a line of its own, the speed is over the bike; its alerts come and go
+    const speed = byId("hud").querySelector(".speed")?.getBoundingClientRect();
+    if (speed?.height && phone.matches && speed.top >= top) top = speed.bottom;
     onInsets({
       left: left - GAP,
       right: right - GAP,
-      top: views.getBoundingClientRect().bottom,
+      top,
       bottom: docked.height ? innerHeight - docked.top : bottom - GAP,
     });
   };

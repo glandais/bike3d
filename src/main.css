@@ -613,6 +613,8 @@ dd,
   display: flex;
   gap: 2px;
   max-width: calc(100% - var(--start));
+  /* A low page does not flatten it */
+  min-height: max-content;
   margin-left: var(--start);
   padding: 4px;
   overflow-x: auto;
@@ -1225,6 +1227,11 @@ summary {
   #hud :is(ul, pre) {
     flex-basis: 100%;
   }
+
+  /* It would leave its gap */
+  #hud ul:empty {
+    margin: 0 0 0 -12px;
+  }
 }
 
 /* A phone: settings and finder in a sheet, below the bike */
@@ -1397,5 +1404,82 @@ summary {
 @media (prefers-reduced-motion: reduce) {
   .task.loading .bar i {
     animation: none;
+  }
+}
+
+/* The same with the bars of the browser: a single line above the bike, and
+   another one below it */
+@media (max-height: 359px) and (min-width: 720px) {
+  #dock {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  :root:not(.shooting):has(#fold[aria-expanded="true"]) #dock {
+    display: none;
+  }
+
+  #gears,
+  #shooting {
+    flex: none;
+    padding-bottom: 0;
+  }
+
+  /* The sprockets are enough */
+  #gears > :not(.sprockets) {
+    display: none;
+  }
+
+  .sprockets button {
+    min-width: 24px;
+  }
+
+  #playback {
+    gap: 10px;
+  }
+
+  #playback .slider {
+    flex-basis: 150px;
+    min-width: 100px;
+  }
+
+  #playback .explain {
+    display: none;
+  }
+
+  #hud {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  #stage #hud {
+    min-width: 0;
+    max-width: none;
+    padding: 4px 12px;
+  }
+
+  #hud .speed {
+    font-size: 18px;
+  }
+
+  #hud dl {
+    display: flex;
+    gap: 12px;
+    margin: 0;
+  }
+
+  #hud dt {
+    display: none;
+  }
+
+  #hud ul {
+    order: -1;
+    margin: 0;
+  }
+
+  #hud ul:empty {
+    display: none;
   }
 }
