@@ -36,10 +36,12 @@ export function mountCut(
   z: number,
   [from, to]: [number, number],
   depth: number,
+  lift = 0,
 ): Tube {
   const normal = { x: -dir.y, y: dir.x };
   const end = (d: number) =>
-    at(along(along(axle, dir, d), normal, MOUNT + depth), z);
+    // The edge which is rounded takes a bit more than the cut
+    at(along(along(axle, dir, d), normal, MOUNT + depth + lift), z);
   return new Tube(curveThrough([end(from), end(to)]), {
     side: LATERAL,
     width: 18,
@@ -71,7 +73,14 @@ export function computeSkins(g: BikeGeometry): Skins {
       [
         ...(short ? [spaceAt(top, up, 30)] : []),
         spaceAt(g.h, g.steerAxis, 35),
-        mountCut(g.r, unit(g.r, g.bb), REAR_ROTOR_Z + REAR_BOLT_Z, [45, 91], 5),
+        mountCut(
+          g.r,
+          unit(g.r, g.bb),
+          REAR_ROTOR_Z + REAR_BOLT_Z,
+          [45, 91],
+          5,
+          0.6,
+        ),
       ],
     ),
     fork: blend(
@@ -204,6 +213,7 @@ export function frameTubes(g: BikeGeometry) {
   );
   const chainLength = distance(g.r, g.bb);
   const seatStayLength = distance(g.r, seatStayTop);
+  const stayDepth = splined([0, 8], [0.4, 10], [0.75, 14], [1, 17]);
   const stays = [1, -1].flatMap((side) => [
     // Around the cassette, the chainrings and the tire
     new Tube(
@@ -218,7 +228,7 @@ export function frameTubes(g: BikeGeometry) {
       {
         side: LATERAL,
         width: splined([0, 4], [0.12, 6.5], [0.75, 7.5], [1, 10]),
-        up: splined([0, 8], [0.4, 10], [0.75, 14], [1, 17]),
+        up: stayDepth,
         exponent: 2.6,
         fillet: 20,
         segments: 20,
@@ -258,7 +268,7 @@ export function frameTubes(g: BikeGeometry) {
         radial: 32,
       }),
   );
-  const mount = stayMount(g);
+  const mount = stayMount(g, (d) => stayDepth(d / chainLength));
   return {
     all: [head, down, topTube, seat, shell, ...stays, ...dropouts, mount],
     down,
@@ -271,27 +281,37 @@ export function frameTubes(g: BikeGeometry) {
   };
 }
 
-/** The left chain stay is thicker under the caliper */
-export function stayMount(g: BikeGeometry): Tube {
+/**
+ * The left chain stay is wider and thicker under the caliper: flat below its
+ * feet, and flat again on the other side for the heads of its screws. below:
+ * edge of the stay under its axis, with the distance from the axle.
+ */
+export function stayMount(g: BikeGeometry, below: (d: number) => number): Tube {
   const back = unit(g.r, g.bb);
+  /** Above the mount, whose cut makes it flat */
+  const top = MOUNT + 1.5;
+  const half = (d: number) => (top + below(d) + 0.4) / 2;
   const pad = (d: number, height: number, z: number) =>
     at(along(along(g.r, back, d), { x: -back.y, y: back.x }, height), -z);
+  // Around the screws, but the feet go further towards the rotor
+  const z = -REAR_ROTOR_Z - REAR_BOLT_Z - 2.2;
   // Its ends dive into the stay
   return new Tube(
     curveThrough([
       pad(22, 1, 73.5),
-      pad(48, 6, 71.5),
-      pad(84, 6, 69),
+      pad(45, top - half(45), z),
+      pad(79, top - half(79), z),
+      pad(91, top - half(91), z - 0.6),
       pad(140, -2, 59),
     ]),
     {
       side: LATERAL,
-      width: splined([0, 3], [0.22, 6.4], [0.58, 6.8], [1, 2]),
-      up: splined([0, 3], [0.22, 7.6], [0.58, 7.6], [1, 2]),
-      exponent: 3.2,
+      width: splined([0, 3], [0.2, 8.4], [0.59, 8.4], [1, 2]),
+      up: splined([0, 3], [0.2, half(45)], [0.59, half(91)], [1, 2]),
+      exponent: 5,
       fillet: 7,
-      segments: 16,
-      radial: 28,
+      segments: 20,
+      radial: 36,
     },
   );
 }

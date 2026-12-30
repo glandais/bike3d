@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { COCKPITS } from "../../cockpit.ts";
 import { distance, headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
+import { seatSection } from "../carbon/skins.ts";
 import {
   type MouldedStem,
   barCenter,
@@ -162,14 +163,14 @@ export const TARMAC_MODEL: RoadModel = {
       cover: () => createStemBase(m, g, stem),
     });
   },
-  braze: true,
+  braze: (g, height) => seatSection(TARMAC, g, height),
   cables: (m, g, control, cockpit, single, parts) => {
     const fit = stemFit(STEM, USUAL, cockpit);
     const bar = barCenter(g, fit(STEM.bar));
     return createStemHoses(
       m,
       g,
-      barOutlets(cockpit, bar, parts),
+      barOutlets(cockpit, bar, parts, control),
       [barCenter(g, fit([59, 13.6])), barCenter(g, fit([50, 14.8]))],
       barCenter(g, fit([78, -1])),
       control,

@@ -123,7 +123,13 @@ export function createCables(
       m.steel,
     );
   const { bar, foot } = stemPlace(g, cockpit, parts.stem, STEM.base);
-  const { solids, outlet, lead } = barOutlets(cockpit, bar, parts, true);
+  const { solids, outlet, lead } = barOutlets(
+    cockpit,
+    bar,
+    parts,
+    control,
+    true,
+  );
   const flat = cockpit.kind === "flat";
   const from = (u: number, v: number, z: number) =>
     bar

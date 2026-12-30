@@ -1,6 +1,7 @@
 import { COCKPITS } from "../../cockpit.ts";
 import { along, headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
+import { seatSection } from "../carbon/skins.ts";
 import {
   type MouldedStem,
   barCenter,
@@ -179,5 +180,5 @@ export const VENGE_MODEL: RoadModel = {
       cover: () => createStemBase(m, g, stem),
     });
   },
-  braze: true,
+  braze: (g, height) => seatSection(VENGE, g, height),
 };

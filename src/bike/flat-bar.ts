@@ -34,6 +34,16 @@ const BAR: HalfBar = [
 ];
 /** The first finger, 75 mm from the end of the bar, is in the hook of the blade */
 const LEVERS: LeverShape = { end: 127, drop: 36 };
+/**
+ * Further from the end with the shifter of a cable, whose main lever goes along
+ * the bar up to the grip: 75 mm is still in the hook
+ */
+const TRIGGER_LEVERS: LeverShape = { ...LEVERS, end: 136 };
+const leversOf = (kind?: Shifters["kind"]): LeverShape =>
+  kind === "trigger" ? TRIGGER_LEVERS : LEVERS;
+/** The grips go up to the clamp of the brake, or to this lever */
+const gripLength = (kind?: Shifters["kind"]): number =>
+  kind === undefined ? 122 : kind === "trigger" ? 104 : 113;
 const leverKind = (rimBrakes: boolean) =>
   rimBrakes ? CABLE_LEVER : HYDRAULIC_LEVER;
 /** From the lever to each shifter, along the bar, and how much lower, degrees */
@@ -66,13 +76,22 @@ export function flatOutlet(
   sizes: BarSizes,
   bar: THREE.Vector3,
   side: number,
-  shifter = false,
-  rimBrakes = false,
+  {
+    shifter,
+    rimBrakes,
+    cable,
+  }: {
+    shifter: boolean;
+    rimBrakes: boolean;
+    /** The derailleurs are pulled by cables */
+    cable: boolean;
+  },
 ): Held {
   const half = flatPoints(sizes);
+  const levers = leversOf(cable ? "trigger" : undefined);
   if (!shifter)
-    return leverCable(half, bar, LEVERS, side, leverKind(rimBrakes));
-  const { p, dir, ahead } = shifterFrame(half, bar, LEVERS, "trigger");
+    return leverCable(half, bar, levers, side, leverKind(rimBrakes));
+  const { p, dir, ahead } = shifterFrame(half, bar, levers, "trigger");
   const place = new THREE.Matrix4().makeBasis(
     dir,
     ahead,
@@ -107,7 +126,7 @@ function createShifters(
   { kind, left, right }: Shifters,
   half: HalfBar,
 ): THREE.Object3D[] {
-  const frame = shifterFrame(half, v3(), LEVERS, kind);
+  const frame = shifterFrame(half, v3(), leversOf(kind), kind);
   const create = {
     trigger: (side: number, gears: number) =>
       createShifter(m, side, gears, PUSHED),
@@ -147,9 +166,7 @@ export function createFlatBar(
     bare: "crank",
     clamp,
   });
-  // Shorter beside a shifter, whose lever goes along the bar up to it: the
-  // hand still has all of its width
-  const length = road ? 95 : 122;
+  const length = gripLength(road?.shifters.kind);
   addGrips(parts, m, center, half, { length, radius: 15.4, rings: 1 });
   if (road) {
     const finish = {
@@ -159,7 +176,8 @@ export function createFlatBar(
       brushed: m.brakeCap,
     };
     const kind = leverKind(road.rimBrakes);
-    addLevers(parts, finish, center, half, LEVERS, kind);
+    const levers = leversOf(road.shifters.kind);
+    addLevers(parts, finish, center, half, levers, kind);
     parts.add(...createShifters(m, road.shifters, half));
   }
   const group = new THREE.Group().add(mergeMeshes(parts));

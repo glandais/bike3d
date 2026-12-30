@@ -1,6 +1,7 @@
 import { COCKPITS } from "../../cockpit.ts";
 import { headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
+import { seatSection } from "../carbon/skins.ts";
 import {
   type MouldedStem,
   barCenter,
@@ -146,7 +147,7 @@ const createHoses: NonNullable<RoadModel["cables"]> = (
   const place = stemPlace(g, cockpit, parts.stem, BASE);
   const bar = own ? on(...STEM.bar) : place.bar;
   return createCoverHoses(m, g, control, single, {
-    outlets: barOutlets(cockpit, bar, parts),
+    outlets: barOutlets(cockpit, bar, parts, control),
     bar,
     holes: { brake: 0.44, shift: 0.92 },
     reach: 22.6,
@@ -200,5 +201,5 @@ export const SCULTURA_MODEL: RoadModel = {
     });
   },
   cables: createHoses,
-  braze: true,
+  braze: (g, height) => seatSection(SCULTURA, g, height),
 };

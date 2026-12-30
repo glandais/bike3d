@@ -264,7 +264,7 @@ export const TIAGRA_FRONT: FrontLook = {
   low: LOW,
   drop: DROP,
   spread: WIDE,
-  plate: 6,
+  mount: [10.8, 150, -4],
   clamp: [CLAMP.x - 1, CLAMP.y - 3, CLAMP.z + 2.4],
   exit: [-20, 39, 12],
   body: createBody,

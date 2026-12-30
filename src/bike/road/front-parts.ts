@@ -2,7 +2,6 @@ import * as THREE from "three";
 import type { Point } from "../../geometry.ts";
 import { turn as rotated } from "../../sim/road/mechanism.ts";
 import { decal } from "../decals.ts";
-import { FRONT_CAGE_X } from "../../sim/road/drive.ts";
 import type { Materials } from "../materials.ts";
 import { type Solid, barrel, polygonField, slab } from "../sculpt.ts";
 import {
@@ -33,15 +32,6 @@ export const INWARDS = -9;
 
 export type Span = [number, number];
 
-/** Hanger of the frames, by radius of the cage: above the guided chain */
-export function hanger(radius: number): Point {
-  const a = Math.acos(-FRONT_CAGE_X / radius) + 0.02;
-  return {
-    x: (radius + 25) * Math.cos(a) + 2,
-    y: (radius + 25) * Math.sin(a) + 24,
-  };
-}
-
 export interface FrontLook {
   /** The derailleur leans back with the seat tube */
   lean: number;
@@ -54,10 +44,13 @@ export interface FrontLook {
   drop?: number;
   /** From the middle of the parallelogram to the pivots, SPREAD by default */
   spread?: number;
-  /** Where the body is held, before it leans; where a hanger is by default */
-  mount?: Point;
-  /** Half height of the plate which holds the body from behind */
-  plate?: number;
+  /**
+   * Where the bolt of the hanger goes in the front of the body, before it
+   * leans; z: from the middle of the parallelogram
+   */
+  mount: [number, number, number];
+  /** The battery is in front of this bolt */
+  hidden?: boolean;
   /** z: from the middle of the parallelogram */
   body(m: Materials): Part;
   /** Links from their high pivot: the outer one, and the inner one */

@@ -267,16 +267,6 @@ function createBody(m: Materials): Part {
     radius: 4,
     turns: 7.5,
   });
-  // Bolt of the frame, on its conical washer
-  const [y, z] = [158, -4];
-  body.solid(rod(v3(18, y, z), v3(22.4, y, z), 5.4), m.brushed);
-  addSocketHead(
-    body,
-    v3(22.4, y, z),
-    v3(1, 0, 0),
-    [3.9, 4.6],
-    [m.steel, m.pit],
-  );
   // Screw which sets the travel
   addSocketHead(
     body,
@@ -325,6 +315,7 @@ export const DI2_FRONT: FrontLook = {
   low: LOW,
   drop: DROP,
   spread: WIDE,
+  mount: [20.4, 158, -4],
   body: createBody,
 
   link(m, i) {

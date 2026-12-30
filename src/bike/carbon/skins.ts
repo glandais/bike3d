@@ -13,6 +13,7 @@ import {
   type TubeOptions,
   blend,
 } from "../road/blend.ts";
+import type { SeatSection } from "../road/hanger.ts";
 import { FRONT_ROTOR_Z, REAR_ROTOR_Z } from "../road/rotors.ts";
 import {
   FRONT_BOLT_Z,
@@ -160,6 +161,32 @@ function edged(
   });
 }
 
+/** Hollowed out when the wheel is close: most behind the seat tube there */
+const seatRoom = (g: BikeGeometry) => (p: Point) =>
+  distance(p, g.r) - g.wheelRadius - 6;
+
+/** Seat tube around a height above the bottom bracket, for what is fixed on it */
+export function seatSection(
+  { seat: { edges, exponent = 2 } }: CarbonShape,
+  g: BikeGeometry,
+  height: number,
+): SeatSection {
+  const length = distance(g.bb, g.j);
+  const [left, right, width] = [1, 2, 3].map((k) =>
+    splined(...edges.map((e): [number, number] => [e[0], e[k]])),
+  );
+  const t = height / length;
+  const front = right(t);
+  const room = seatRoom(g)(along(g.bb, g.seatAxis, height));
+  return {
+    front,
+    rear: Math.max(Math.min(left(t), room), 4 - front),
+    width: width(t),
+    exponent,
+    taper: (width(t - 10 / length) - width(t + 10 / length)) / 20,
+  };
+}
+
 /** Tubes of the frame, in the order of their fillets */
 export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
   const top = headTubeTop(g);
@@ -174,8 +201,7 @@ export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
   const seat = edged(g.bb, g.j, shape.seat, {
     open: [false, true],
     radial: 36,
-    // Hollowed out when the wheel is close
-    room: (p) => distance(p, g.r) - g.wheelRadius - 6,
+    room: seatRoom(g),
   });
   const { radius } = shape.shell;
   const shell = new Tube(curveThrough([at(g.bb, -40), at(g.bb, 40)]), {
@@ -228,7 +254,11 @@ export function carbonFrame(shape: CarbonShape, g: BikeGeometry) {
         radial: 32,
       }),
   );
-  const mount = stayMount(g);
+  const { edges: stayEdges } = shape.chainStays;
+  const below = splined(
+    ...stayEdges.map((e): [number, number] => [e[0], e[2]]),
+  );
+  const mount = stayMount(g, (d) => below(d / distance(g.r, g.bb)));
   return {
     all: [head, down, topTube, seat, shell, ...stays, ...dropouts, mount],
     head,
@@ -414,7 +444,14 @@ export function computeCarbonSkins(shape: CarbonShape, g: BikeGeometry): Skins {
           shape.down,
           -1,
         ),
-        mountCut(g.r, unit(g.r, g.bb), REAR_ROTOR_Z + REAR_BOLT_Z, [45, 91], 5),
+        mountCut(
+          g.r,
+          unit(g.r, g.bb),
+          REAR_ROTOR_Z + REAR_BOLT_Z,
+          [45, 91],
+          5,
+          0.6,
+        ),
       ],
     ),
     fork: blend(

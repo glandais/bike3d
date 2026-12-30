@@ -642,8 +642,9 @@ export class Bike extends THREE.Group {
       only(createRoadWheel(m, position, p.tireWidth, discs));
     const wheelKey = ["road", p.tireWidth, discs];
     const port = model?.port?.(g, control);
+    const braze = model?.braze;
     const held = {
-      braze: model?.braze,
+      braze: braze && ((height: number) => braze(g, height)),
       tube: model?.seatTube,
       from: model?.frontWire?.(g),
     };
@@ -697,7 +698,8 @@ export class Bike extends THREE.Group {
       part(
         "frontDerailleur",
         this.frontDerailleur,
-        [parts, g.seatAxis, held],
+        // The hanger fits the seat tube around it
+        [parts, g.seatAxis, held, braze?.(g, 140)],
         () => {
           if (parts.chainrings.length < 2) return { objects: [], extra: null };
           const view = new FrontDerailleurView(m, parts, g, held);

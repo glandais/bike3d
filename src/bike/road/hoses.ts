@@ -105,7 +105,7 @@ export function createRoadHoses(
   const top = headTubeTop(g);
   const { bar, foot } = stemPlace(g, cockpit, parts.stem, COVER);
   return createCoverHoses(m, g, control, single, {
-    outlets: barOutlets(cockpit, bar, parts),
+    outlets: barOutlets(cockpit, bar, parts, control),
     bar,
     holes: { brake: 0.42, shift: 0.98 },
     reach: 23.4,

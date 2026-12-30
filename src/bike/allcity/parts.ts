@@ -101,5 +101,5 @@ export function addFlat(
     taper: [46, 100],
     bare: "crank",
   });
-  addGrips(group, m, bar, half, { length: 116, radius: 15.4, rings: 2 });
+  addGrips(group, m, bar, half, { length: 113, radius: 15.4, rings: 2 });
 }

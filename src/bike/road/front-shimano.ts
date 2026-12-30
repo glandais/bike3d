@@ -158,7 +158,7 @@ export const DURA_FRONT: FrontLook = {
   high: HIGH,
   low: LOW,
   drop: DROP,
-  mount: { x: 2.4, y: 132.6 },
+  mount: [7.4, 133, -4.5],
   clamp: [CLAMP.x, CLAMP.y - 2, CLAMP.z + 3],
 
   body(m) {
@@ -178,14 +178,6 @@ export const DURA_FRONT: FrontLook = {
       ...rooms(this, "high"),
     );
     body.solid(sculpt(solid, [-20, 121, -15, 10, 149, 12], 0.7), m.polished);
-    // Bolt in the block, from the front
-    addSocketHead(
-      body,
-      v3(7.5, 131, -5),
-      v3(1, 0, 0),
-      [2.6, 0.4],
-      [m.steel, m.pit],
-    );
     // Screws of both ends of the travel
     for (const x of [-9, -2.5]) {
       body.solid(rod(v3(x, 143, -8.6), v3(x, 147.4, -8.6), 1.5), m.steel);

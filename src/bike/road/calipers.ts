@@ -14,7 +14,7 @@ import {
 } from "../shapes.ts";
 import { sweep as tubeAround } from "../tubes.ts";
 import { type Tube, blendedDistance } from "./blend.ts";
-import type { CaliperShape } from "./caliper-parts.ts";
+import { type CaliperShape, throughBolts } from "./caliper-parts.ts";
 import { SHIMANO } from "./caliper-shimano.ts";
 import { SRAM } from "./caliper-sram.ts";
 import { USUAL } from "./caliper-usual.ts";
@@ -57,6 +57,16 @@ export function addCaliper(
   caliper.position.copy(place(PISTON.x, MOUNT, 0));
   caliper.rotation.z = Math.atan2(dir.y, dir.x);
   part.add(caliper);
+
+  if (!front) {
+    const bolts = throughBolts(m, (x, y, z) => {
+      const p = place(PISTON.x + x, MOUNT + y, z);
+      return blendedDistance(into, p.x, p.y, p.z);
+    });
+    bolts.position.copy(caliper.position);
+    bolts.rotation.copy(caliper.rotation);
+    part.add(bolts);
+  }
 
   const start = shape.hose.map(([x, y, z]) =>
     place(PISTON.x + x, MOUNT + y, z),

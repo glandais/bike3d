@@ -91,6 +91,7 @@ export function barOutlets(
   cockpit: Cockpit,
   center: THREE.Vector3,
   { bar: name }: Pick<CockpitParts, "bar">,
+  control: Control,
   rimBrakes = false,
 ) {
   const flat = cockpit.kind === "flat";
@@ -105,7 +106,11 @@ export function barOutlets(
     /** angle: around a drop bar, see tapeEnd */
     outlet: (side: number, angle: number, shifter = false): Held =>
       flat
-        ? flatOutlet(cockpit, center, side, shifter, rimBrakes)
+        ? flatOutlet(cockpit, center, side, {
+            shifter,
+            rimBrakes,
+            cable: control === "cable",
+          })
         : tapeEnd(center, shape, side, angle, shifter ? SHIFT : BRAKE),
     /** Start of the route: straight out of the lever of a flat bar */
     lead: ({ point, direction }: Held): THREE.Vector3[] =>

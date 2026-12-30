@@ -8,6 +8,7 @@ import type { Finish } from "./metal/model.ts";
 import type { CaliperName } from "./road/calipers.ts";
 import type { Port } from "./road/derailleurs.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
+import type { SeatSection } from "./road/hanger.ts";
 import type { Controls } from "./road/hoods.ts";
 import type { Skins } from "./road/skins.ts";
 
@@ -45,8 +46,11 @@ export interface RoadModel {
     single: boolean,
     parts: CockpitParts,
   ) => THREE.Object3D;
-  /** The front derailleur is on a hanger of the frame, not on a clamp */
-  braze?: boolean;
+  /**
+   * The front derailleur is on a hanger of the frame, not on a clamp: seat tube
+   * around a height above the bottom bracket
+   */
+  braze?: (g: BikeGeometry, height: number) => SeatSection;
   /** Radius of the seat tube in this clamp, when it is not the usual one */
   seatTube?: number;
   /** Brakes on the rims: there are no discs on the wheels */

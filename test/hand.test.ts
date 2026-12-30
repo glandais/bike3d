@@ -106,6 +106,12 @@ function reachAt(
 
 const WIDTHS = cockpitLimits("road", "custom", { kind: "flat" }).barWidth;
 const gps = { createMesh: () => new THREE.Object3D() } as unknown as GpsScreen;
+/** How far the grips go from the end of the bar */
+const GRIPS: Record<Shifters["kind"], number> = {
+  trigger: 104,
+  switch: 113,
+  pod: 113,
+};
 const PLASTIC: Record<Shifters["kind"], THREE.Material[]> = {
   trigger: [m.shifter],
   switch: [m.switchShell],
@@ -140,7 +146,7 @@ for (const barWidth of [WIDTHS[0], FLAT_SIZES.barWidth, WIDTHS[1]]) {
           if (p.z < 0) continue;
           const { s, far } = bar.near(p);
           end = Math.min(end, s);
-          if (s < 95) clear = Math.min(clear, far - GRIP - 1.2);
+          if (s < GRIPS[kind]) clear = Math.min(clear, far - GRIP - 1.2);
         }
       }
       assert.ok(end > HAND - 5 && end < HAND + THUMB, `${end}`);
@@ -148,31 +154,51 @@ for (const barWidth of [WIDTHS[0], FLAT_SIZES.barWidth, WIDTHS[1]]) {
     });
   }
 
-  test(`the grips are as long as the hand, ${barWidth} mm`, () => {
-    const p = v3();
-    let from = 0;
-    const flat = createFlatBar(
-      m,
-      { ...FLAT_SIZES, barWidth },
-      {
-        road: {
-          gps,
-          shifters: { kind: "pod", left: 0, right: 1 },
-          rimBrakes: false,
+  for (const kind of ["trigger", "switch", "pod"] as const)
+    test(`the grips go up to the controls, ${kind}, ${barWidth} mm`, () => {
+      const p = v3();
+      let from = 0;
+      const flat = createFlatBar(
+        m,
+        { ...FLAT_SIZES, barWidth },
+        {
+          road: {
+            gps,
+            shifters: { kind, left: 0, right: 1 },
+            rimBrakes: false,
+          },
         },
-      },
-    );
-    for (const mesh of withMaterials(flat, [m.tape])) {
-      const { position } = mesh.geometry.attributes;
-      for (let i = 0; i < position.count; i++) {
-        p.fromBufferAttribute(position as THREE.BufferAttribute, i);
-        p.applyMatrix4(mesh.matrixWorld);
-        const { s, far } = bar.near(p);
-        if (p.z > 0 && far < GRIP + 2) from = Math.max(from, s);
+      );
+      for (const mesh of withMaterials(flat, [m.tape])) {
+        const { position } = mesh.geometry.attributes;
+        for (let i = 0; i < position.count; i++) {
+          p.fromBufferAttribute(position as THREE.BufferAttribute, i);
+          p.applyMatrix4(mesh.matrixWorld);
+          const { s, far } = bar.near(p);
+          if (p.z > 0 && far < GRIP + 2) from = Math.max(from, s);
+        }
       }
-    }
-    assert.ok(from >= HAND, `${from}`);
-  });
+      // Without the ring of their inner end
+      assert.ok(Math.abs(from - GRIPS[kind] + 9) < 2.5, `${from}`);
+      assert.ok(from > HAND + 8, `${from}`);
+      // The clamp of the brake is beside them, not in them: the main lever of the
+      // shifter with a cable is in between
+      let clamp = Infinity;
+      for (const mesh of withMaterials(flat, [m.brakeBody, m.brakeCap])) {
+        const { position } = mesh.geometry.attributes;
+        for (let i = 0; i < position.count; i++) {
+          p.fromBufferAttribute(position as THREE.BufferAttribute, i);
+          p.applyMatrix4(mesh.matrixWorld);
+          const { s, far } = bar.near(p);
+          if (p.z > 0 && far < GRIP + 1.2) clamp = Math.min(clamp, s);
+        }
+      }
+      assert.ok(
+        clamp > GRIPS[kind] - 0.5 &&
+          clamp < GRIPS[kind] + (kind === "trigger" ? 24 : 6),
+        `${clamp}`,
+      );
+    });
 }
 
 for (const [name, own, usual, levers] of [

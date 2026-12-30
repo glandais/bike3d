@@ -14,7 +14,6 @@ import { SHIFT } from "../housings.ts";
 import type { Materials } from "../materials.ts";
 import {
   Part,
-  addSocketHead,
   at,
   curveThrough,
   ellipse,
@@ -24,19 +23,11 @@ import {
   v3,
   keep,
 } from "../shapes.ts";
-import {
-  barrel,
-  box as block,
-  carve,
-  melt,
-  pill,
-  polygonField,
-  sculpt,
-  slab,
-} from "../sculpt.ts";
+import { barrel, melt, pill, polygonField, sculpt, slab } from "../sculpt.ts";
 import { Linkage } from "./forging.ts";
 import { createCage } from "./rear-cage.ts";
 import { ModelFront } from "./front-models.ts";
+import { type SeatSection, createHanger } from "./hanger.ts";
 import { type RearLook, rearLook } from "./rear-models.ts";
 
 /** Where the housing leaves the dropout, behind and above the axle */
@@ -252,30 +243,35 @@ export class RearDerailleurView extends Part {
   }
 }
 
+/** Section of the seat tube, that high above the bottom bracket along it */
+type SeatOf = (height: number) => SeatSection;
+
 /** Front derailleur, relative to the bottom bracket */
 export class FrontDerailleurView extends Part {
   private readonly model: ModelFront;
+  /** What holds it, with its bolt */
+  readonly hanger: Part;
   /** Bare cable, from the frame */
   private readonly wire?: THREE.Mesh;
   private readonly start: THREE.Vector3;
 
-  private readonly braze: boolean;
+  private readonly braze?: SeatOf;
   private readonly tube: number;
 
   /**
-   * braze: held by a hanger of the frame, without a clamp; tube: radius of the
-   * seat tube in this clamp; from: start of the cable, when it is not in the
-   * seat tube
+   * braze: seat tube of a frame which has a hanger, without a clamp; tube:
+   * radius of the seat tube in this clamp; from: start of the cable, when it is
+   * not in the seat tube
    */
   constructor(
     m: Materials,
     parts: RoadParts,
     g: BikeGeometry,
     {
-      braze = false,
+      braze,
       tube = 16.6,
       from,
-    }: { braze?: boolean; tube?: number; from?: THREE.Vector3 } = {},
+    }: { braze?: SeatOf; tube?: number; from?: THREE.Vector3 } = {},
   ) {
     super();
     this.braze = braze;
@@ -287,11 +283,10 @@ export class FrontDerailleurView extends Part {
     const middle = center - 9;
     this.model = new ModelFront(m, parts, radius, middle);
     this.add(this.model);
-    this.addClamp(
+    this.hanger = this.addHanger(
       m,
       g,
       radius + 40,
-      this.model.mount,
       parts.derailleur === "classic" ? m.polished : m.black,
     );
     this.start =
@@ -344,89 +339,41 @@ export class FrontDerailleurView extends Part {
     return [...(wire ? [wire] : []), ...model.joints];
   }
 
-  /** Clamp of the seat tube, with the arm which holds the body */
-  private addClamp(
+  /** Tab which holds the body, on the frame or on a clamp of the seat tube */
+  private addHanger(
     m: Materials,
     g: BikeGeometry,
     height: number,
-    body: THREE.Vector3,
-    metal: THREE.Material,
-  ): void {
+    metal: THREE.MeshStandardMaterial,
+  ): Part {
     const { x, y } = g.seatAxis;
+    const { mount, hidden } = this.model;
+    const up = mount.x * x + mount.y * y;
     // z: along the tube, x: towards the drive side
     const frame = new THREE.Matrix4()
       .makeBasis(v3(0, 0, 1), v3(-y, x, 0), v3(x, y, 0))
-      .setPosition(x * height, y * height, 0);
-    const held = body.clone().applyMatrix4(frame.clone().invert());
-    const { plate: half } = this.model;
-    const part = keep(
-      `clamp ${this.braze} ${this.tube} ${half} ${held.toArray().map((c) => c.toFixed(2))}`,
-      () => {
-        const clamp = new Part();
-        const out = v3(held.x, held.y, 0).normalize();
-        // Ears of the screw, on the other side
-        const back = out.clone().multiplyScalar(-1);
-        const side = v3(-back.y, back.x, 0);
-        const ear = (d: number, k: number) =>
-          back.clone().multiplyScalar(d).addScaledVector(side, k);
-        const on = (p: THREE.Vector3): [number, number, number] => [
-          p.x,
-          p.y,
-          0,
-        ];
-        const plate = block(held.toArray(), [2.4, 5.5, half], 1.2);
-        if (this.braze) {
-          const arm = pill(
-            on(out.clone().multiplyScalar(10)),
-            held.toArray(),
-            5.5,
-          );
-          const reach = Math.hypot(held.x, held.y) + 10;
-          const low = Math.min(0, held.z) - 14;
-          const high = Math.max(0, held.z) + 14;
-          clamp.solid(
-            sculpt(
-              melt(2.5, arm, plate),
-              [-reach, -reach, low, reach, reach, high],
-              0.8,
-            ),
-            metal,
-          );
-          return clamp;
-        }
-        const solid = carve(
-          0.6,
-          melt(
-            2.5,
-            barrel([0, 0, -6], [0, 0, 6], this.tube + 3.6, 1.4),
-            barrel(on(ear(23.5, -5)), on(ear(23.5, 5)), 5, 0.8),
-            pill(on(out.clone().multiplyScalar(19)), held.toArray(), 5),
-            // Behind the body
-            plate,
-          ),
-          barrel([0, 0, -20], [0, 0, 20], this.tube, 0.2),
-          // Slot between the ears
-          (px, py, pz) =>
-            Math.max(
-              Math.abs(px * side.x + py * side.y) - 0.7,
-              15 - (px * back.x + py * back.y),
-              Math.abs(pz) - 12,
-            ),
-        );
-        const reach = Math.max(30, Math.hypot(held.x, held.y) + 8);
-        const low = Math.min(-9, held.z - 11);
-        const high = Math.max(9, held.z + 11);
-        clamp.solid(
-          sculpt(solid, [-reach, -reach, low, reach, reach, high], 0.8),
-          metal,
-        );
-        addSocketHead(clamp, ear(23.5, 5), side, [3.6, 2.6], [m.steel, m.pit]);
-        return clamp;
-      },
+      .setPosition(x * up, y * up, 0);
+    const held = mount.clone().applyMatrix4(frame.clone().invert());
+    const { braze, tube } = this;
+    const seat = braze?.(up) ?? {
+      front: tube,
+      rear: tube,
+      width: tube,
+      exponent: 2,
+      taper: 0,
+    };
+    // Below the hole of the wire
+    const clamp = braze ? undefined : Math.min(0, height - up);
+    const key = [clamp, hidden, held.x, held.y, ...Object.values(seat)].map(
+      (c) => (typeof c === "number" ? c.toFixed(2) : c),
+    );
+    const part = keep(`hanger ${metal.uuid} ${key}`, () =>
+      createHanger(m, metal, seat, held, { clamp, bolted: !hidden }),
     );
     // Set, not applied: the part may come from a previous derailleur
     frame.decompose(part.position, part.quaternion, part.scale);
     this.add(part);
+    return part;
   }
 
   /** z: lateral position of the cage */

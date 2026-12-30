@@ -103,5 +103,5 @@ export function addFlat(
     taper: [46, 90],
     bare: "polished",
   });
-  addGrips(group, m, bar, half, { length: 124, radius: 15.6, rings: 0 });
+  addGrips(group, m, bar, half, { length: 122, radius: 15.6, rings: 0 });
 }

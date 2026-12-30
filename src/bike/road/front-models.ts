@@ -25,7 +25,6 @@ import {
   bounds,
   facet,
   flared,
-  hanger,
   lowered,
   outline,
   rooms,
@@ -155,7 +154,7 @@ const sram = (bright: boolean): FrontLook => ({
   toward: 1.667,
   high: 154.2,
   low: 134.3,
-  mount: { x: -22, y: 166 },
+  mount: [15.2, 148, -4],
 
   body(m) {
     const body = new Part();
@@ -315,7 +314,8 @@ const campagnolo = (carbon: boolean): FrontLook => ({
   toward: 1.606,
   high: 149.3,
   low: 135.1,
-  mount: { x: -12, y: 165 },
+  mount: [6, 158, -7],
+  hidden: true,
 
   body(m) {
     const body = new Part();
@@ -418,10 +418,10 @@ function bend(part: Part, radius: number, toward: number): void {
 
 /** Front derailleur with its own shapes, relative to the bottom bracket */
 export class ModelFront extends Part {
-  /** Where the body is held */
+  /** Where the bolt of the hanger goes in the front of the body */
   readonly mount: THREE.Vector3;
-  /** Half height of the plate behind the body */
-  readonly plate: number;
+  /** This bolt is behind the battery */
+  readonly hidden: boolean;
   private readonly cage = new Part();
   private readonly links: Part[];
   private readonly length: number;
@@ -465,12 +465,10 @@ export class ModelFront extends Part {
       }),
     );
     this.add(this.cage);
-    const { mount, plate = 8.5 } = look;
-    this.plate = plate;
-    const { x, y } = mount
-      ? rotated({ x: mount.x + shift.x, y: mount.y + shift.y }, lean)
-      : hanger(radius);
-    this.mount = v3(x, y, middle - (mount ? 11 : 6));
+    this.hidden = look.hidden ?? false;
+    const held = v3(...look.mount).add(shift);
+    const { x, y } = rotated(held, lean);
+    this.mount = v3(x, y, held.z);
   }
 
   /** What move() moves */

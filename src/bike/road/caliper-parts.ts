@@ -1,7 +1,7 @@
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Materials } from "../materials.ts";
 import { type Solid, box, corner, melt, sculpt } from "../sculpt.ts";
-import { type Part, addSocketHead, rod, v3 } from "../shapes.ts";
+import { Part, addSocketHead, rod, v3 } from "../shapes.ts";
 import { ROTOR_RADIUS } from "./rotors.ts";
 import { FRONT_BOLT_Z, MOUNT, PISTON, REAR_BOLT_Z } from "./skins.ts";
 
@@ -101,38 +101,50 @@ export function addLinings(caliper: Part, m: Materials): void {
   }
 }
 
-/** Screws through the stay, or the plate of the fork and its screws */
+/** Plate of the fork and its screws; those of the stay: see throughBolts */
 export function addFixing(caliper: Part, m: Materials, front: boolean): void {
   const z = boltZ(front);
   if (front) {
     // Plate screwed on the fork, for a 160 mm rotor
     const plate = melt(
       2,
-      box([5, 2.4, z], [44, 2.4, 7], 1.2),
-      ...PLATE_BOLTS.map((x) => box([x, 2.8, z], [6.5, 2.8, 7], 1.2)),
+      box([5, 2, z], [44, 2.8, 7], 1.2),
+      ...PLATE_BOLTS.map((x) => box([x, 2.4, z], [6.5, 3.2, 7], 1.2)),
     );
     caliper.solid(sculpt(plate, [-42, -2, z - 10, 52, 8, z + 10]), m.black);
     for (const x of PLATE_BOLTS) {
-      caliper.solid(rod(v3(x, 5, z), v3(x, 6.2, z), 5.4), m.steel);
+      caliper.solid(rod(v3(x, 5, z), v3(x, 6.2, z), 5.2), m.black);
       addSocketHead(
         caliper,
         v3(x, 6.2, z),
         v3(0, 1, 0),
-        [4.3, 3],
-        [m.steel, m.black],
-      );
-    }
-  } else {
-    // Screwed from below, through the stay
-    for (const x of BOLTS) {
-      caliper.solid(rod(v3(x, -20, z), v3(x, -22.6, z), 5.6), m.black);
-      addSocketHead(
-        caliper,
-        v3(x, -22.6, z),
-        v3(0, -1, 0),
-        [4.3, 2.2],
-        [m.steel, m.black],
+        [4.2, 3.2],
+        [m.steel, m.pit],
       );
     }
   }
+}
+
+/**
+ * Screws of the rear caliper: they go through the stay from below, so their
+ * heads are at the depth of the stay there. stay: distance to it, from the
+ * mount of the caliper.
+ */
+export function throughBolts(m: Materials, stay: Solid): Part {
+  const part = new Part();
+  const z = REAR_BOLT_Z;
+  for (const x of BOLTS) {
+    /** Underside of the stay, from below */
+    let y = -46;
+    while (y < -8 && stay(x, y, z) > 0) y += 0.05;
+    part.solid(rod(v3(x, y + 3, z), v3(x, y - 1, z), 5), m.black);
+    addSocketHead(
+      part,
+      v3(x, y - 1, z),
+      v3(0, -1, 0),
+      [4.2, 3.2],
+      [m.steel, m.pit],
+    );
+  }
+  return part;
 }

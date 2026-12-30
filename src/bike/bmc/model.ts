@@ -1,5 +1,6 @@
 import { headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
+import { seatSection } from "../carbon/skins.ts";
 import { createStemPart } from "../cockpit-parts.ts";
 import { createRoadCockpit } from "../road-cockpit.ts";
 import type { RoadModel } from "../road-model.ts";
@@ -72,6 +73,6 @@ export const TEAMMACHINE_MODEL: RoadModel = {
       base: STEM.base,
       exits: EXITS,
     }),
-  braze: true,
+  braze: (g, height) => seatSection(TEAMMACHINE, g, height),
   cables: createHoses,
 };

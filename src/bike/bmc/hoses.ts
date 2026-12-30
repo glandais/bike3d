@@ -50,7 +50,7 @@ export function createHoses(
   const { all: fork, middle } = carbonFork(TEAMMACHINE, g);
   const { bar, foot } = stemPlace(g, cockpit, parts.stem, STEM.base);
   const { usual } = COCKPITS.teammachine;
-  const { solids, outlet, lead } = barOutlets(cockpit, bar, parts);
+  const { solids, outlet, lead } = barOutlets(cockpit, bar, parts, control);
   const loom = new Loom(group, m, [
     ...[head, down, top, ...fork].map(tubeSolid),
     ...solids,
