@@ -13,15 +13,20 @@ const near = (value: number, wanted: number, by: number, name: string) =>
 
 for (const side of [1, -1] as const) {
   const name = side > 0 ? "right" : "left";
-  const pedal = createRoadPedal(m, side);
+  const { view: pedal, axle } = createRoadPedal(m, side);
   pedal.updateMatrixWorld(true);
   const points: THREE.Vector3[] = [];
+  /** What turns with the shoe, not with the crank arm */
+  const body: THREE.Vector3[] = [];
+  const turning = new Set<THREE.Object3D>();
+  axle.traverse((o) => turning.add(o));
   pedal.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const { position } = o.geometry.attributes;
     for (let i = 0; i < position.count; i++) {
       const p = new THREE.Vector3().fromBufferAttribute(position, i);
       points.push(p.applyMatrix4(o.matrixWorld));
+      if (!turning.has(o)) body.push(p);
     }
   });
 
@@ -44,5 +49,12 @@ for (const side of [1, -1] as const) {
     // Not through it: it is 12.5 mm thick
     const end = Math.min(...points.map(({ z }) => z * side));
     assert.ok(end > PEDAL_FACE - 12.5, `${end}`);
+  });
+
+  test(`the axle of the ${name} clipless pedal is apart from its body`, () => {
+    assert.ok(body.length > 0 && body.length < points.length);
+    // The thread, the washer and the collar for the spanner are the axle
+    const inner = Math.min(...body.map(({ z }) => z * side));
+    near(inner, PEDAL_FACE + 6.8, 0.1, "body");
   });
 }

@@ -21,6 +21,7 @@ import { solidsOf } from "../cad/solids.ts";
 import type { DrivetrainPose } from "../sim/pose.ts";
 import type { RearDerailleur } from "../sim/road/drive.ts";
 import type { Mechanism } from "../sim/road/mechanism.ts";
+import { footAngle } from "../sim/foot.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { type ChainKind, ChainView } from "./chain.ts";
 import { createStemPart } from "./cockpit-parts.ts";
@@ -281,7 +282,11 @@ export class Bike extends THREE.Group {
   private readonly rearWheel = new Slot();
   private readonly crankset = new Slot();
   private readonly sprocket = new Slot();
-  private readonly pedals = [new Slot(), new Slot()];
+  /** With their axles, which turn with the crank arms */
+  private readonly pedals = [
+    new Slot<THREE.Object3D>(),
+    new Slot<THREE.Object3D>(),
+  ];
   private readonly rearDerailleur = new Slot<RearDerailleurView | null>();
   private readonly frontDerailleur = new Slot<FrontDerailleurView | null>();
   /** Only the one of the drivetrain is visible */
@@ -466,6 +471,7 @@ export class Bike extends THREE.Group {
     const joints = new Set<THREE.Object3D>([
       ...(this.rearDerailleur.extra?.joints ?? []),
       ...(this.frontDerailleur.extra?.joints ?? []),
+      ...this.pedals.map(({ extra }) => extra),
     ]);
     // The spokes disappear when the wheel turns
     for (const wheel of [this.frontWheel, this.rearWheel]) {
@@ -533,10 +539,11 @@ export class Bike extends THREE.Group {
         const side = i ? -1 : 1;
         const road = pedals === "clipless";
         const pedal = road ? createRoadPedal(m, side) : createTrackPedal(m);
-        if (!road) pedal.scale.z = side;
+        if (!road) pedal.view.scale.z = side;
         // Each one is drawn against its own crank arm
-        pedal.position.z = side * (face - (road ? PEDAL_FACE : CRANK_FACE));
-        return only(new THREE.Group().add(pedal));
+        pedal.view.position.z =
+          side * (face - (road ? PEDAL_FACE : CRANK_FACE));
+        return { objects: [pedal.view], extra: pedal.axle };
       }),
     );
   }
@@ -857,13 +864,16 @@ export class Bike extends THREE.Group {
     this.sprocket.rotation.z = pose.sprocket;
     this.rearWheel.rotation.z = pose.wheel;
     this.pedals.forEach((pedal, i) => {
-      // Feet stay level
       const a = pose.crank + i * Math.PI;
       pedal.position.set(
         g.bb.x + p.crankLength * Math.cos(a),
         g.bb.y + p.crankLength * Math.sin(a),
         0,
       );
+      // The body follows the shoe, the axle is screwed in the crank arm
+      const foot = footAngle(a);
+      pedal.rotation.z = foot;
+      pedal.extra.rotation.z = a - foot;
     });
     if (style === "road") {
       this.rearDerailleur.extra?.move(derailleurs.rear, pose.pulleys);

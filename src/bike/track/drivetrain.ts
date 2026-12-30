@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { TRACK_CHAIN_LINE, pitchRadius } from "../../sim/chain.ts";
 import { arcDecal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import type { Pedal } from "../road/pedal.ts";
 import { addSocketHead, v3 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
 import {
@@ -359,13 +360,14 @@ export const CRANK_FACE = CRANK_Z + CRANK_THICKNESS + CRANK_OUT;
 const PEDAL_Z = 119;
 
 /** Track pedal with its toe clip, on the drive side, axle on the z axis */
-export function createTrackPedal(materials: Materials): THREE.Group {
+export function createTrackPedal(materials: Materials): Pedal {
   const { steel, chrome, silver, leather } = materials;
   const pedal = new THREE.Group();
   // Axle with its flats for the spanner
-  addMesh(pedal, sweep(line(v3(0, 0, 60), v3(0, 0, 90)), 5.6), steel);
+  const axle = new THREE.Group();
+  addMesh(axle, sweep(line(v3(0, 0, 60), v3(0, 0, 90)), 5.6), steel);
   addMesh(
-    pedal,
+    axle,
     lathe(
       [
         [0, 69.6],
@@ -463,7 +465,11 @@ export function createTrackPedal(materials: Materials): THREE.Group {
   }
   addToeClip(pedal, materials);
   addStrap(pedal, chrome, leather);
-  return mergeMeshes(pedal);
+  const turning = mergeMeshes(axle);
+  return {
+    view: new THREE.Group().add(mergeMeshes(pedal), turning),
+    axle: turning,
+  };
 }
 
 /** Steel clip: a plate on the cage, two bands around the shoe, a loop on top */

@@ -35,6 +35,13 @@ const { lerp, smoothstep } = THREE.MathUtils;
 
 type Points = [number, number][];
 
+/** A pedal, on the z axis; its axle turns with the crank arm, not with the shoe */
+export interface Pedal {
+  view: THREE.Object3D;
+  /** Inside of the view */
+  axle: THREE.Object3D;
+}
+
 /** From the face of the crank arm to the middle of the shoe */
 const AXLE = 52;
 /** Top of the steel plates */
@@ -300,8 +307,15 @@ const GAUGE: Drawing = {
   },
 };
 
-/** Everything but the names, drawn on the drive side */
-function createShape(m: Materials): Part {
+/** A turned piece of the axle; along: from the face of the crank arm */
+const spun = (profile: Points): THREE.BufferGeometry =>
+  turned(
+    profile.map(([r, along]) => [r, along - AXLE]),
+    { segments: 48 },
+  );
+
+/** What follows the shoe, but for the names, drawn on the drive side */
+function createBody(m: Materials): Part {
   const pedal = new Part();
   // Drawn from above, x: forward, y: across
   const flat = (geometry: THREE.BufferGeometry, material: THREE.Material) =>
@@ -353,35 +367,46 @@ function createShape(m: Materials): Part {
     m.black,
   );
 
-  // Axle: from the thread in the crank arm to the bearings
-  const at = (profile: Points, metal: THREE.Material, segments = 48) =>
-    pedal.solid(
-      turned(
-        profile.map(([r, along]) => [r, along - AXLE]),
-        { segments },
-      ),
-      metal,
-    );
-  at(
-    [
+  // Housing of the bearings
+  pedal.solid(
+    spun([
+      [0, 6.8],
+      [9.8, 6.8],
+      [10.3, 7.3],
+      [10.3, 13.4],
+      [7.9, 17.6],
+      [7.9, 20],
+      [0, 20],
+    ]),
+    m.anodized,
+  );
+  return pedal;
+}
+
+/** Screwed in the crank arm, it turns with it */
+function createAxle(m: Materials): Part {
+  const axle = new Part();
+  // Thread, with the socket of an Allen key
+  axle.solid(
+    spun([
       [0, -11.6],
       [6.4, -11.6],
       [7.1, -10.9],
       [7.1, 0],
       [0, 0],
-    ],
+    ]),
     m.steel,
   );
   addSocketHead(
-    pedal,
+    axle,
     v3(0, 0, -AXLE - 11.6),
     v3(0, 0, -1),
     [6.6, 0.4],
     [m.steel, m.rubber],
   );
   // Washer, and the collar for the spanner
-  at(
-    [
+  axle.solid(
+    spun([
       [0, -0.2],
       [9.4, -0.2],
       [9.4, 1.4],
@@ -390,7 +415,7 @@ function createShape(m: Materials): Part {
       [9.7, 2.5],
       [9.7, 3.4],
       [0, 3.4],
-    ],
+    ]),
     m.polished,
   );
   const collar = new THREE.Shape(
@@ -409,31 +434,24 @@ function createShape(m: Materials): Part {
     bevelOffset: -0.3,
     bevelSegments: 2,
   });
-  pedal.solid(ring.translate(0, 0, 3.7 - AXLE), m.brushed);
-  at(
-    [
-      [0, 6.8],
-      [9.8, 6.8],
-      [10.3, 7.3],
-      [10.3, 13.4],
-      [7.9, 17.6],
-      [7.9, 20],
-      [0, 20],
-    ],
-    m.anodized,
-  );
-  return pedal;
+  axle.solid(ring.translate(0, 0, 3.7 - AXLE), m.brushed);
+  return axle;
 }
 
 /** Clipless pedal, its axle is on the z axis */
-export function createRoadPedal(m: Materials, side: 1 | -1): Part {
-  const shape = keep("road pedal", () => createShape(m)).clone();
-  shape.scale.z = side;
+export function createRoadPedal(m: Materials, side: 1 | -1): Pedal {
   // The bike moves the pedal itself, for the crank arms of other widths
-  const pedal = new Part();
-  const middle = new THREE.Group();
-  middle.position.z = side * (PEDAL_FACE + AXLE);
-  pedal.add(middle.add(shape));
+  const held = (part: THREE.Object3D) => {
+    const middle = new THREE.Group();
+    middle.position.z = side * (PEDAL_FACE + AXLE);
+    middle.add(part);
+    part.scale.z = side;
+    return middle;
+  };
+  const middle = held(keep("road pedal", () => createBody(m)).clone());
+  const axle = new THREE.Group().add(
+    held(keep("road pedal axle", () => createAxle(m)).clone()),
+  );
 
   // Names of the binding, read from behind, and under it
   const lift = v3(0, 0.12, 0);
@@ -451,5 +469,5 @@ export function createRoadPedal(m: Materials, side: 1 | -1): Part {
     artwork(EYE, (along, up) => slope(SCREW + up, along).add(lift), 6.6),
     artwork(GAUGE, (along, up) => back(7 + up, along).add(v3(-0.12)), 7.6),
   );
-  return pedal;
+  return { view: new THREE.Group().add(middle, axle), axle };
 }
