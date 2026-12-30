@@ -14,7 +14,6 @@ import {
   createUpperBody,
   placeLimb,
 } from "./body.ts";
-import { gripOf } from "./grips.ts";
 import {
   BODY,
   type Leg,
@@ -22,8 +21,8 @@ import {
   type UpperBody,
   angleAt,
   poseLeg,
-  poseUpperBody,
 } from "./pose.ts";
+import { reachBar } from "./reach.ts";
 
 /** What is asked to the rider of a bike */
 export interface RiderSpec {
@@ -97,20 +96,16 @@ export class Rider extends THREE.Group {
       this.key = key;
       const [behind, above] = BODY.seat;
       const hip = saddle.clone().add(v3(-behind, above).multiplyScalar(scale));
-      const grip = gripOf(holds, hands);
-      const rest = grip.rest?.clone().add(center);
-      const wrist = grip.wrist.clone().add(center);
-      const pose = poseUpperBody({ hands, lean, hip, wrist, rest, scale });
-      // The fists of forearms which lie on the bar go with them
-      const by = rest ? pose.wrist.clone().sub(grip.wrist) : center.clone();
-      const move = (p: THREE.Vector3) => p.clone().add(by);
-      const placed = {
-        wrist: pose.wrist,
-        fingers: grip.fingers.map((path) => path.map(move)),
-        thumb: grip.thumb.map(move),
-      };
+      const { pose, grip } = reachBar({
+        holds,
+        center,
+        hands,
+        lean,
+        hip,
+        scale,
+      });
       this.dropBody();
-      const upper = createUpperBody(m, pose, placed, scale);
+      const upper = createUpperBody(m, pose, grip, scale);
       this.body = upper.body;
       this.pose = pose;
       head.position.copy(upper.head.position);

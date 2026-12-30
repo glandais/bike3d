@@ -89,12 +89,14 @@ interface Held {
   rest?: THREE.Vector3;
   /** Of the rider, over the reference */
   scale: number;
+  /** How far the elbows go outwards, for 1 down */
+  out?: number;
 }
 
 /** Elbows a bit outside of the shoulders, down and backwards */
-const POLE = v3(-0.55, -1, 0.42);
-/** How far the level forearms may go outwards, rad */
-const OUTWARDS = 0.6;
+export const ELBOW_OUT = 0.42;
+/** How far the level forearms may go inwards and outwards, rad */
+const LEVEL_OUT = [-0.4, 0.6] as const;
 
 export function poseUpperBody(held: Held): UpperBody {
   const { hands, hip, scale } = held;
@@ -129,7 +131,7 @@ export function poseUpperBody(held: Held): UpperBody {
       wrist = elbow.clone().addScaledVector(dir, fore);
     } else {
       // Below the shoulders, or a bit outside
-      const out = clamp((half + 15 * scale - wrist.z) / fore, 0, OUTWARDS);
+      const out = clamp((half + 15 * scale - wrist.z) / fore, ...LEVEL_OUT);
       elbow = v3(wrist.x - fore * Math.sqrt(1 - out ** 2), wrist.y);
       elbow.z = wrist.z + fore * out;
     }
@@ -159,7 +161,8 @@ export function poseUpperBody(held: Held): UpperBody {
     const towards = wrist.clone().sub(shoulder).normalize();
     shoulder.addScaledVector(towards, Math.min(missing, SHRUG * scale));
   }
-  const elbow = bend(shoulder, wrist, upper, fore, POLE);
+  const pole = v3(-0.55, -1, held.out ?? ELBOW_OUT);
+  const elbow = bend(shoulder, wrist, upper, fore, pole);
   return { hip, shoulder, elbow, wrist, lean };
 }
 

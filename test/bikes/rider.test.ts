@@ -5,16 +5,16 @@ import { createQuillCockpit } from "../../src/bike/track/cockpit.ts";
 import { createFlatBar } from "../../src/bike/flat-bar.ts";
 import { createMaterials } from "../../src/bike/materials.ts";
 import { HOODS } from "../../src/bike/road/hoods.ts";
-import { findBar } from "../../src/bike/rider/bar-place.ts";
-import { gripOf } from "../../src/bike/rider/grips.ts";
+import { type BarPlace, findBar } from "../../src/bike/rider/bar-place.ts";
+import { gripOf, wristBend } from "../../src/bike/rider/grips.ts";
 import {
   BODY,
   REFERENCE,
   SOLE,
   angleAt,
   poseLeg,
-  poseUpperBody,
 } from "../../src/bike/rider/pose.ts";
+import { reachBar } from "../../src/bike/rider/reach.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
 import { curveThrough, v3 } from "../../src/bike/shapes.ts";
 import { FLAT_SIZES, usualCockpit } from "../../src/cockpit.ts";
@@ -56,19 +56,12 @@ const track = findBar(
   ),
 )!;
 
-const pose = (name: Position) => {
-  const { hands, lean } = POSITIONS[name];
-  const grip = gripOf(drops.holds, hands);
+const reach = (name: Position, { holds }: BarPlace = drops) => {
   const [behind, above] = BODY.seat;
-  return poseUpperBody({
-    hands,
-    lean,
-    hip: SADDLE.clone().add(v3(-behind, above)),
-    wrist: grip.wrist.clone().add(BAR),
-    rest: grip.rest?.clone().add(BAR),
-    scale: 1,
-  });
+  const hip = SADDLE.clone().add(v3(-behind, above));
+  return reachBar({ holds, center: BAR, ...POSITIONS[name], hip, scale: 1 });
 };
+const pose = (name: Position) => reach(name).pose;
 
 test("the bones keep their length in every position", () => {
   for (const name of Object.keys(POSITIONS) as Position[]) {
@@ -98,6 +91,18 @@ test("the forearms are level when they have to", () => {
   }
   const { shoulder, elbow, wrist } = pose("aero");
   near(angleAt(shoulder, elbow, wrist), 90, 20);
+});
+
+test("the hands are in line with the forearms", () => {
+  for (const [bar, place] of Object.entries({ drops, flat, track })) {
+    for (const name of Object.keys(POSITIONS) as Position[]) {
+      const { pose, grip } = reach(name, place);
+      const bent = wristBend(grip, pose.wrist.clone().sub(pose.elbow));
+      // The hoods go up less than level forearms would like
+      const most = name === "aero" ? 28 : 15;
+      assert.ok(bent < most, `${bar}, ${name}: ${bent}`);
+    }
+  }
 });
 
 test("the elbows go down, and never to the front", () => {
@@ -137,7 +142,10 @@ test("the fingers go around every bar, without going through it", () => {
       // The hoods have their own shape, and the forearms hold nothing
       if (hands === "paws") continue;
       if (holds.lever && hands !== "tops" && hands !== "drops") continue;
-      const { fingers, wrist } = gripOf(holds, hands);
+      const { fingers, wrist } = gripOf(
+        holds,
+        hands,
+      )(v3(0.9, -0.4).normalize());
       for (const p of fingers.flat()) {
         const far = Math.min(...points.map((q) => q.distanceTo(p)));
         const text = `${name}, ${hands}: ${far}`;

@@ -498,7 +498,12 @@ function addTrunk(part: Part, m: Materials, pose: UpperBody, k: number): Head {
   return head;
 }
 
-function createHand({ wrist, fingers, thumb }: Grip): THREE.BufferGeometry {
+/** forearm: its direction, towards the wrist */
+function createHand(
+  { wrist, fingers, thumb }: Grip,
+  forearm: THREE.Vector3,
+  scale: number,
+): THREE.BufferGeometry {
   const at = ({ x, y, z }: THREE.Vector3): [number, number, number] => [
     x,
     y,
@@ -520,14 +525,18 @@ function createHand({ wrist, fingers, thumb }: Grip): THREE.BufferGeometry {
   const solids = fingers.map((path, i) =>
     melt(9, palm[i], ...chain(path, FINGER + 1, FINGER - 1.2)),
   );
+  // The end of the forearm melts into the hand
+  const sleeve = wrist.clone().addScaledVector(forearm, -34);
   const solid = melt(
     12,
     melt(3, ...solids),
+    pill(at(sleeve), at(wrist), 23.5 * scale, 20),
     pill(at(ball), at(thumb[0]), 18, 13),
     melt(4, ...chain(thumb, 12, 8.6)),
   );
   const bounds = new THREE.Box3().setFromPoints([
     wrist,
+    sleeve,
     ...fingers.flat(),
     ...thumb,
   ]);
@@ -544,8 +553,9 @@ export function createUpperBody(
 ): { body: Part; head: Head } {
   const body = new Part();
   const head = addTrunk(body, m, pose, scale);
-  const hand = createHand(grip);
   const { shoulder, elbow, wrist } = pose;
+  const forearm = wrist.clone().sub(elbow).normalize();
+  const hand = createHand(grip, forearm, scale);
   for (const side of [1, -1]) {
     const arm = new Part();
     // Seen in a mirror
@@ -564,7 +574,7 @@ export function createUpperBody(
     const inside = wrist.clone().sub(shoulder);
     placeLimb(upper, shoulder, elbow, inside);
     const fore = new Part();
-    fore.solid(limb(FOREARM, [-36, 276], { ends: [36, 12] }), m.riderSkin);
+    fore.solid(limb(FOREARM, [-36, 262], { ends: [36, 34] }), m.riderSkin);
     placeLimb(fore, elbow, wrist, v3(0, 1, 0.3));
     for (const part of [upper, fore]) part.scale.setScalar(scale);
     arm.add(upper, fore);
