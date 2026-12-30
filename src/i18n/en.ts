@@ -320,6 +320,7 @@ export const en = {
   rider: {
     title: "Rider",
     shown: "Rider on the bike",
+    failed: "The rider could not be loaded",
     position: "Position",
     ownPosition: "Your own",
     positions: {
@@ -712,7 +713,7 @@ export const en = {
     } satisfies Record<keyof GeometryParams, Effect>,
     rider: {
       shown: {
-        text: "A mannequin computed like the bike: it sits on the saddle, holds the bar and pedals. When a dimension changes, it adapts. It is in the photos, the videos and the 3D model, but not in the 2D drawing.",
+        text: "A cyclist who sits on the saddle, holds the bar and pedals. When a dimension changes, the position adapts. The body comes from MHR, the model of Meta, through Human Lab; this person does not exist. It is in the photos, the videos and the 3D model, but not in the 2D drawing.",
       },
       position: {
         text: "Usual positions, each with a place for the hands and an angle of the trunk. The lower the trunk, the less air it stops: in one wind tunnel test at 40 km/h, 318 W on the tops, 272 W in the drops and 235 W on the hoods with level forearms. The numbers change a lot from a rider to another.",

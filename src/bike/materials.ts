@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { turnedMetal, uneven } from "./finishes.ts";
+import { knit, skin, turnedMetal, uneven } from "./finishes.ts";
 
 const standard = (
   color: THREE.ColorRepresentation,
@@ -204,13 +204,21 @@ export function createMaterials() {
     whiteTape: standard("#dcdcd9", 0.75, 0),
     /** Shinier tape, as smooth leather */
     corkTape: standard("#17181a", 0.46, 0.1),
-    /** Mannequin on the bike; the bands of its clothes have the paint */
-    riderSkin: standard("#a8917f", 0.62, 0),
-    riderJersey: standard("#b4b2ad", 0.82, 0),
-    riderShorts: standard("#1a1b1e", 0.78, 0),
+    /** Rider on the bike; the bands of its clothes have the paint */
+    riderSkin: skin(),
+    riderJersey: knit("#a9a8a4", 0.72, 0.25),
+    riderShorts: knit("#101113", 0.62, 0.06),
     riderShoe: standard("#b9b9b6", 0.5, 0),
     riderHelmet: standard("#bcbbb7", 0.4, 0),
-    jerseyBand: standard("#888888", 0.8, 0),
+    /** Dark lens of its glasses, with a coating which reflects some colors */
+    riderLens: new THREE.MeshPhysicalMaterial({
+      color: "#0b0c10",
+      roughness: 0.06,
+      iridescence: 0.7,
+      iridescenceIOR: 1.8,
+      iridescenceThicknessMaximum: 260,
+    }),
+    jerseyBand: knit("#888888", 0.72, 0.1),
     saddle: uneven(standard("#18181a", 0.56, 0), 0.4, 30),
   };
 }

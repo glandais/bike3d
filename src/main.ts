@@ -19,6 +19,7 @@ import {
   t,
   type Language,
 } from "./i18n/i18n.ts";
+import { type RiderModel, loadRider } from "./bike/rider/mhr/model.ts";
 import type { Posture, RiderSpec } from "./bike/rider/rider.ts";
 import { prepareCarbon } from "./bike/road/prepare.ts";
 import { findGroupset, roadParts } from "./groupsets.ts";
@@ -160,11 +161,26 @@ const saddleHeight = () => {
   return fitSaddle(state.style, model, params, saddleHeight, fitted());
 };
 
+/** The body of the rider: it is only loaded when it is wanted */
+let riderModel: RiderModel | null = null;
+
 /** The rider who is drawn, if any */
 function riderSpec(): RiderSpec | null {
   const { shown, hands, lean } = state.rider;
   if (!shown) return null;
-  return { height: 10 * riderHeight(state.rider, saddleHeight()), hands, lean };
+  if (!riderModel) {
+    loadRider().then(
+      (model) => {
+        if (riderModel) return;
+        riderModel = model;
+        update();
+      },
+      () => notify(t.rider.failed),
+    );
+    return null;
+  }
+  const height = 10 * riderHeight(state.rider, saddleHeight());
+  return { height, hands, lean, model: riderModel };
 }
 
 /** To call after each change of the dimensions */

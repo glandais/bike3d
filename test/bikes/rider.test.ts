@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
+import * as THREE from "three";
 import { createHandlebar, CUSTOM_BAR } from "../../src/bike/road/cockpit.ts";
 import { createQuillCockpit } from "../../src/bike/track/cockpit.ts";
 import { createFlatBar } from "../../src/bike/flat-bar.ts";
@@ -14,6 +17,7 @@ import {
   angleAt,
   poseLeg,
 } from "../../src/bike/rider/pose.ts";
+import { RiderModel } from "../../src/bike/rider/mhr/model.ts";
 import { reachBar } from "../../src/bike/rider/reach.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
 import { curveThrough, v3 } from "../../src/bike/shapes.ts";
@@ -34,6 +38,10 @@ import { canvases } from "../canvas.ts";
 
 canvases();
 const m = createMaterials();
+const file = new URL("../../src/bike/rider/mhr/rider.bin", import.meta.url);
+const model = new RiderModel(
+  Uint8Array.from(gunzipSync(readFileSync(file))).buffer,
+);
 const near = (a: number, b: number, by: number, text = "") =>
   assert.ok(Math.abs(a - b) <= by, `${text} ${a}, not ${b}`);
 
@@ -79,7 +87,7 @@ test("the trunk leans as it was measured on real riders", () => {
   between("touring", 42, 55);
   between("sport", 33, 40);
   between("drops", 23, 32);
-  between("aero", 15, 32);
+  between("aero", 12, 32);
   between("paws", 8, 28);
 });
 
@@ -99,7 +107,7 @@ test("the hands are in line with the forearms", () => {
       const { pose, grip } = reach(name, place);
       const bent = wristBend(grip, pose.wrist.clone().sub(pose.elbow));
       // The hoods go up less than level forearms would like
-      const most = name === "aero" ? 28 : 15;
+      const most = name === "aero" ? 30 : 15;
       assert.ok(bent < most, `${bar}, ${name}: ${bent}`);
     }
   }
@@ -161,8 +169,8 @@ test("a rider is on the bike, then leaves it", () => {
   const rider = new Rider(m);
   const contacts = { saddle: SADDLE, bar: drops, center: BAR };
   for (const hands of HANDS) {
-    rider.build({ height: 1700, hands, lean: 40 }, contacts, pedal);
-    assert.equal(rider.nodes.length, 8);
+    rider.build({ height: 1700, hands, lean: 40, model }, contacts, pedal);
+    assert.equal(rider.nodes.length, 4);
     assert.ok(rider.posture);
     rider.traverse((o) => {
       const { geometry } = o as { geometry?: { attributes: object } };
@@ -193,4 +201,123 @@ test("the usual positions are recognised", () => {
     assert.equal(positionOf(rider), name);
   }
   assert.equal(positionOf({ ...usualRider(), lean: 33 }), null);
+});
+
+const bars = { drops, flat, track };
+const SCALES = [0.85, 1, 1.12];
+
+/** Each position, on each bar, for small and tall riders */
+function eachPose(run: (text: string, scale: number) => void): void {
+  const [behind, above] = BODY.seat;
+  for (const [bar, { holds }] of Object.entries(bars)) {
+    for (const scale of SCALES) {
+      for (const name of Object.keys(POSITIONS) as Position[]) {
+        // The bike has the size of its rider, but not the bar
+        const hip = SADDLE.clone()
+          .add(v3(-behind, above))
+          .multiplyScalar(scale);
+        const center = BAR.clone().multiplyScalar(scale);
+        const at = { holds, center, ...POSITIONS[name], hip, scale };
+        const { pose, grip } = reachBar(at);
+        model.mover.hold(pose, grip, scale);
+        const text = `${bar}, ${name}, ${scale}`;
+        const far = (joint: string, p: THREE.Vector3, most: number) => {
+          const by = model.mover.joint(joint).distanceTo(p);
+          assert.ok(by < most, `${text}: ${joint} is ${by} mm away`);
+        };
+        far("r_wrist", pose.wrist, 8);
+        far("r_lowarm", pose.elbow, 40);
+        const hips = pose.hip.clone().setZ(model.mover.joint("r_upleg").z);
+        far("r_upleg", hips, 5);
+        // The grips have one size, and the hands the one of the rider
+        ["index", "middle", "ring", "pinky"].forEach((finger, i) =>
+          far(`r_${finger}1`, grip.fingers[i][0], 40),
+        );
+        run(text, scale);
+      }
+    }
+  }
+}
+
+test("the body goes where the position wants it, and no joint is forced", () => {
+  const { rig } = model.mover;
+  eachPose((text) => {
+    rig.data.params.forEach((name, i) => {
+      const [min, max] = rig.data.limits.subarray(2 * i, 2 * i + 2);
+      const v = rig.values[i];
+      if (name.startsWith("scale")) return;
+      assert.ok(v >= min - 1e-4 && v <= max + 1e-4, `${text}: ${name} ${v}`);
+    });
+    // The left arm is the mirror of the right one
+    const [r, l] = [model.mover.joint("r_wrist"), model.mover.joint("l_wrist")];
+    near(r.distanceTo(l.setZ(-l.z)), 0, 2, text);
+  });
+});
+
+test("the bones of the fingers stay out of the bar", () => {
+  for (const [bar, { holds }] of Object.entries(bars)) {
+    const curve = curveThrough(holds.half.map((p) => v3(...p)));
+    const points = curve.getSpacedPoints(400).map((p) => p.add(BAR));
+    for (const name of Object.keys(POSITIONS) as Position[]) {
+      const { pose, grip } = reach(name, bars[bar as keyof typeof bars]);
+      if (name === "paws") continue;
+      model.mover.hold(pose, grip, 1);
+      for (const finger of ["index", "middle", "ring", "pinky", "thumb"]) {
+        for (const joint of ["2", "3", "_null"]) {
+          const p = model.mover.joint(`r_${finger}${joint}`);
+          const by = Math.min(...points.map((q) => q.distanceTo(p)));
+          const text = `${bar}, ${name}: ${finger}${joint} ${by}`;
+          assert.ok(by > holds.radius, text);
+        }
+      }
+    }
+  }
+});
+
+test("both feet follow the pedals over a whole turn", () => {
+  eachPose((text, scale) => {
+    if (!text.startsWith("drops")) return;
+    const [behind, above] = BODY.seat;
+    const hip = SADDLE.clone().add(v3(-behind, above)).multiplyScalar(scale);
+    for (let i = 0; i < 24; i++) {
+      for (const side of [0, 1]) {
+        const { p, foot } = pedal((i * Math.PI) / 12 + side * Math.PI);
+        const z = side ? -1 : 1;
+        p.multiplyScalar(scale).setZ(z * 120);
+        const at = hip.clone().setZ(z * BODY.hip * scale);
+        const leg = poseLeg(at, p, foot, scale);
+        model.mover.step(side, leg);
+        const name = side ? "l" : "r";
+        const ankle = model.mover.joint(`${name}_foot`);
+        near(ankle.distanceTo(leg.ankle), 0, 4, `${text}, ankle ${i}`);
+        const knee = model.mover.joint(`${name}_lowleg`);
+        near(knee.distanceTo(leg.knee), 0, 25, `${text}, knee ${i}`);
+      }
+    }
+  });
+});
+
+test("neither the skin nor the cloth is torn", () => {
+  const { position, normal } = model.geometry.attributes;
+  const index = model.geometry.index!;
+  const rest = model.geometry.attributes.place;
+  const long = (a: THREE.BufferAttribute, i: number, j: number) =>
+    new THREE.Vector3()
+      .fromBufferAttribute(a, i)
+      .distanceTo(new THREE.Vector3().fromBufferAttribute(a, j));
+  eachPose((text, scale) => {
+    if (scale !== 1) return;
+    model.update();
+    assert.ok([...position.array].every(Number.isFinite), text);
+    assert.ok([...normal.array].every(Number.isFinite), text);
+    let torn = 0;
+    for (let t = 0; t < index.count; t++) {
+      const [i, j] = [index.getX(t), index.getX(t % 3 < 2 ? t + 1 : t - 2)];
+      const before = long(rest as THREE.BufferAttribute, i, j);
+      const now = long(position as THREE.BufferAttribute, i, j);
+      // The armpits stretch a lot when the forearms lie on the bar
+      if (now > 4 * before + 30) torn++;
+    }
+    assert.equal(torn, 0, `${text}: ${torn} edges`);
+  });
 });

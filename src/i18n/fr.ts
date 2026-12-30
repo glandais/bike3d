@@ -300,6 +300,7 @@ export const fr: Texts = {
   rider: {
     title: "Cycliste",
     shown: "Cycliste sur le vélo",
+    failed: "Le cycliste n’a pas pu être chargé",
     position: "Position",
     ownPosition: "Personnalisée",
     positions: {
@@ -692,7 +693,7 @@ export const fr: Texts = {
     },
     rider: {
       shown: {
-        text: "Un mannequin calculé comme le vélo\xa0: assis sur la selle, il tient le cintre et pédale. Quand une cote change, il s’adapte. Il apparaît sur les photos, les vidéos et dans le modèle 3D, mais pas sur le dessin 2D.",
+        text: "Un cycliste assis sur la selle, qui tient le cintre et pédale. Quand une cote change, la position s’adapte. Le corps vient de MHR, le modèle de Meta, par Human Lab\xa0; cette personne n’existe pas. Il apparaît sur les photos, les vidéos et dans le modèle 3D, mais pas sur le dessin 2D.",
       },
       position: {
         text: "Positions courantes, chacune avec une place pour les mains et un angle du buste. Plus le buste est bas, moins il arrête d’air\xa0: lors d’un essai en soufflerie à 40 km/h, 318 W en haut du cintre, 272 W en bas et 235 W sur les cocottes avec les avant-bras à l’horizontale. Les valeurs changent beaucoup d’un cycliste à l’autre.",

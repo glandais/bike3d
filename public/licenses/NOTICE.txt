@@ -1,0 +1,13 @@
+The rider of bike3d (rider-*.bin)
+
+Body mesh, shapes, rig and correctives: MHR, Copyright Meta Platforms, Inc.,
+Apache License 2.0. https://github.com/facebookresearch/MHR
+As prepared by Human Lab, by Andres Villa Torres, Apache License 2.0, with its
+skin and its invented person. https://github.com/ndr3svt/humanLab
+
+MODIFIED for bike3d: one person, with other proportions; parts joined; clothes of
+a cyclist cut out of the skin; colors kept on the vertices; correctives reduced to
+a few shapes; numbers quantised. The skeleton and its parameters are computed by
+code which was ported from Human Lab, and changed.
+
+The licence is in Apache-2.0.txt.

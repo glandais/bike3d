@@ -935,10 +935,12 @@ export class Bike extends THREE.Group {
       pedal.extra.rotation.z = a - foot;
     });
     const pedalAt = this.pedalOf(spec);
-    [1, -1].forEach((side, i) => {
-      const { p, foot } = pedalAt(pose.crank + i * Math.PI);
-      this.rider.moveLeg(i, p.setZ(side * p.z), foot);
-    });
+    this.rider.pedal(
+      [1, -1].map((side, i) => {
+        const { p, foot } = pedalAt(pose.crank + i * Math.PI);
+        return { p: p.setZ(side * p.z), foot };
+      }),
+    );
     if (style === "road") {
       this.rearDerailleur.extra?.move(derailleurs.rear, pose.pulleys);
       this.frontDerailleur.extra?.move(derailleurs.frontZ);

@@ -11,17 +11,17 @@ import { v3 } from "../shapes.ts";
 export const REFERENCE = 1790;
 
 /**
- * Between the joints, for this height: from the proportions of Drillis and
- * Contini, but for the trunk, which is bent on a bike, and for the distances
- * from the middle, between the joints and not between the outer sides.
+ * Between the joints, for this height: the ones of the body which is drawn (see
+ * `mhr/`), with its bent back and its shoulders as when they hold a bar. Its legs
+ * have the proportions of Drillis and Contini.
  */
 export const BODY = {
   thigh: 438,
   shin: 440,
-  trunk: 495,
-  upperArm: 333,
-  forearm: 261,
-  shoulder: 178,
+  trunk: 518,
+  upperArm: 289,
+  forearm: 275,
+  shoulder: 186,
   hip: 88,
   /** Of the hips above the saddle, and behind the middle of its clamp */
   seat: [15, 64],

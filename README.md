@@ -47,8 +47,8 @@ with its settings, while the camera goes closer to it.
 
 ### Rider
 
-The **Rider** tab puts a mannequin on the bike. It is computed like the parts: it
-sits on the saddle, holds the bar and pedals, whatever the dimensions.
+The **Rider** tab puts a cyclist on the bike, who sits on the saddle, holds the bar
+and pedals, whatever the dimensions.
 
 - Hands on the tops, on the hoods or in the drops; on the hoods with level
   forearms, or with the forearms on the tops; and on the grips of a flat bar
@@ -57,6 +57,8 @@ sits on the saddle, holds the bar and pedals, whatever the dimensions.
 - Usual positions: touring, courier, endurance, sport, drops, aero
 - The height which suits the saddle, or another one; the bend of the knees tells
   whether the saddle is well set
+- Helmet, glasses, jersey with its zip and its pockets, shorts, socks and
+  shoes; the bands of the clothes have the color of the bike
 
 ### Road drivetrain
 
@@ -168,15 +170,18 @@ npm run build   # type check and build to dist/
 ```
 
 Made with [three.js](https://threejs.org/), TypeScript and
-[Vite](https://vite.dev/). No 3D model is loaded: each part is computed, in mm.
+[Vite](https://vite.dev/). No 3D model of a bike is loaded: each part is computed,
+in mm. Only the body of the rider is a model, see [credits](#credits).
 
 - `src/geometry.ts`: 2D geometry of the bike, without any rendering
 - `src/presets.ts`: real bikes
 - `src/cockpit.ts`: stems and bars, and what each bike accepts; `src/saddle.ts`:
   saddle height
 - `src/rider.ts`: positions and height of the rider; `src/bike/rider/` has the
-  inverse kinematics (`pose.ts`), the hands on each bar (`grips.ts`) and the
-  shapes of the body
+  position (`pose.ts`), the hands on each bar (`grips.ts`), the helmet and the
+  shoes (`gear.ts`), and in `mhr/` the body: its skeleton, the inverse kinematics
+  which put it on the bike, and its skin. `tools/rider/bake.ts` makes its file
+  from the ones of Human Lab, and cuts the clothes in the skin
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/parts.ts`: the parts which can be chosen, and what fits together;
   `src/ui/configurator.ts` shows them
@@ -207,6 +212,14 @@ Made with [three.js](https://threejs.org/), TypeScript and
 
 Pushes to `main` are tested, then deployed on GitHub Pages by
 [GitHub Actions](.github/workflows/pages.yml).
+
+## Credits
+
+The body of the rider is [MHR](https://github.com/facebookresearch/MHR), copyright
+Meta Platforms, Inc., as prepared by
+[Human Lab](https://github.com/ndr3svt/humanLab) of Andres Villa Torres: both are
+under the [Apache License 2.0](public/licenses/Apache-2.0.txt), and were
+[modified](public/licenses/NOTICE.txt). This person does not exist.
 
 ## Related projects
 

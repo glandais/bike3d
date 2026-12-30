@@ -45,6 +45,7 @@ for (const preset of [undefined, ...bikes]) {
         count = 0;
         const spec = {
           ...state,
+          rider: null,
           style: "road" as const,
           model,
           params,

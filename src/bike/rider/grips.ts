@@ -18,6 +18,8 @@ export interface Grip {
   thumb: Path;
   /** Middle of a forearm which lies on the bar */
   rest?: THREE.Vector3;
+  /** Moves a point of the inside of a finger out of the bar, if it is in it */
+  clear?: (p: THREE.Vector3) => THREE.Vector3;
 }
 
 export const FINGER = 8.4;
@@ -89,7 +91,7 @@ function around(
       .addScaledVector(d, slide)
       .addScaledVector(u, radius + 12),
     fingers: [-1.5, -0.5, 0.5, 1.5].map((i) =>
-      [-12, 28, 65, 105, 145, i > 1 ? 165 : 185].map((a, k) =>
+      [-12, 28, 65, 105, 145, 185, 225].map((a, k) =>
         on(i * PITCH, a, r + (k ? 0 : 5)),
       ),
     ),
@@ -277,6 +279,14 @@ export function gripOf(
     return { p: points[at], along };
   };
   const front = Math.max(...points.map(({ x }) => x));
+  const clear = (q: THREE.Vector3) => {
+    const near = points.reduce((a, b) =>
+      b.distanceTo(q) < a.distanceTo(q) ? b : a,
+    );
+    const out = q.clone().sub(near);
+    const far = Math.max(out.length(), radius + FINGER);
+    return near.clone().addScaledVector(out.normalize(), far);
+  };
   // The end of the tops, where the bend starts
   const corner = flat ? end.z : until(({ x }) => x > 0.12 * front).p.z;
 
@@ -294,18 +304,27 @@ export function gripOf(
     return (forearm) => around(p, along, v3(-1, 0.55), radius, forearm);
   }
   if (hands === "tops") {
-    const z = flat ? 0.62 * end.z : Math.min(corner - 38, 125);
+    // On a flat bar, between the stem and the levers, which are after the grips
+    const z = flat ? Math.max(end.z - 215, 72) : Math.min(corner - 38, 125);
     const { p, along } = until((q) => q.z > z);
-    return (forearm) => around(p, along, v3(-1, 0.55), radius, forearm);
+    return (forearm) => ({
+      ...around(p, along, v3(-1, 0.55), radius, forearm),
+      clear,
+    });
   }
   if (hands === "drops") {
     const { p, along } = until(({ y }) => y < 0.74 * end.y);
-    return (forearm) => around(p, along, v3(-1, 0.25), radius, forearm);
+    // The bar is not straight there: the thumb would go through its bend
+    return (forearm) => {
+      const grip = around(p, along, v3(-1, 0.25), radius, forearm);
+      return { ...grip, clear, thumb: grip.thumb.map(clear) };
+    };
   }
   if (lever) return onHood(lever);
   // The same place of a track bar, without levers: where it starts to go down
   const i = points.findIndex(
     ({ x, y }, i) => x > 0.5 * front && points[i + 1].y - y < -0.12 * step,
   );
-  return onBend(points, clamp(i, 1, points.length - 2), radius);
+  const bend = onBend(points, clamp(i, 1, points.length - 2), radius);
+  return (forearm) => ({ ...bend(forearm), clear });
 }

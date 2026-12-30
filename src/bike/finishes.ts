@@ -120,3 +120,136 @@ roughnessFactor *= 1.0 + ${strength} * (markAt(place) + 0.5 * markAt(place * 3.1
   material.customProgramCacheKey = () => `uneven ${strength} ${scale}`;
   return material;
 }
+
+const GRAIN = `varying vec3 vPlace;
+uniform mat3 normalMatrix;
+float grainHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+float grainAt(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = p - i;
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 e = vec2(0.0, 1.0);
+  return mix(
+    mix(mix(grainHash(i), grainHash(i + e.yxx), f.x),
+        mix(grainHash(i + e.xyx), grainHash(i + e.yyx), f.x), f.y),
+    mix(mix(grainHash(i + e.xxy), grainHash(i + e.yxy), f.x),
+        mix(grainHash(i + e.xyy), grainHash(i + e.yyy), f.x), f.y),
+    f.z);
+}
+/** Turns the normal as a relief of this height would, both in mm */
+vec3 grainTilt(vec3 normal, vec3 size, float height) {
+  // Smaller than the pixels, it would only sparkle
+  float seen = 1.0 - smoothstep(0.25, 0.7, length(fwidth(vPlace / size)));
+  if (seen <= 0.0) return normal;
+  vec3 p = vPlace / size + 300.0;
+  float here = grainAt(p);
+  vec3 slope = vec3(
+    grainAt(p + vec3(0.1, 0.0, 0.0)), grainAt(p + vec3(0.0, 0.1, 0.0)),
+    grainAt(p + vec3(0.0, 0.0, 0.1))) - here;
+  slope = normalMatrix * (slope * 10.0 * height * seen / size);
+  slope -= normal * dot(slope, normal);
+  return normalize(normal - slope);
+}
+vec3 grainTilt(vec3 normal, float size, float height) {
+  return grainTilt(normal, vec3(size), height);
+}`;
+
+/**
+ * Creases of the clothes, where a rider who leans presses them, from the place
+ * on the body at rest (z: forwards): across the belly and the groin, and under the arms.
+ */
+const CREASES = `{
+  float front = smoothstep(-50.0, 50.0, vPlace.z);
+  float belly = front * smoothstep(925.0, 985.0, vPlace.y)
+    * (1.0 - smoothstep(1120.0, 1230.0, vPlace.y));
+  float groin = front * smoothstep(840.0, 900.0, vPlace.y)
+    * (1.0 - smoothstep(930.0, 985.0, vPlace.y));
+  float side = abs(vPlace.x);
+  float arms = smoothstep(95.0, 135.0, side)
+    * smoothstep(1190.0, 1260.0, vPlace.y)
+    * (1.0 - smoothstep(1350.0, 1410.0, vPlace.y));
+  // Long across the body, and narrow
+  vec3 bent = vec3(90.0, 13.0, 70.0);
+  normal = grainTilt(normal, bent, 5.0 * belly + 2.5 * groin + 3.0 * arms);
+}`;
+
+/**
+ * Changes a material from the place on the part: its color, then its normal. A
+ * body which moves keeps its place at rest in an attribute.
+ */
+function grained<T extends THREE.MeshStandardMaterial>(
+  material: T,
+  name: string,
+  color: string,
+  normal: string,
+): T {
+  material.onBeforeCompile = (shader: Shader) => {
+    shader.vertexShader = after(
+      after(
+        shader.vertexShader,
+        "common",
+        "attribute vec3 place;\nvarying vec3 vPlace;",
+      ),
+      "begin_vertex",
+      "vPlace = place;",
+    );
+    shader.fragmentShader = after(
+      after(
+        after(shader.fragmentShader, "common", GRAIN),
+        "color_fragment",
+        color,
+      ),
+      "normal_fragment_maps",
+      normal,
+    );
+  };
+  material.customProgramCacheKey = () => name;
+  return material;
+}
+
+/** Stretched knit of the clothes of a cyclist: fine meshes, and small creases */
+export const knit = (
+  color: THREE.ColorRepresentation,
+  roughness: number,
+  sheen: number,
+): THREE.MeshPhysicalMaterial =>
+  grained(
+    new THREE.MeshPhysicalMaterial({
+      color,
+      roughness,
+      sheen,
+      sheenRoughness: 0.5,
+      sheenColor: new THREE.Color("#ffffff"),
+    }),
+    "knit",
+    `float mesh = grainAt(vPlace / 1.1 + 300.0) - 0.5;
+diffuseColor.rgb *= 1.0 + 0.16 * mesh
+  * (1.0 - smoothstep(0.2, 0.6, length(fwidth(vPlace)) / 1.1));`,
+    `normal = grainTilt(normal, 1.1, 0.16);
+normal = grainTilt(normal, 24.0, 1.1);
+${CREASES}`,
+  );
+
+/** Pores, veins which are barely seen, and a color which is not even */
+export const skin = (): THREE.MeshPhysicalMaterial =>
+  grained(
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.52,
+      specularIntensity: 0.7,
+      sheen: 0.15,
+      sheenRoughness: 0.45,
+      sheenColor: new THREE.Color("#c4553a"),
+    }),
+    "skin",
+    `float flush = grainAt(vPlace / 34.0 + 300.0) - 0.5;
+float spots = grainAt(vPlace / 5.0 + 300.0) - 0.5;
+diffuseColor.rgb *= vec3(1.0) + flush * vec3(0.10, 0.22, 0.24)
+  + spots * vec3(0.05, 0.09, 0.10);`,
+    `normal = grainTilt(normal, 0.9, 0.07);
+normal = grainTilt(normal, 13.0, 0.28);`,
+  );

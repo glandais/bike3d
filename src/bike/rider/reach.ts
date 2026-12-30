@@ -56,6 +56,7 @@ export function reachBar(reach: Reach): Reached {
           wrist: pose.wrist,
           fingers: grip.fingers.map((path) => path.map(move)),
           thumb: grip.thumb.map(move),
+          clear: grip.clear && ((p) => move(grip.clear!(p.clone().sub(by)))),
         },
       };
     }

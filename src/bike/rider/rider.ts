@@ -2,18 +2,9 @@ import * as THREE from "three";
 import type { Hands } from "../../rider.ts";
 import type { Materials } from "../materials.ts";
 import type { Rigid } from "../stand-ins.ts";
-import { rigidParts } from "../stand-ins.ts";
-import type { Part } from "../shapes.ts";
-import { v3 } from "../shapes.ts";
+import { castAlone, rigidParts } from "../stand-ins.ts";
+import { Part, v3 } from "../shapes.ts";
 import type { BarPlace } from "./bar-place.ts";
-import {
-  createHead,
-  createShin,
-  createShoe,
-  createThigh,
-  createUpperBody,
-  placeLimb,
-} from "./body.ts";
 import {
   BODY,
   type Leg,
@@ -22,6 +13,8 @@ import {
   angleAt,
   poseLeg,
 } from "./pose.ts";
+import { addGlasses, addHelmet, createShoe } from "./gear.ts";
+import type { RiderModel } from "./mhr/model.ts";
 import { reachBar } from "./reach.ts";
 
 /** What is asked to the rider of a bike */
@@ -31,6 +24,8 @@ export interface RiderSpec {
   hands: Hands;
   /** Wanted angle of the trunk, degrees */
   lean: number;
+  /** Loaded once, when it is wanted */
+  model: RiderModel;
 }
 
 /** What the bike gives to the body, in its axes */
@@ -53,13 +48,16 @@ export interface Posture {
 /** Where a pedal is for an angle of its crank arm: its place, and the foot */
 export type PedalAt = (crank: number) => { p: THREE.Vector3; foot: number };
 
-/** A mannequin on the bike, whose legs follow the pedals */
+/** Middle of the head in the body at rest, where the helmet is drawn, mm */
+const HEAD = v3(36, 1633);
+
+/** Someone on the bike, whose legs follow the pedals */
 export class Rider extends THREE.Group {
   private readonly materials: Materials;
-  private body: Part | null = null;
   private key = "";
-  /** They are the same for all the riders, but for their scale */
-  private limbs: { head: Part; legs: [Part, Part, Part][] } | null = null;
+  private body: THREE.Mesh | null = null;
+  /** What it wears and which does not bend */
+  private gear: { head: Part; shoes: [Part, Part] } | null = null;
   private pose: UpperBody | null = null;
   private spec: RiderSpec | null = null;
   posture: Posture | null = null;
@@ -81,50 +79,65 @@ export class Rider extends THREE.Group {
       return;
     }
     const { saddle, bar, center } = contacts;
-    const { hands, lean } = spec;
+    const { hands, lean, height, model } = spec;
     this.spec = { ...spec };
     const scale = this.scaling;
-    const m = this.materials;
-    this.limbs ??= {
-      head: createHead(m),
-      legs: [1, -1].map(() => [createThigh(m), createShin(m), createShoe(m)]),
-    };
-    const { head, legs } = this.limbs;
+    this.body ??= this.dress(model);
+    this.gear ??= this.equip();
+    const { head, shoes } = this.gear;
     const { holds } = bar;
-    const key = JSON.stringify([spec, saddle, center, holds.half, holds.lever]);
-    if (key !== this.key || !this.body) {
+    const asked = [hands, lean, height];
+    const key = JSON.stringify([
+      ...[asked, saddle, center, holds.half, holds.lever],
+    ]);
+    if (key !== this.key) {
       this.key = key;
       const [behind, above] = BODY.seat;
       const hip = saddle.clone().add(v3(-behind, above).multiplyScalar(scale));
-      const { pose, grip } = reachBar({
-        holds,
-        center,
-        hands,
-        lean,
-        hip,
-        scale,
-      });
-      this.dropBody();
-      const upper = createUpperBody(m, pose, grip, scale);
-      this.body = upper.body;
+      const reach = { holds, center, hands, lean, hip, scale };
+      const { pose, grip } = reachBar(reach);
       this.pose = pose;
-      head.position.copy(upper.head.position);
-      head.rotation.z = upper.head.gaze;
+      model.mover.hold(pose, grip, scale);
+      [0, Math.PI].forEach((turn, i) => {
+        const { p, foot } = pedal(turn);
+        this.stretch(i, p.setZ(i ? -p.z : p.z), foot);
+      });
+      model.update();
+      model.mover
+        .follow("c_head")
+        .multiply(new THREE.Matrix4().setPosition(HEAD))
+        .decompose(head.position, head.quaternion, head.scale);
     }
-    for (const part of [head, ...legs.flat()]) part.scale.setScalar(scale);
-    this.add(this.body, head, ...legs.flat());
+    for (const shoe of shoes) shoe.scale.setScalar(scale);
+    this.add(this.body, head, ...shoes);
     this.posture = this.measure(pedal);
-    [0, Math.PI].forEach((turn, i) => {
-      const { p, foot } = pedal(turn);
-      this.moveLeg(i, p.setZ(i ? -p.z : p.z), foot);
-    });
   }
 
-  private dropBody(): void {
-    this.body?.removeFromParent();
-    this.body?.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
-    });
+  private dress({ geometry, layers }: RiderModel): THREE.Mesh {
+    const m = this.materials;
+    const cloth: Record<string, THREE.Material> = {
+      skin: m.riderSkin,
+      jersey: m.riderJersey,
+      sock: m.riderJersey,
+      band: m.jerseyBand,
+      shorts: m.riderShorts,
+      zip: m.riderShorts,
+    };
+    const body = new THREE.Mesh(
+      geometry,
+      layers.map((name) => cloth[name]),
+    );
+    body.castShadow = body.receiveShadow = true;
+    castAlone(body);
+    return body;
+  }
+
+  private equip(): { head: Part; shoes: [Part, Part] } {
+    const m = this.materials;
+    const head = new Part();
+    addHelmet(head, m);
+    addGlasses(head, m);
+    return { head, shoes: [createShoe(m, 1), createShoe(m, -1)] };
   }
 
   private measure(pedal: PedalAt): Posture {
@@ -149,35 +162,39 @@ export class Rider extends THREE.Group {
     return poseLeg(hip, pedal, foot, scale);
   }
 
-  /** pedal: in the middle of the shoe */
-  moveLeg(i: number, pedal: THREE.Vector3, angle: number): void {
-    if (!this.limbs || !this.spec) return;
-    const { hip, knee, ankle, foot } = this.leg(i, pedal, angle);
-    const [thigh, shin, shoe] = this.limbs.legs[i];
-    const front = v3(1, 0.4);
-    placeLimb(thigh, hip, knee, front);
-    placeLimb(shin, knee, ankle, front);
-    shoe.position.copy(ankle);
-    shoe.rotation.z = foot;
+  /** The skeleton of a leg, and its shoe; the body waits */
+  private stretch(i: number, pedal: THREE.Vector3, angle: number): void {
+    if (!this.spec || !this.gear) return;
+    const leg = this.leg(i, pedal, angle);
+    this.spec.model.mover.step(i, leg);
+    const shoe = this.gear.shoes[i];
+    shoe.position.copy(leg.ankle);
+    shoe.rotation.z = leg.foot;
+  }
+
+  /** pedals: right, then left, in the middle of each shoe */
+  pedal(pedals: { p: THREE.Vector3; foot: number }[]): void {
+    if (!this.spec) return;
+    pedals.forEach(({ p, foot }, i) => this.stretch(i, p, foot));
+    this.spec.model.update(true);
   }
 
   /** Each one moves alone, with its name in a model */
   get nodes(): [name: string, node: THREE.Object3D][] {
-    if (!this.spec || !this.limbs || !this.body) return [];
-    const { head, legs } = this.limbs;
+    if (!this.spec || !this.gear || !this.body) return [];
+    const { head, shoes } = this.gear;
     return [
       ["Rider", this.body],
-      ["Head", head],
-      ...["Right", "Left"].flatMap((side, i) =>
-        ["thigh", "shin", "shoe"].map((name, j): [string, THREE.Object3D] => [
-          `${side} ${name}`,
-          legs[i][j],
-        ]),
-      ),
+      ["Helmet", head],
+      ["Right shoe", shoes[0]],
+      ["Left shoe", shoes[1]],
     ];
   }
 
+  /** The body bends: it is not one of them */
   rigid(): Rigid[] {
-    return this.nodes.flatMap(([, node]) => rigidParts(node, new Set()));
+    return this.nodes
+      .slice(1)
+      .flatMap(([, node]) => rigidParts(node, new Set()));
   }
 }
