@@ -36,8 +36,7 @@ function measure(
       toTire = Math.min(toTire, Math.hypot(x, radius - center) - tireWidth / 2);
       if (mesh !== rubber) continue;
       top = Math.max(top, radius);
-      if (radius < rim.top - 1.6)
-        toRim = Math.min(toRim, x - rim.half(radius));
+      if (radius < rim.top - 1.6) toRim = Math.min(toRim, x - rim.half(radius));
     }
   }
   return { top, toRim, toTire };

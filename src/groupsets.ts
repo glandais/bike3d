@@ -25,6 +25,8 @@ export interface Groupset {
   control: RoadParts["control"];
   style: RoadParts["style"];
   derailleur: RoadParts["derailleur"];
+  /** Its parts work with the ones of the other groupsets of the same family */
+  family?: "di2" | "axs";
 }
 
 const ELECTRONIC = {
@@ -101,6 +103,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SHIMANO_12,
     id: "shimano-105",
+    family: "di2",
     name: "Shimano 105 Di2, 2×12",
     chainrings: [
       [34, 50],
@@ -113,6 +116,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SHIMANO_12,
     id: "shimano-ultegra",
+    family: "di2",
     name: "Shimano Ultegra Di2, 2×12",
     chainrings: [
       [34, 50],
@@ -126,6 +130,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SHIMANO_12,
     id: "shimano-dura-ace",
+    family: "di2",
     name: "Shimano Dura-Ace Di2, 2×12",
     chainrings: [
       [34, 50],
@@ -229,6 +234,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SRAM_12,
     id: "sram-rival",
+    family: "axs",
     name: "SRAM Rival AXS, 2×12",
     chainrings: [
       [33, 46],
@@ -240,6 +246,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SRAM_12,
     id: "sram-force",
+    family: "axs",
     name: "SRAM Force AXS, 2×12",
     chainrings: [
       [33, 46],
@@ -252,6 +259,7 @@ export const GROUPSETS: readonly Groupset[] = [
   {
     ...SRAM_12,
     id: "sram-red",
+    family: "axs",
     derailleur: "red",
     name: "SRAM Red AXS, 2×12",
     chainrings: [
@@ -362,8 +370,12 @@ export const GROUPSETS: readonly Groupset[] = [
 const FIRST_COG = 63.2;
 
 export interface RoadDrivetrain {
+  /** Levers, brakes, front derailleur and chain; the other parts at first */
   groupset: string;
-  /** Index in the chainrings of the groupset */
+  /** Groupsets of the crankset and of the rear derailleur, when they differ */
+  crankset?: string;
+  derailleur?: string;
+  /** Index in the chainrings of the crankset */
   rings: number;
   cassette: string;
 }
@@ -371,12 +383,46 @@ export interface RoadDrivetrain {
 export const findGroupset = (id: string): Groupset =>
   GROUPSETS.find((g) => g.id === id) ?? GROUPSETS[0];
 
+/** The groupsets whose parts can be mixed with the ones of this one, itself first */
+export function familyOf(id: string): Groupset[] {
+  const own = findGroupset(id);
+  const others = GROUPSETS.filter(
+    (g) => g !== own && g.family && g.family === own.family,
+  );
+  return [own, ...others];
+}
+
+const biggest = (teeth: number[]) => teeth[teeth.length - 1];
+
+/** Teeth of the biggest cog which its rear derailleur accepts */
+export const maxCogOf = ({ cassettes }: Groupset): number =>
+  Math.max(...Object.values(cassettes).map(biggest));
+
+/** Every cassette with the right number of cogs, the smallest ones first */
+export function cassettesOf(id: string): [name: string, teeth: number[]][] {
+  const all = familyOf(id).flatMap((g) => Object.entries(g.cassettes));
+  return [...new Map(all)].sort(([, a], [, b]) => biggest(a) - biggest(b));
+}
+
+/** Its rear derailleur has to accept the cassette */
+export const fitsDerailleur = (
+  {
+    groupset,
+    derailleur = groupset,
+  }: Pick<RoadDrivetrain, "groupset" | "derailleur">,
+  teeth: number[],
+): boolean => biggest(teeth) <= maxCogOf(findGroupset(derailleur));
+
 export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
-  const g = findGroupset(drivetrain.groupset);
-  const rings = g.chainrings[drivetrain.rings] ?? g.chainrings[g.usual.rings];
+  const { groupset, crankset = groupset, derailleur = groupset } = drivetrain;
+  const own = findGroupset(groupset);
+  const crank = findGroupset(crankset);
+  const g = findGroupset(derailleur);
+  const rings =
+    crank.chainrings[drivetrain.rings] ?? crank.chainrings[crank.usual.rings];
   const cogs =
-    g.cassettes[drivetrain.cassette] ?? g.cassettes[g.usual.cassette];
-  const biggest = (teeth: number[]) => teeth[teeth.length - 1];
+    new Map(cassettesOf(groupset)).get(drivetrain.cassette) ??
+    own.cassettes[own.usual.cassette];
   const widest = Object.values(g.cassettes).reduce((a, b) =>
     biggest(b) > biggest(a) ? b : a,
   );
@@ -389,9 +435,12 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     return g.cogGap;
   };
   return {
-    chainrings: rings.map((teeth, i) => ({ teeth, z: g.chainLine[i] })),
-    cassette: cogs.map((teeth, i) => ({ teeth, z: FIRST_COG - g.pitch * i })),
-    cogThickness: g.thickness,
+    chainrings: rings.map((teeth, i) => ({ teeth, z: crank.chainLine[i] })),
+    cassette: cogs.map((teeth, i) => ({
+      teeth,
+      z: FIRST_COG - own.pitch * i,
+    })),
+    cogThickness: own.thickness,
     pulleyTeeth: g.pulleyTeeth,
     cageLength: g.cageLength,
     maxCog,
@@ -403,11 +452,11 @@ export function roadParts(drivetrain: RoadDrivetrain): RoadParts {
     maxCogGap: gapFor(maxCog),
     extraLinks: g.extraLinks,
     rearSpeed: g.pitch / g.shiftTime.rear,
-    frontSpeed: 5 / g.shiftTime.front,
-    control: g.control,
-    chain: g.chain,
-    arms: g.arms,
-    style: g.style,
+    frontSpeed: 5 / own.shiftTime.front,
+    control: own.control,
+    chain: own.chain,
+    arms: crank.arms,
+    style: own.style,
     derailleur: g.derailleur,
   };
 }

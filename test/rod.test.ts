@@ -11,6 +11,7 @@ import {
   computeGeometry,
   type GeometryParams,
 } from "../src/geometry.ts";
+import { ownParts } from "../src/parts.ts";
 import { PRESETS } from "../src/presets.ts";
 import { type Rod, type Vec3, bendRod, tightest } from "../src/sim/rod.ts";
 
@@ -115,7 +116,14 @@ for (const [name, model, params, create] of [
       ] as const) {
         lines.length = 0;
         const geometry = computeGeometry({ ...params, ...shape });
-        create(m, geometry, control, fitted);
+        create(
+          m,
+          geometry,
+          control,
+          fitted,
+          false,
+          ownParts("road", model, fitted.kind),
+        );
         assert.equal(lines.length, count);
         for (const line of lines) {
           assert.ok(tightest(line.map((p) => p.toArray())) > 25);

@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { Cockpit } from "../../cockpit.ts";
-import type { BikeGeometry, GeometryParams, Point } from "../../geometry.ts";
+import type { BikeGeometry, GeometryParams } from "../../geometry.ts";
+import type { CockpitParts } from "../cockpit-parts.ts";
 import type { Materials } from "../materials.ts";
 import type { Skins } from "../road/skins.ts";
 
@@ -14,8 +15,6 @@ export interface Finish {
 export interface TrackModel {
   /** Of the paint, when it is not the usual one */
   finish?: Finish;
-  /** Crankset on a solid disc, clipless pedals and carbon wheels */
-  modern?: boolean;
   /** Thickness of the track ends, when it is not the usual one */
   trackEnd?: number;
   /** When the frame differs from the one of the published chart */
@@ -34,16 +33,19 @@ export interface TrackModel {
     travel: number,
     axle: number,
   ) => THREE.Group;
-  /** rails: height of the ones of the saddle, along the seat tube */
-  seatpost: (m: Materials, rails: number, g: BikeGeometry) => THREE.Group;
-  cockpit: (m: Materials, g: BikeGeometry, cockpit: Cockpit) => THREE.Group;
+  /** The cockpit of the bike, or others which fit */
+  cockpit: (
+    m: Materials,
+    g: BikeGeometry,
+    cockpit: Cockpit,
+    parts: CockpitParts,
+  ) => THREE.Group;
   /** Brakes and their housings, which go to the bar */
   cables?: (
     m: Materials,
     g: BikeGeometry,
     travel: number,
     cockpit: Cockpit,
+    parts: CockpitParts,
   ) => THREE.Group;
-  saddle: (m: Materials) => THREE.Group;
-  saddlePosition: (rails: number, g: BikeGeometry) => Point;
 }

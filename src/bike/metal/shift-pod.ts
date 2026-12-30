@@ -15,7 +15,13 @@ import {
 import { v3 } from "../shapes.ts";
 import { addMesh, aligned, mergeMeshes } from "../tubes.ts";
 import { mirror } from "./levers.ts";
-import { type Points, across, curve, upright, within } from "./shifter-parts.ts";
+import {
+  type Points,
+  across,
+  curve,
+  upright,
+  within,
+} from "./shifter-parts.ts";
 
 /*
  * Wireless shifter under a flat bar: a pod at the end of an arm, with a rocking
@@ -76,11 +82,7 @@ const arm: Solid = carve(
     1.2,
     barrel([-POD_CLAMP, 0, 0], [POD_CLAMP, 0, 0], 12.5, 0.4),
     barrel([-POD_CLAMP, HUB.y, HUB.z], [POD_CLAMP, HUB.y, HUB.z], 11.7, 0.5),
-    within(
-      0.9,
-      across(ARM_SIDE, -6, 6, 0.4),
-      upright(ARM_FACE, -20, 20, 0.6),
-    ),
+    within(0.9, across(ARM_SIDE, -6, 6, 0.4), upright(ARM_FACE, -20, 20, 0.6)),
   ),
   barrel([-30, 0, 0], [30, 0, 0], 11.15, 0.1),
   barrel([-30, HUB.y, HUB.z], [-1.6, HUB.y, HUB.z], 10.4, 0.1),
@@ -418,7 +420,11 @@ export function createPod(m: Materials, side: number): THREE.Group {
   );
   add(
     aligned(
-      sculpt(barrel([0, 0, -2], [0, 0, 1.8], 2, 0.4), [-3, -3, -3, 3, 3, 3], 0.4),
+      sculpt(
+        barrel([0, 0, -2], [0, 0, 1.8], 2, 0.4),
+        [-3, -3, -3, 3, 3, 3],
+        0.4,
+      ),
       v3(-1.4, HUB.y, HUB.z),
       v3(-1),
     ),
@@ -446,11 +452,7 @@ export function createPod(m: Materials, side: number): THREE.Group {
   for (const angle of [0.5, 2.6, 4.7])
     star(
       1,
-      v3(
-        -2.7,
-        HUB.y + 8.1 * Math.cos(angle),
-        HUB.z + 8.1 * Math.sin(angle),
-      ),
+      v3(-2.7, HUB.y + 8.1 * Math.cos(angle), HUB.z + 8.1 * Math.sin(angle)),
       v3(-1),
     );
 

@@ -9,116 +9,20 @@ import {
   fitMoulded,
   stemFit,
 } from "../carbon/stem.ts";
+import { createStemPart, stemPlace } from "../cockpit-parts.ts";
 import { rounded } from "../housings.ts";
-import {
-  type PostShape,
-  type SaddleShape,
-  clampPosition,
-  createMetalSaddle,
-  createPost,
-} from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
 import { barOutlets, createRoadCockpit } from "../road-cockpit.ts";
-import type { BarShape } from "../road/cockpit.ts";
 import { createCoverHoses } from "../road/hoses.ts";
 import { barrel, box } from "../sculpt.ts";
-import { at, splined } from "../shapes.ts";
+import { at } from "../shapes.ts";
 import { BRAND, LOGO } from "./artwork.ts";
 import { SCULTURA } from "./shape.ts";
 
 const { usual: USUAL } = COCKPITS.scultura;
 
-const POST: PostShape = {
-  radius: 13.6,
-  setback: 4,
-  head: [
-    [-28, -5],
-    [-28, -13],
-    [-13, -16],
-    [-6, -26],
-    [18, -30],
-    [28, -20],
-    [27, -8],
-    [20, -4],
-  ],
-  top: -12,
-  bolts: [
-    { x: -21, from: 7, to: -16 },
-    { x: 15, from: 7, to: -9, hidden: true },
-  ],
-  hinge: [17, -17],
-  material: "bareCarbon",
-  bolt: "steel",
-};
-
-const SADDLE: SaddleShape = {
-  top: [
-    [-113, 43],
-    [-106, 42],
-    [-80, 38.5],
-    [-38, 36],
-    [10, 38],
-    [55, 41],
-    [95, 43.5],
-    [112, 41],
-    [124, 37],
-    [128, 34],
-  ],
-  bottom: [
-    [-113, 37],
-    [-90, 22],
-    [-62, 5],
-    [-42, 1],
-    [-20, 6],
-    [15, 19],
-    [50, 26],
-    [90, 30],
-    [118, 30],
-    [128, 31],
-  ],
-  width: [
-    [-113, 34],
-    [-100, 57],
-    [-76, 71],
-    [-45, 66],
-    [-10, 45],
-    [30, 28],
-    [80, 20.5],
-    [118, 17],
-    [128, 12],
-  ],
-  rail: "crank",
-};
-
-export const BAR: BarShape = {
-  points: [
-    [0, 0, 0],
-    [0, 0, 60],
-    [0, 0, 120],
-    [4, 0, 165],
-    [20, 0, 187],
-    [42, -1, 200],
-    [61, -6, 205],
-    [74, -18, 207],
-    [80, -36, 208],
-    [80, -54, 209],
-    [75, -71, 210],
-    [58, -93, 211],
-    [29, -112, 213],
-    [-4, -123, 214],
-    [-35, -127, 215],
-    [-64, -127, 216],
-  ],
-  lever: [68, -11, 206],
-  angle: 0,
-  bare: [
-    splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
-    splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
-  ],
-  taped: 0.14,
-  radius: splined([0, 15.4], [0.4, 14.4], [1, 14]),
-};
-
+/** Height of the cover of the headset */
+const BASE = 4;
 /** Radius of the foot of the stem: the hoses go in the cover ahead of it */
 const ROUND = 18.6;
 
@@ -234,20 +138,28 @@ const createHoses: NonNullable<RoadModel["cables"]> = (
   control,
   cockpit,
   single,
+  parts,
 ) => {
   const fit = stemFit(STEM, USUAL, cockpit);
   const on = (x: number, y: number) => barCenter(g, fit([x, y]));
-  const bar = on(...STEM.bar);
+  const own = parts.stem === "scultura";
+  const place = stemPlace(g, cockpit, parts.stem, BASE);
+  const bar = own ? on(...STEM.bar) : place.bar;
   return createCoverHoses(m, g, control, single, {
-    outlets: barOutlets(cockpit, bar, BAR, USUAL),
+    outlets: barOutlets(cockpit, bar, parts),
     bar,
     holes: { brake: 0.44, shift: 0.92 },
     reach: 22.6,
     height: 4.2,
-    solids: [
-      rounded([on(20, 33), on(86, 29)], 17.5),
-      rounded([barCenter(g, [0, 0]), on(0, 40)], ROUND),
-    ],
+    solids: own
+      ? [
+          rounded([on(20, 33), on(86, 29)], 17.5),
+          rounded([barCenter(g, [0, 0]), on(0, 40)], ROUND),
+        ]
+      : [
+          rounded([bar, place.foot], 17.5),
+          rounded([barCenter(g, [0, 0]), place.foot], ROUND),
+        ],
   });
 };
 
@@ -264,24 +176,28 @@ export const SCULTURA_MODEL: RoadModel = {
         frame.front(LOGO, head, 0.56 * head.length, [24]);
       },
     }),
-  seatpost: (m, rails, g) => createPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit, controls) => {
+  cockpit: (m, g, gps, cockpit, controls, parts) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
-      bar: BAR,
+      parts,
       controls,
-      usual: USUAL,
-      stem: () => ({
-        stem: createMouldedStem(m, g, stem),
-        bar: barCenter(g, stem.bar),
-      }),
+      stem: () => {
+        const cover = createStemBase(m, g, stem);
+        if (parts.stem !== "scultura") {
+          const place = { base: BASE, covered: true };
+          const other = createStemPart(m, g, cockpit, parts.stem, place);
+          return { ...other, stem: other.stem.add(cover) };
+        }
+        return {
+          stem: createMouldedStem(m, g, stem),
+          bar: barCenter(g, stem.bar),
+        };
+      },
       top: at(headTubeTop(g)),
-      base: 4,
+      base: BASE,
       cover: () => createStemBase(m, g, stem),
     });
   },
-  saddle: (m) => createMetalSaddle(m, SADDLE),
-  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   cables: createHoses,
   braze: true,
 };

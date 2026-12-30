@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { COCKPITS } from "../../cockpit.ts";
 import { distance, headTubeTop } from "../../geometry.ts";
 import { createCarbonFrame } from "../carbon/frame.ts";
-import { type AeroPost, createAeroPost } from "../carbon/seatpost.ts";
 import {
   type MouldedStem,
   barCenter,
@@ -12,69 +11,19 @@ import {
   stemFit,
 } from "../carbon/stem.ts";
 import { brand } from "../langster/artwork.ts";
-import { clampPosition, createMetalSaddle } from "../metal/seat.ts";
 import type { RoadModel } from "../road-model.ts";
 import {
   barOutlets,
   createRoadCockpit,
   createStemHoses,
 } from "../road-cockpit.ts";
-import type { BarShape } from "../road/cockpit.ts";
-import { POWER } from "../road/saddles.ts";
-import { at, splined } from "../shapes.ts";
+import { at } from "../shapes.ts";
 import { NAME, headLogo } from "./artwork.ts";
 import { TARMAC } from "./shape.ts";
 
 const BLACK = "#0b0b0c";
 
 const { usual: USUAL } = COCKPITS["tarmac-sl8"];
-
-const POST: AeroPost = {
-  setback: 20,
-  edges: [
-    [-500, 26.2, 11, 10.5],
-    [-72, 26.2, 11, 10.5],
-    [-55, 26.6, 10.8, 10.8],
-    [-33, 29, 10.4, 11.5],
-    [-8, 39, 9.4, 13],
-    [8, 46, 8.6, 13.5],
-  ],
-  exponent: 2.3,
-  top: -3.6,
-  clamp: "sides",
-  material: "bareCarbon",
-};
-
-/** Shallow bend: 75 mm of reach, 125 mm of drop */
-export const BAR: BarShape = {
-  points: [
-    [0, 0, 0],
-    [0, 0, 60],
-    [0, 0, 120],
-    [3, 0, 160],
-    [16, 0, 184],
-    [34, -2, 197],
-    [51, -6, 203],
-    [66, -16, 205],
-    [76, -31, 206],
-    [82, -49, 207],
-    [81, -68, 208],
-    [73, -87, 209],
-    [58, -104, 210],
-    [38, -117, 211],
-    [14, -126, 212],
-    [-13, -132, 213],
-    [-40, -137, 214],
-  ],
-  lever: [62, -13, 205],
-  angle: 0,
-  bare: [
-    splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
-    splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),
-  ],
-  taped: 0.17,
-  radius: splined([0, 14.2], [0.3, 13.2], [1, 12.6]),
-};
 
 /** Tarmac integrated stem, over the hoses which come from the bar */
 const STEM: MouldedStem = {
@@ -197,13 +146,11 @@ export const TARMAC_MODEL: RoadModel = {
         fork.sides(brand(BLACK), blades, [end - 208, end - 34], 14);
       },
     }),
-  seatpost: (m, rails, g) => createAeroPost(m, rails, g, POST),
-  cockpit: (m, g, gps, cockpit, controls) => {
+  cockpit: (m, g, gps, cockpit, controls, parts) => {
     const stem = fitMoulded(STEM, USUAL, cockpit);
     return createRoadCockpit(m, g, gps, cockpit, {
-      bar: BAR,
+      parts,
       controls,
-      usual: USUAL,
       stem: () => ({
         stem: createMouldedStem(m, g, stem),
         bar: barCenter(g, stem.bar),
@@ -213,16 +160,14 @@ export const TARMAC_MODEL: RoadModel = {
       cover: () => createStemBase(m, g, stem),
     });
   },
-  saddle: (m) => createMetalSaddle(m, POWER),
-  saddlePosition: (rails, g) => clampPosition(rails, g, POST),
   braze: true,
-  cables: (m, g, control, cockpit, single) => {
+  cables: (m, g, control, cockpit, single, parts) => {
     const fit = stemFit(STEM, USUAL, cockpit);
     const bar = barCenter(g, fit(STEM.bar));
     return createStemHoses(
       m,
       g,
-      barOutlets(cockpit, bar, BAR, USUAL),
+      barOutlets(cockpit, bar, parts),
       [barCenter(g, fit([59, 13.6])), barCenter(g, fit([50, 14.8]))],
       barCenter(g, fit([78, -1])),
       control,

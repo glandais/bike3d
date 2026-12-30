@@ -165,7 +165,9 @@ export class MotionBlur extends THREE.Mesh<
   show(angle: number): void {
     turn.value = angle;
     this.pace =
-      angle === 0 ? 0 : THREE.MathUtils.lerp(this.pace, Math.abs(angle), LATEST);
+      angle === 0
+        ? 0
+        : THREE.MathUtils.lerp(this.pace, Math.abs(angle), LATEST);
     this.visible = this.pace > (this.visible ? SHARP : BLURRED);
     for (const part of this.sharp) part.visible = !this.visible;
     const opacity = legibility(angle);

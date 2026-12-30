@@ -24,9 +24,9 @@ export const en = {
   shareTitle: "Copy a link to this bike",
   toggleSettings: "Toggle settings",
   bikeModel: "Bike model",
-  drivetrain: "Drivetrain",
   geometry: "Geometry",
   display: "Display",
+  simulation: "Simulation",
   chainTension: "Chain tension",
   tighten: "Tighten",
   reset: "Reset everything",
@@ -88,9 +88,6 @@ export const en = {
     frame: "Frame",
     rear: "Rear end",
     fork: "Fork",
-    saddle: "Saddle",
-    cockpit: "Cockpit",
-    parts: "Tires and cranks",
     values: "Resulting values",
   },
 
@@ -177,6 +174,102 @@ export const en = {
     },
   },
 
+  /** The configurator: each part among the ones which fit */
+  parts: {
+    title: "Parts",
+    list: "All the parts",
+    settings: "Settings",
+    own: "original",
+    misfits: (n: number) => `${n} ${n === 1 ? "does" : "do"} not fit`,
+    /** Of the rows; a page has the same title */
+    slots: {
+      frame: "Frame and fork",
+      stem: "Stem",
+      bar: "Handlebar",
+      seatpost: "Seatpost",
+      saddle: "Saddle",
+      wheels: "Wheels and tires",
+      gear: "Gear and chain",
+      groupset: "Groupset",
+      crankset: "Crankset",
+      cassette: "Cassette",
+      derailleur: "Rear derailleur",
+      pedals: "Pedals",
+    },
+    /** Parts of the custom bikes */
+    custom: { track: "Bike3d Track", road: "Bike3d Road" },
+    names: {
+      flat: "Flat bar",
+      integrated: "One piece, carbon",
+      power: "Specialized Power",
+      aerofly: "S-Works Aerofly II",
+      onePiece: "In one piece with the bar",
+    },
+    wheels: {
+      classic: "Classic, 32 spokes",
+      carbon: "Carbon, deep rims",
+      disc: "Carbon, for disc brakes",
+      rim: "Carbon, for rim brakes",
+    },
+    cranksets: {
+      classic: "Classic, five arms",
+      solid: "Solid disc, milled arms",
+    },
+    pedals: { toeclips: "Toe clips and straps", clipless: "Clipless" },
+    frameDetail: "Geometry to draw yourself",
+    stems: {
+      own: "Made for its own frame",
+      quill: "Quill, goes into the steerer",
+      threadless: "Clamped on the steerer",
+    },
+    drops: (width: number, reach: number) =>
+      `Road · ${width} mm · reach ${reach} mm`,
+    trackDrops: (width: number, reach: number) =>
+      `Track · ${width} mm · reach ${reach} mm`,
+    flat: (width: number) => `Flat · ${width} mm`,
+    onePiece: (width: number) => `Stem and bar · ${width} mm`,
+    posts: { round: "27.2 mm", own: "Shape of its frame" },
+    setback: (mm: number) => (mm ? `setback ${mm} mm` : "no setback"),
+    saddleHeight: (mm: number) => `Set at ${mm} mm`,
+    tires: (mm: string) => `${mm} mm tires`,
+    cranks: (mm: string) => `${mm} mm cranks`,
+    gear: (ring: number, cog: number) => `${ring} × ${cog}`,
+    chain: (links: number) => `Chain of ${links} links`,
+    cogs: (n: number) => `${n} cogs`,
+    biggestCog: (teeth: number) => `Up to a cog of ${teeth} teeth`,
+    electronic: "Electronic shifting",
+    wireless: "Wireless shifting",
+    cable: "Cable shifting",
+    /** Why a part cannot be put on this bike */
+    reasons: {
+      quillFrame: "This fork needs a quill stem",
+      ownStem: "This frame only takes its own stem",
+      otherStem: "Made for the steerer of another frame",
+      thinClamp: "The clamp of the stem has another diameter",
+      ownBar: "The stem of this frame only holds its own type of bar",
+      outsideCables: "The cables of this frame cannot go through it",
+      noLevers: "It has no brake levers, which this bike needs",
+      noShifters: "It has no shifters",
+      ownPost: "The seat tube of this frame has its own shape",
+      otherPost: "Made for the seat tube of another frame",
+      noBrakeTrack: "No braking surface for the rim brakes of this bike",
+      bigCog: "Its biggest cog is too big for the rear derailleur",
+      smallCage: "It does not accept the biggest cog of the cassette",
+    },
+    notes: {
+      frame:
+        "Its geometry and its paint come with it. The other parts stay when they fit.",
+      wheels: "They follow the brakes of the frame.",
+      stem: "The bar and the stem are a single part. Choose another handlebar to choose a stem.",
+      saddle: "Every saddle fits: they all have the same rails.",
+      groupset:
+        "Levers, brakes, front derailleur and chain. It also changes the crankset, the cassette and the rear derailleur.",
+      family: "Only the parts made for this groupset fit together.",
+    },
+    replaced: (names: string[]) => `Did not fit, replaced: ${names.join(", ")}`,
+    editGeometry: "Change its geometry",
+  },
+
   controls: {
     effort: "Effort",
     efforts: { cadence: "Cadence", power: "Power and slope" },
@@ -221,12 +314,6 @@ export const en = {
 
   /** Stem and handlebar */
   cockpit: {
-    kind: "Type",
-    kinds: {
-      drop: "Stem and drop bar",
-      flat: "Stem and flat bar",
-      integrated: "One piece, carbon",
-    },
     spacers: "Spacers under the stem",
     stemLength: "Stem length",
     stemAngle: "Stem angle",

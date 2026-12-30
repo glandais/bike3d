@@ -5,7 +5,7 @@ import { BAR as BMC } from "../src/bike/bmc/cockpit.ts";
 import { createFlatBar, flatPoints } from "../src/bike/flat-bar.ts";
 import { BAR as INTEGRATED } from "../src/bike/integrated.ts";
 import { createMaterials } from "../src/bike/materials.ts";
-import { BAR as MERIDA } from "../src/bike/merida/model.ts";
+import { BAR as MERIDA } from "../src/bike/merida/parts.ts";
 import { type HalfBar, barPath } from "../src/bike/metal/bars.ts";
 import { addLevers } from "../src/bike/metal/brakes.ts";
 import { BAR as PACER } from "../src/bike/pacer/cockpit.ts";
@@ -20,14 +20,14 @@ import { HOODS, type Shifters } from "../src/bike/road/hoods.ts";
 import {
   BAR as STEAMROLLER,
   LEVERS as SURLY,
-} from "../src/bike/surly/model.ts";
+} from "../src/bike/surly/parts.ts";
 import {
   BAR as BIG_BLOCK,
   LEVERS as ALLCITY,
-} from "../src/bike/allcity/model.ts";
+} from "../src/bike/allcity/parts.ts";
 import { curveThrough, v3 } from "../src/bike/shapes.ts";
-import { BAR as TARMAC } from "../src/bike/tarmac/model.ts";
-import { BAR as VENGE } from "../src/bike/venge/model.ts";
+import { BAR as TARMAC } from "../src/bike/tarmac/parts.ts";
+import { BAR as VENGE } from "../src/bike/venge/parts.ts";
 import {
   COCKPITS,
   DROP_SIZES,

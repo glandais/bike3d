@@ -12,10 +12,31 @@ import {
   type Range,
 } from "../finder/wishes.ts";
 import type { BikeStyle, GeometryParams } from "../geometry.ts";
-import { GROUPSETS, findGroupset } from "../groupsets.ts";
+import {
+  GROUPSETS,
+  familyOf,
+  findGroupset,
+  fitsDerailleur,
+} from "../groupsets.ts";
+import {
+  CATALOGUE,
+  barKind,
+  misfit,
+  mountedParts,
+  otherParts,
+  ownParts,
+  partsFor,
+  type Parts,
+  type PartSlot,
+} from "../parts.ts";
 import { PRESETS, defaultState, startState } from "../presets.ts";
 import { usualSaddleHeight } from "../saddle.ts";
-import { createState, type BikeModel, type State } from "../state.ts";
+import {
+  createState,
+  type BikeModel,
+  type RoadState,
+  type State,
+} from "../state.ts";
 import type { FreeView, SharedView, ViewName } from "../view/camera.ts";
 import { Reader, Writer, fromText, toText, type Coder } from "./code.ts";
 
@@ -25,7 +46,8 @@ import { Reader, Writer, fromText, toText, type Coder } from "./code.ts";
  *
  * The links which were already shared have to stay valid:
  * - presets, groupsets, and the chainrings of a groupset are only added at the
- *   end of their lists; the cassettes of a groupset too
+ *   end of their lists; the cassettes of a groupset and the catalogue of the
+ *   parts too
  * - the numbers and the order of the fields below do not change. Another format
  *   would start with a character which is not a letter or a digit
  *
@@ -341,6 +363,90 @@ function codeSaddle(io: Coder, state: State, style: BikeStyle): void {
   codeFields(io, [field(bike, "saddleHeight", usual, numeric(300, 1100))]);
 }
 
+const SLOTS: PartSlot[] = [
+  "stem",
+  "bar",
+  "seatpost",
+  "saddle",
+  "wheels",
+  "crankset",
+  "pedals",
+];
+
+/** The parts which are not the ones of the frame, once its cockpit is known */
+function codeParts(io: Coder, state: State, style: BikeStyle): void {
+  const bike = state.bikes[style];
+  const { model, cockpit } = bike;
+  const mounted = mountedParts(style, bike);
+  const own = ownParts(style, model, cockpit.kind);
+  const slot = <S extends PartSlot>(name: S): Field =>
+    field<Parts, S>(
+      mounted,
+      name,
+      () => own[name],
+      (io, part) => {
+        const all = CATALOGUE[name];
+        const found = all[io.digit(all.indexOf(part), 64)];
+        check(found && partsFor(name, style, model).includes(found));
+        check(misfit(name, found, style, model) === null);
+        return found;
+      },
+    );
+  codeFields(io, SLOTS.map(slot));
+  check(barKind(mounted.bar) === cockpit.kind);
+  bike.parts = otherParts(style, model, cockpit.kind, mounted);
+}
+
+/** With parts of other groupsets of the same family */
+const isMixed = ({ groupset, crankset, derailleur, cassette }: RoadState) =>
+  crankset !== undefined ||
+  derailleur !== undefined ||
+  !(cassette in findGroupset(groupset).cassettes);
+
+/** What the first links can tell of a drivetrain */
+function plainRoad(road: RoadState): RoadState {
+  if (!isMixed(road)) return road;
+  const { groupset } = road;
+  return { groupset, ...findGroupset(groupset).usual, ring: 0, cog: 0 };
+}
+
+/** mixed: the drivetrain to write, if some of its parts come from others */
+function codeMix(io: Coder, state: State, mixed?: RoadState): void {
+  if (!io.pick(mixed ? 1 : 0, [31, 1])) return;
+  const { groupset } = state.road;
+  const from = mixed ?? state.road;
+  const family = familyOf(groupset);
+  const member = (id: string) => {
+    const index = GROUPSETS.findIndex((g) => g.id === id);
+    const found = GROUPSETS[io.digit(index, 64)];
+    check(found && family.includes(found));
+    return found;
+  };
+  const crankset = member(from.crankset ?? groupset);
+  const rings = io.digit(from.rings, 8);
+  check(crankset.chainrings[rings]);
+  const derailleur = member(from.derailleur ?? groupset);
+  const maker = family.find(({ cassettes }) => from.cassette in cassettes);
+  const { cassettes } = member(maker?.id ?? groupset);
+  const names = Object.keys(cassettes);
+  const cassette = names[io.digit(names.indexOf(from.cassette), 8)];
+  check(cassette);
+  const teeth = cassettes[cassette];
+  check(fitsDerailleur({ groupset, derailleur: derailleur.id }, teeth));
+  const ring = io.digit(from.ring, 4);
+  const cog = io.digit(from.cog, 16);
+  check(ring < crankset.chainrings[rings].length && cog < teeth.length);
+  state.road = {
+    groupset,
+    ...(crankset.id !== groupset && { crankset: crankset.id }),
+    ...(derailleur.id !== groupset && { derailleur: derailleur.id }),
+    rings,
+    cassette,
+    ring,
+    cog,
+  };
+}
+
 interface Origin {
   index: number;
   misses: number;
@@ -500,6 +606,7 @@ function codeShared(
   shared: Shared,
   origins: Record<BikeStyle, Origin>,
   writeHidden: boolean,
+  mixed?: RoadState,
 ): void {
   const { state, finder } = shared;
   state.style = io.pick(state.style === "track" ? 0 : 1, [1, 1])
@@ -522,6 +629,9 @@ function codeShared(
   codeSaddle(io, state, state.style);
   codeSaddle(io, state, hidden);
   codeEffort(io, state);
+  codeParts(io, state, state.style);
+  codeParts(io, state, hidden);
+  codeMix(io, state, mixed);
 }
 
 /** Letters and digits; empty for the default state */
@@ -531,7 +641,8 @@ export function encode(shared: Shared): string {
 }
 
 function write(shared: Shared): string {
-  const { state } = shared;
+  const { road } = shared.state;
+  const state = { ...shared.state, road: plainRoad(road) };
   const origins = {
     track: findOrigin(state, "track"),
     road: findOrigin(state, "road"),
@@ -543,7 +654,9 @@ function write(shared: Shared): string {
     index !== usual.index || size !== usual.size || misses !== usual.misses;
   const finish = (writeHidden: boolean) => {
     const io = new Writer();
-    codeShared(io, structuredClone(shared), origins, writeHidden);
+    const mixed = isMixed(road) ? road : undefined;
+    const plain = structuredClone({ ...shared, state });
+    codeShared(io, plain, origins, writeHidden, mixed);
     return toText(io.finish());
   };
   return finish(changed) || finish(true);

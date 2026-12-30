@@ -62,10 +62,14 @@ export class Layout {
 
   constructor({ ring, tension, guide, cog }: Wheels) {
     this.circles = [ring, tension, guide, cog];
-    this.runs = this.circles.map((c, i) => tangent(c, this.circles[(i + 1) % 4]));
+    this.runs = this.circles.map((c, i) =>
+      tangent(c, this.circles[(i + 1) % 4]),
+    );
     this.arcs = this.circles.map(({ teeth, turn }, i) => {
       const swept = turn * (this.runs[i].startAngle - this.arrival(i));
-      return ((((swept % FULL_TURN) + FULL_TURN) % FULL_TURN) * teeth) / FULL_TURN;
+      return (
+        ((((swept % FULL_TURN) + FULL_TURN) % FULL_TURN) * teeth) / FULL_TURN
+      );
     });
     this.links = this.circles.reduce(
       (sum, _, i) => sum + this.arcs[i] + this.runs[i].length / PITCH,
@@ -103,8 +107,7 @@ export class Layout {
       const { teeth, turn } = circle;
       const from = this.arrival(i);
       const position = () => first + pin * scale;
-      const angle = () =>
-        from + (turn * (position() - at) * FULL_TURN) / teeth;
+      const angle = () => from + (turn * (position() - at) * FULL_TURN) / teeth;
       if (i === 3) cogSeat = angle();
       for (; pin < n && position() < at + arcs[i]; pin++) {
         const { x, y } = onCircle(circle, angle());

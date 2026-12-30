@@ -193,6 +193,8 @@ export class BikeCamera {
   private crop: { frame: Rect; pixels: number } | null = null;
   private transition: { from: Placement; to: Placement; time: number } | null =
     null;
+  /** Where it went closer from, until it is moved in another way */
+  private left: ViewName | null = null;
   /** Where a turn around the bike started from */
   private turned: ViewName | null = null;
   private followed: THREE.Vector3 | null = null;
@@ -211,6 +213,7 @@ export class BikeCamera {
     this.controls.addEventListener("change", () => (this.moved = true));
     this.controls.addEventListener("start", () => {
       this.view = null;
+      this.left = null;
       this.turned = null;
       this.transition = null;
     });
@@ -282,7 +285,7 @@ export class BikeCamera {
     );
     if (!this.view) return;
     if (this.transition) this.transition.to = this.placementOf(this.view);
-    else this.setView(this.view, false);
+    else this.place(this.placementOf(this.view));
   }
 
   /** Follows the bike when its dimensions change */
@@ -290,7 +293,7 @@ export class BikeCamera {
     this.landmarks = landmarks;
     if (!this.view) return;
     if (this.transition) this.transition.to = this.placementOf(this.view);
-    else if (!this.followed) this.setView(this.view, false);
+    else if (!this.followed) this.place(this.placementOf(this.view));
   }
 
   private placementOf(view: ViewName): Placement {
@@ -308,6 +311,7 @@ export class BikeCamera {
 
   setView(view: ViewName, animated: boolean): void {
     this.view = view;
+    this.left = null;
     const to = this.placementOf(view);
     if (animated && !reducedMotion.matches) this.moveTo(to);
     else {
@@ -334,16 +338,16 @@ export class BikeCamera {
     };
   }
 
-  restore(shared: SharedView): void {
+  restore(shared: SharedView, animated = false): void {
     this.followed = null;
     if (typeof shared === "string") {
-      this.setView(shared, false);
+      this.setView(shared, animated);
       return;
     }
     const { yaw, pitch, zoom, target } = shared;
     this.view = null;
-    this.transition = null;
-    this.place({
+    this.left = null;
+    const to = {
       target:
         typeof target === "string"
           ? getFraming(target, this.landmarks).target
@@ -351,7 +355,26 @@ export class BikeCamera {
       yaw: THREE.MathUtils.degToRad(yaw),
       pitch: THREE.MathUtils.degToRad(pitch),
       distance: this.getDistance(...WHOLE) / 2 ** zoom,
-    });
+    };
+    if (animated && !reducedMotion.matches) {
+      this.moveTo(to);
+      return;
+    }
+    this.transition = null;
+    this.place(to);
+  }
+
+  /** Goes closer to a part, from a named view or from another part */
+  approach(shared: SharedView): void {
+    const from = this.left ?? this.view;
+    if (!from || this.followed) return;
+    this.restore(shared, true);
+    this.left = from;
+  }
+
+  /** Goes back to the view which approach left, unless it was moved since */
+  retreat(): void {
+    if (this.left) this.setView(this.left, true);
   }
 
   /** Whether it goes to a view */
@@ -363,6 +386,7 @@ export class BikeCamera {
   startTurn(): void {
     this.turned = this.view;
     this.view = null;
+    this.left = null;
   }
 
   /** Goes back to the view of the start, unless another one was chosen */
@@ -381,6 +405,7 @@ export class BikeCamera {
   /** Turns around another point, seen from the same direction */
   setTarget(target: THREE.Vector3): void {
     this.view = null;
+    this.left = null;
     this.moveTo({ ...this.placement(0), target });
   }
 

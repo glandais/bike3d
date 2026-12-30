@@ -32,7 +32,6 @@ import {
   sculpt,
   type Solid,
 } from "../sculpt.ts";
-import { addSeatpost, createLeatherSaddle } from "./seat.ts";
 
 const TOP_TUBE_RADIUS = 12.7;
 /** Down tube and seat tube */
@@ -669,35 +668,6 @@ export function createTrackFrame(
   addAxle(frame, rig.frontHub, 50, 5, materials);
   addRearTriangle(frame, rig, travel, materials);
   return mergeMeshes(frame);
-}
-
-/**
- * Seat post of the steel frame, where the frame is; rails: height of the ones
- * of the saddle, along the seat tube.
- */
-export function createTrackSeatpost(
-  materials: Materials,
-  p: GeometryParams,
-  g: BikeGeometry,
-  rails: number,
-): THREE.Group {
-  const rig = createRig(p, g);
-  const post = new THREE.Group();
-  addSeatpost(post, rig.seat(rig.seatTube), rig.seat(rails), materials);
-  return mergeMeshes(post);
-}
-
-/** Its saddle, where the frame is too */
-export function createTrackSaddle(
-  materials: Materials,
-  p: GeometryParams,
-  g: BikeGeometry,
-  rails: number,
-): THREE.Group {
-  const head = createRig(p, g).seat(rails);
-  return mergeMeshes(
-    new THREE.Group().add(createLeatherSaddle(head, materials)),
-  );
 }
 
 /**

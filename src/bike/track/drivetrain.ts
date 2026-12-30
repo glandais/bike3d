@@ -352,6 +352,9 @@ function cagePlate(): THREE.Shape {
   return shape;
 }
 
+/** Outside of the end of a crank arm */
+export const CRANK_FACE = CRANK_Z + CRANK_THICKNESS + CRANK_OUT;
+
 /** Middle of the pedal along its axle */
 const PEDAL_Z = 119;
 

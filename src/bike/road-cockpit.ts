@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import type { BarSizes, Cockpit } from "../cockpit.ts";
+import type { Cockpit } from "../cockpit.ts";
 import type { BikeGeometry } from "../geometry.ts";
+import { type CockpitParts, dropsOf } from "./cockpit-parts.ts";
 import { createFlatBar, flatOutlet, flatPoints } from "./flat-bar.ts";
 import {
   BRAKE,
@@ -15,7 +16,7 @@ import {
 } from "./housings.ts";
 import { createIntegratedCockpit } from "./integrated.ts";
 import type { Materials } from "./materials.ts";
-import { type BarShape, createHandlebar, fitBar } from "./road/cockpit.ts";
+import { createHandlebar } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Control } from "./road-model.ts";
 import { type Controls, HOODS } from "./road/hoods.ts";
@@ -25,9 +26,7 @@ import { mergeMeshes } from "./tubes.ts";
 /* Cockpit of a road bike: its own bar or another one */
 
 interface OwnParts {
-  /** Bar of the bike, and its sizes */
-  bar: BarShape;
-  usual: BarSizes;
+  parts: CockpitParts;
   /** Levers or shifters of the groupset */
   controls: Controls;
   /** With its spacers */
@@ -48,7 +47,7 @@ export function createRoadCockpit(
   cockpit: Cockpit,
   own: OwnParts,
 ): THREE.Group {
-  const { bar: shape, usual, controls, stem: create, top, base, cover } = own;
+  const { parts, controls, stem: create, top, base, cover } = own;
   const { rimBrakes = false } = own;
   const group = new THREE.Group();
   const hood = HOODS[controls.hood];
@@ -63,7 +62,7 @@ export function createRoadCockpit(
       ? createFlatBar(m, cockpit, {
           road: { gps, shifters: controls.shifters, rimBrakes },
         })
-      : createHandlebar(m, gps, fitBar(shape, usual, cockpit), hood);
+      : createHandlebar(m, gps, dropsOf(parts.bar, cockpit), hood);
   bar.position.copy(center);
   return group.add(stem, bar);
 }
@@ -72,12 +71,11 @@ export function createRoadCockpit(
 export function barOutlets(
   cockpit: Cockpit,
   center: THREE.Vector3,
-  own: BarShape,
-  usual: BarSizes,
+  { bar: name }: Pick<CockpitParts, "bar">,
   rimBrakes = false,
 ) {
   const flat = cockpit.kind === "flat";
-  const shape = flat ? own : fitBar(own, usual, cockpit);
+  const shape = dropsOf(name, cockpit);
   const bar = barSolid(center, {
     points: flat ? flatPoints(cockpit) : shape.points,
   });

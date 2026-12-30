@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Cockpit, COCKPITS } from "../cockpit.ts";
+import type { Cockpit } from "../cockpit.ts";
 import {
   computeGeometry,
   headTubeTop,
@@ -13,6 +13,7 @@ import type {
   RealRoadBike,
   RealTrackBike,
 } from "../state.ts";
+import { type Parts, ownParts } from "../parts.ts";
 import { railHeight } from "../saddle.ts";
 import type { Solid } from "../cad/outlines.ts";
 import { modelOf } from "../cad/model.ts";
@@ -22,6 +23,7 @@ import type { RearDerailleur } from "../sim/road/drive.ts";
 import type { Mechanism } from "../sim/road/mechanism.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
 import { type ChainKind, ChainView } from "./chain.ts";
+import { createStemPart } from "./cockpit-parts.ts";
 import { createMaterials } from "./materials.ts";
 import type { Finish, TrackModel } from "./metal/model.ts";
 import { MotionBlur } from "./motion.ts";
@@ -29,14 +31,10 @@ import { copyMaterial, receiveOcclusion, type Shaded } from "./occlusion.ts";
 import { createRoadCockpit } from "./road-cockpit.ts";
 import type { RoadModel } from "./road-model.ts";
 import {
-  createSaddle,
-  createSeatpost,
   COVER,
-  CUSTOM_BAR,
   createHeadsetCover,
   createStem,
   handlebarCenter,
-  saddlePosition,
 } from "./road/cockpit.ts";
 import { caliperOf } from "./road/calipers.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
@@ -47,12 +45,14 @@ import {
   createCassette,
   createRoadCrankset,
   createRoadPedal,
+  PEDAL_FACE,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
 import { preparedSkins } from "./road/prepare.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";
 import { createDiscCrankset } from "./track/disc-crankset.ts";
+import { createPostPart, createSaddlePart, railsPlace } from "./seats.ts";
 import { at } from "./shapes.ts";
 import { type SkinRequest, type Skins, skinsOf } from "./skins.ts";
 import {
@@ -65,17 +65,13 @@ import {
 import { ROAD_MODELS } from "./road-models.ts";
 import { TRACK_MODELS } from "./track-models.ts";
 import {
+  CRANK_FACE,
   createTrackCrankset,
   createTrackPedal,
   createTrackSprocket,
 } from "./track/drivetrain.ts";
 import { createQuillCockpit } from "./track/cockpit.ts";
-import {
-  createRearAxle,
-  createTrackFrame,
-  createTrackSaddle,
-  createTrackSeatpost,
-} from "./track/frame.ts";
+import { createRearAxle, createTrackFrame } from "./track/frame.ts";
 import { createTrackWheel } from "./track/wheel.ts";
 
 export interface BikeSpec {
@@ -84,6 +80,8 @@ export interface BikeSpec {
   params: GeometryParams;
   geometry: BikeGeometry;
   cockpit: Cockpit;
+  /** The ones of the frame unless they are given */
+  fitted?: Parts;
   /** The wanted one: see fitSaddle */
   saddleHeight: number;
   /** Teeth, for a track bike */
@@ -143,8 +141,18 @@ function trackFrame({ model, params, geometry, slot }: BikeSpec) {
 }
 
 /** Height of the rails of the saddle, along the seat tube */
-const railsOf = ({ style, model, params, saddleHeight }: BikeSpec): number =>
-  railHeight(style, model, params, saddleHeight);
+const railsOf = (spec: BikeSpec): number =>
+  railHeight(
+    spec.style,
+    spec.model,
+    spec.params,
+    spec.saddleHeight,
+    partsOf(spec),
+  );
+
+/** What is on the bike, but for the drivetrain of a road bike */
+const partsOf = ({ fitted, style, model, cockpit }: BikeSpec): Parts =>
+  fitted ?? ownParts(style, model, cockpit.kind);
 
 const trackModel = (model: BikeModel): TrackModel | undefined =>
   TRACK_MODELS[model as RealTrackBike];
@@ -481,14 +489,16 @@ export class Bike extends THREE.Group {
     const m = this.materials;
     const model = trackModel(spec.model);
     const end = model?.trackEnd;
-    const modern = model?.modern;
+    const { wheels, crankset } = partsOf(spec);
+    const carbon = wheels === "carbon";
+    const solid = crankset === "solid";
     const wheel = (position: "front" | "rear") => () =>
       only(
-        modern
+        carbon
           ? createCarbonTrackWheel(m, position, p.tireWidth)
           : createTrackWheel(m, p.tireWidth),
       );
-    const wheelKey = ["track", modern, p.tireWidth];
+    const wheelKey = ["track", carbon, p.tireWidth];
     return [
       ...(model
         ? this.realFrameParts(spec, model)
@@ -501,31 +511,58 @@ export class Bike extends THREE.Group {
       part("sprocket", this.sprocket, ["track", sprocket], () =>
         only(createTrackSprocket(m, sprocket)),
       ),
-      ...this.pedals.map((slot, i) =>
-        part("pedals", slot, ["track", modern], () => {
-          if (modern) return only(createRoadPedal(m, i ? -1 : 1));
-          const pedal = createTrackPedal(m);
-          pedal.scale.z = i ? -1 : 1;
-          return only(pedal);
-        }),
-      ),
+      ...this.pedalParts(spec, solid ? PEDAL_FACE : CRANK_FACE),
       part(
         "crankset",
         this.crankset,
-        ["track", modern, chainring, p.crankLength],
+        ["track", solid, chainring, p.crankLength],
         () => {
-          const create = modern ? createDiscCrankset : createTrackCrankset;
+          const create = solid ? createDiscCrankset : createTrackCrankset;
           return only(create(m, chainring, p.crankLength));
         },
       ),
     ];
   }
 
+  /** face: outside of the crank arms, from the middle */
+  private pedalParts(spec: BikeSpec, face: number): Part[] {
+    const m = this.materials;
+    const { pedals } = partsOf(spec);
+    return this.pedals.map((slot, i) =>
+      part("pedals", slot, [pedals, face], () => {
+        const side = i ? -1 : 1;
+        const road = pedals === "clipless";
+        const pedal = road ? createRoadPedal(m, side) : createTrackPedal(m);
+        if (!road) pedal.scale.z = side;
+        // Each one is drawn against its own crank arm
+        pedal.position.z = side * (face - (road ? PEDAL_FACE : CRANK_FACE));
+        return only(new THREE.Group().add(pedal));
+      }),
+    );
+  }
+
+  private seatParts(spec: BikeSpec, g: BikeGeometry): Part[] {
+    const m = this.materials;
+    const { seatpost, saddle } = partsOf(spec);
+    const rails = railsOf(spec);
+    return [
+      part("seatpost", this.seatpost, [seatpost, g, rails], () =>
+        only(createPostPart(m, rails, g, seatpost)),
+      ),
+      part("saddle", this.saddle, [saddle], () =>
+        only(createSaddlePart(m, saddle)),
+      ),
+    ];
+  }
+
+  private placeSaddle(spec: BikeSpec, g: BikeGeometry): void {
+    const { seatpost } = partsOf(spec);
+    this.saddle.position.copy(at(railsPlace(railsOf(spec), g, seatpost)));
+  }
+
   private steelFrameParts(spec: BikeSpec): Part[] {
     const { params, geometry, travel } = trackFrame(spec);
-    const rails = railsOf(spec);
     const m = this.materials;
-    const seatKey = ["track", params, rails];
     return [
       part("frame", this.frame, ["track", params, travel], () =>
         only(createTrackFrame(m, params, geometry, travel)),
@@ -535,18 +572,14 @@ export class Bike extends THREE.Group {
         only(createQuillCockpit(m, geometry, spec.cockpit)),
       ),
       part("cables", this.cables, ["track"], () => only()),
-      part("saddle", this.saddle, seatKey, () =>
-        only(createTrackSaddle(m, params, geometry, rails)),
-      ),
-      part("seatpost", this.seatpost, seatKey, () =>
-        only(createTrackSeatpost(m, params, geometry, rails)),
-      ),
+      ...this.seatParts(spec, geometry),
     ];
   }
 
   private realFrameParts(spec: BikeSpec, model: TrackModel): Part[] {
     const { geometry: g, travel, shift } = trackFrame(spec);
-    const rails = railsOf(spec);
+    const parts = partsOf(spec);
+    const { stem, bar } = parts;
     const m = this.materials;
     return [
       part("frame", this.frame, [spec.model, g, travel], () =>
@@ -555,22 +588,26 @@ export class Bike extends THREE.Group {
       part("rearPads", this.rearPads, [spec.model, g, travel, shift], () =>
         only(...(model.rearPads ? [model.rearPads(m, g, travel, -shift)] : [])),
       ),
-      part("seatpost", this.seatpost, [spec.model, g, rails], () =>
-        only(model.seatpost(m, rails, g)),
-      ),
-      part("cockpit", this.cockpit, [spec.model, g, spec.cockpit], () =>
-        only(model.cockpit(m, g, spec.cockpit)),
+      ...this.seatParts(spec, g),
+      part(
+        "cockpit",
+        this.cockpit,
+        [spec.model, g, spec.cockpit, stem, bar],
+        () => only(model.cockpit(m, g, spec.cockpit, parts)),
       ),
       part(
         "cables",
         this.cables,
-        model.cables ? [spec.model, g, travel, spec.cockpit] : ["track"],
+        model.cables
+          ? [spec.model, g, travel, spec.cockpit, stem, bar]
+          : ["track"],
         () =>
           only(
-            ...(model.cables ? [model.cables(m, g, travel, spec.cockpit)] : []),
+            ...(model.cables
+              ? [model.cables(m, g, travel, spec.cockpit, parts)]
+              : []),
           ),
       ),
-      part("saddle", this.saddle, [spec.model], () => only(model.saddle(m))),
     ];
   }
 
@@ -578,27 +615,22 @@ export class Bike extends THREE.Group {
     const { geometry: g, shift } = trackFrame(spec);
     this.frame.position.x = this.cables.position.x = shift;
     this.cockpit.position.x = this.seatpost.position.x = shift;
-    const model = trackModel(spec.model);
-    if (!model) {
-      this.saddle.position.set(shift, 0, 0);
-      return;
-    }
-    this.saddle.position.copy(at(model.saddlePosition(railsOf(spec), g)));
+    this.placeSaddle(spec, g);
     this.saddle.position.x += shift;
     this.rearPads.position.x = shift;
   }
 
   private roadParts(spec: BikeSpec): Part[] {
     const { params: p, geometry: g, parts, mechanism, cockpit } = spec;
-    const rails = railsOf(spec);
+    const fitted = partsOf(spec);
+    const { stem, bar } = fitted;
     const m = this.materials;
     const model = roadModel(spec.model);
     const { control } = parts;
     const single = parts.chainrings.length < 2;
     const controls = controlsOf(parts);
     // A flat bar has its own levers, only its shifters change
-    const levers =
-      cockpit.kind === "flat" ? controls.shifters : controls.hood;
+    const levers = cockpit.kind === "flat" ? controls.shifters : controls.hood;
     const hoses = model ? model.cables : createRoadHoses;
     // Inside of a one-piece cockpit
     const cables = cockpit.kind === "integrated" ? undefined : hoses;
@@ -626,46 +658,33 @@ export class Bike extends THREE.Group {
           createRoadFork(m, g, skins.fork, caliper),
         );
       }),
-      ...(model
-        ? [
-            part("seatpost", this.seatpost, [spec.model, g, rails], () =>
-              only(model.seatpost(m, rails, g)),
-            ),
-            part(
-              "cockpit",
-              this.cockpit,
-              [spec.model, g, cockpit, levers],
-              () => only(model.cockpit(m, g, this.gps, cockpit, controls)),
-            ),
-            part("saddle", this.saddle, [spec.model], () =>
-              only(model.saddle(m)),
-            ),
-          ]
-        : [
-            part("seatpost", this.seatpost, ["road", g, rails], () =>
-              only(createSeatpost(m, rails, g)),
-            ),
-            part("cockpit", this.cockpit, ["road", g, cockpit, levers], () =>
-              only(this.customCockpit(spec)),
-            ),
-            part("saddle", this.saddle, ["road"], () => only(createSaddle(m))),
-          ]),
+      ...this.seatParts(spec, g),
+      part(
+        "cockpit",
+        this.cockpit,
+        ["road", spec.model, g, cockpit, levers, stem, bar],
+        () =>
+          only(
+            model
+              ? model.cockpit(m, g, this.gps, cockpit, controls, fitted)
+              : this.customCockpit(spec),
+          ),
+      ),
       part(
         "cables",
         this.cables,
-        [spec.model, g, control, cockpit, single],
-        () => only(...(cables ? [cables(m, g, control, cockpit, single)] : [])),
+        [spec.model, g, control, cockpit, single, stem, bar],
+        () =>
+          only(
+            ...(cables ? [cables(m, g, control, cockpit, single, fitted)] : []),
+          ),
       ),
       part("frontWheel", this.frontWheel, wheelKey, wheel("front")),
       part("rearWheel", this.rearWheel, wheelKey, wheel("rear")),
       part("sprocket", this.sprocket, ["road", parts], () =>
         only(createCassette(m, parts)),
       ),
-      ...this.pedals.map((slot, i) =>
-        part("pedals", slot, ["road"], () =>
-          only(createRoadPedal(m, i ? -1 : 1)),
-        ),
-      ),
+      ...this.pedalParts(spec, PEDAL_FACE),
       part(
         "rearDerailleur",
         this.rearDerailleur,
@@ -691,20 +710,26 @@ export class Bike extends THREE.Group {
     ];
   }
 
-  private customCockpit({
-    geometry: g,
-    cockpit,
-    parts,
-  }: BikeSpec): THREE.Group {
+  private customCockpit(spec: BikeSpec): THREE.Group {
+    const { geometry: g, cockpit, parts } = spec;
     const m = this.materials;
+    const fitted = partsOf(spec);
     return createRoadCockpit(m, g, this.gps, cockpit, {
-      bar: CUSTOM_BAR,
-      usual: COCKPITS.road.usual,
+      parts: fitted,
       controls: controlsOf(parts),
-      stem: () => ({
-        stem: createStem(m, g, cockpit),
-        bar: at(handlebarCenter(g, cockpit)),
-      }),
+      stem: () => {
+        // Its cover comes with it
+        if (fitted.stem === "road") {
+          return {
+            stem: createStem(m, g, cockpit),
+            bar: at(handlebarCenter(g, cockpit)),
+          };
+        }
+        const place = { base: COVER, covered: true };
+        const other = createStemPart(m, g, cockpit, fitted.stem, place);
+        const cover = createHeadsetCover(m, g, cockpit);
+        return { ...other, stem: other.stem.add(cover) };
+      },
       top: at(headTubeTop(g)),
       base: COVER,
       cover: () => createHeadsetCover(m, g, cockpit),
@@ -713,12 +738,9 @@ export class Bike extends THREE.Group {
 
   private placeRoad(spec: BikeSpec): void {
     const { geometry: g } = spec;
-    const model = roadModel(spec.model);
     this.frame.position.x = this.seatpost.position.x = 0;
     this.cockpit.position.x = this.cables.position.x = 0;
-    this.saddle.position.copy(
-      at((model ? model.saddlePosition : saddlePosition)(railsOf(spec), g)),
-    );
+    this.placeSaddle(spec, g);
     this.frontDerailleur.position.copy(at(g.bb));
   }
 

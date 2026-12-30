@@ -13,13 +13,14 @@ import {
   rounded,
   tubeSolid,
 } from "../housings.ts";
+import { type CockpitParts, stemPlace } from "../cockpit-parts.ts";
 import type { Materials } from "../materials.ts";
-import { fitStem, stemBar, stemFoot } from "../metal/stem.ts";
+import { fitStem, stemBar } from "../metal/stem.ts";
 import { barOutlets } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, line, mergeMeshes, sweep } from "../tubes.ts";
-import { BAR, STEM } from "./cockpit.ts";
+import { STEM } from "./cockpit.ts";
 import { TEAMMACHINE } from "./shape.ts";
 
 /**
@@ -38,15 +39,14 @@ export function createHoses(
   control: Control,
   cockpit: Cockpit,
   single: boolean,
+  parts: CockpitParts,
 ): THREE.Group {
   const group = new THREE.Group();
   const { head, down, top } = carbonFrame(TEAMMACHINE, g);
   const { all: fork, middle } = carbonFork(TEAMMACHINE, g);
-  const stem = fitStem(STEM, cockpit);
-  const bar = stemBar(g, stem);
-  const foot = stemFoot(g, stem);
+  const { bar, foot } = stemPlace(g, cockpit, parts.stem, STEM.base);
   const { usual } = COCKPITS.teammachine;
-  const { solids, outlet, lead } = barOutlets(cockpit, bar, BAR, usual);
+  const { solids, outlet, lead } = barOutlets(cockpit, bar, parts);
   const loom = new Loom(group, m, [
     ...[head, down, top, ...fork].map(tubeSolid),
     ...solids,

@@ -42,12 +42,22 @@ export function bevel(
 }
 
 /** Shape of the side, y and z, between two places along the bar */
-export const across = (field: Field, x0: number, x1: number, r: number): Solid => {
+export const across = (
+  field: Field,
+  x0: number,
+  x1: number,
+  r: number,
+): Solid => {
   const flat = slab(field, x0, x1, r);
   return (x, y, z) => flat(y, z, x);
 };
 /** The same from x and z, along y */
-export const upright = (field: Field, y0: number, y1: number, r: number): Solid => {
+export const upright = (
+  field: Field,
+  y0: number,
+  y1: number,
+  r: number,
+): Solid => {
   const flat = slab(field, y0, y1, r);
   return (x, y, z) => flat(x, z, y);
 };
@@ -98,7 +108,6 @@ export const hexagon = (radius: number, z0: number, z1: number): Solid =>
     z1,
     0.35,
   );
-
 
 /** Smooth line through points */
 export const curve = (points: Points): Points =>

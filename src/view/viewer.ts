@@ -321,6 +321,13 @@ export class Viewer {
     this.camera.setView(view, true);
   }
 
+  /** Goes closer to a part; null: back where it was */
+  lookAt(view: SharedView | null): void {
+    if (this.pendingView) return;
+    if (view) this.camera.approach(view);
+    else this.camera.retreat();
+  }
+
   /** The view which is shown, null when the user moved the camera */
   get named(): ViewName | null {
     const { pendingView } = this;

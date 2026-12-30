@@ -124,7 +124,10 @@ export function setupExport(
       button.textContent = label();
       button.disabled = !enabled();
       // It lost the focus while it was disabled
-      if (activeElement === button && document.activeElement === document.body) {
+      if (
+        activeElement === button &&
+        document.activeElement === document.body
+      ) {
         button.focus();
       }
     });

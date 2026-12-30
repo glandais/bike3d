@@ -17,17 +17,29 @@ const BOTH_PANELS = 1100;
 const phone = matchMedia("(max-width: 719px)");
 const short = matchMedia("(max-height: 499px)");
 
+const allTabs = () => [
+  ...byId("tabs").querySelectorAll<HTMLElement>("[role=tab]"),
+];
+
+function select(chosen: HTMLElement): void {
+  for (const tab of allTabs()) {
+    const selected = tab === chosen;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    byId(tab.getAttribute("aria-controls")!).hidden = !selected;
+  }
+  byId("panes").scrollTop = 0;
+}
+
+/** Shows another tab, and leaves the focus on it */
+export function selectTab(name: string): void {
+  const tab = byId(`tab-${name}`);
+  select(tab);
+  tab.focus();
+}
+
 function setupTabs(): void {
-  const tabs = [...byId("tabs").querySelectorAll<HTMLElement>("[role=tab]")];
-  const select = (chosen: HTMLElement) => {
-    for (const tab of tabs) {
-      const selected = tab === chosen;
-      tab.setAttribute("aria-selected", String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-      byId(tab.getAttribute("aria-controls")!).hidden = !selected;
-    }
-    byId("panes").scrollTop = 0;
-  };
+  const tabs = allTabs();
   tabs.forEach((tab, i) => {
     tab.addEventListener("click", () => select(tab));
     tab.addEventListener("keydown", (e) => {

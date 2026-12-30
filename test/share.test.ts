@@ -7,7 +7,21 @@ import {
   type CockpitSize,
 } from "../src/cockpit.ts";
 import { createFinderState } from "../src/finder/wishes.ts";
-import { GROUPSETS } from "../src/groupsets.ts";
+import {
+  GROUPSETS,
+  cassettesOf,
+  familyOf,
+  fitsDerailleur,
+  roadParts,
+} from "../src/groupsets.ts";
+import {
+  CATALOGUE,
+  misfit,
+  mountPart,
+  mountedParts,
+  partsFor,
+  type PartSlot,
+} from "../src/parts.ts";
 import {
   PRESETS,
   defaultState,
@@ -143,6 +157,41 @@ function randomState(seed: number, probability: number): Shared {
       cog: slide(0, cassettes[cassette].length - 1),
     };
   });
+  for (const style of ["track", "road"] as const) {
+    const bike = state.bikes[style];
+    for (const slot of Object.keys(CATALOGUE) as PartSlot[]) {
+      maybe(() => {
+        const all = partsFor(slot, style, bike.model).filter(
+          (name) => misfit(slot, name, style, bike.model) === null,
+        );
+        const { cockpit } = bike;
+        mountPart(style, bike, slot, all[slide(0, all.length - 1)]);
+        // The sizes were chosen above
+        if (cockpit.kind === bike.cockpit.kind) bike.cockpit = cockpit;
+        bike.preset = "";
+      });
+    }
+  }
+  maybe(() => {
+    const { groupset } = state.road;
+    const family = familyOf(groupset);
+    const crankset = family[slide(0, family.length - 1)];
+    const derailleur = family[slide(0, family.length - 1)];
+    const cassettes = cassettesOf(groupset).filter(([, teeth]) =>
+      fitsDerailleur({ groupset, derailleur: derailleur.id }, teeth),
+    );
+    const [cassette, teeth] = cassettes[slide(0, cassettes.length - 1)];
+    const rings = slide(0, crankset.chainrings.length - 1);
+    state.road = {
+      groupset,
+      ...(crankset.id !== groupset && { crankset: crankset.id }),
+      ...(derailleur.id !== groupset && { derailleur: derailleur.id }),
+      rings,
+      cassette,
+      ring: slide(0, crankset.chainrings[rings].length - 1),
+      cog: slide(0, teeth.length - 1),
+    };
+  });
   maybe(() => (state.rpm = slide(-120, 120)));
   maybe(() => (state.timeScale = slide(0, 200, 2)));
   for (const key of ["paused", "frame", "wheels", "debug"] as const) {
@@ -228,7 +277,14 @@ test("the links are short", () => {
         (_, i) => encode(randomState(i + 1, probability)).length,
       ),
     );
-  assert.ok(longest(1) <= 92, `${longest(1)}`);
+  assert.ok(longest(1) <= 110, `${longest(1)}`);
+  // A single part, on a known bike
+  const state = withPreset("Surly Pacer");
+  const bike = state.bikes.road;
+  mountPart("road", bike, "saddle", "tarmac-sl8");
+  bike.preset = "";
+  const text = encode(shared({ state }));
+  assert.ok(text.length <= 14, text);
 });
 
 test("the camera is given back, close to where it was", () => {
@@ -288,9 +344,16 @@ test("a wrong link is refused, or gives a bike which exists", () => {
     const found = decode(toText(value));
     if (!found) continue;
     const { road, slot } = found.state;
-    const groupset = GROUPSETS.find((g) => g.id === road.groupset)!;
-    assert.ok(groupset.chainrings[road.rings][road.ring]);
-    assert.ok(groupset.cassettes[road.cassette][road.cog]);
+    const { chainrings, cassette } = roadParts(road);
+    assert.ok(chainrings[road.ring]);
+    assert.ok(cassette[road.cog]);
+    for (const style of ["track", "road"] as const) {
+      const bike = found.state.bikes[style];
+      const mounted = mountedParts(style, bike);
+      for (const slot of Object.keys(CATALOGUE) as PartSlot[]) {
+        assert.equal(misfit(slot, mounted[slot], style, bike.model), null);
+      }
+    }
     assert.ok(slot.min < slot.max);
   }
 });

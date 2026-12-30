@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { type Cockpit, COCKPITS } from "../../cockpit.ts";
-import { along, type BikeGeometry, headTubeTop } from "../../geometry.ts";
+import type { Cockpit } from "../../cockpit.ts";
+import { type BikeGeometry, headTubeTop } from "../../geometry.ts";
 import {
   BRAKE,
   type Held,
@@ -10,12 +10,13 @@ import {
   rounded,
 } from "../housings.ts";
 import type { Solid3 } from "../../sim/rod.ts";
+import { type CockpitParts, stemPlace } from "../cockpit-parts.ts";
 import type { Materials } from "../materials.ts";
 import { barOutlets, shifted } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import { at, v3 } from "../shapes.ts";
 import { mergeMeshes } from "../tubes.ts";
-import { COVER, CUSTOM_BAR, handlebarCenter } from "./cockpit.ts";
+import { COVER } from "./cockpit.ts";
 
 /** Of the bar above the head tube, on the custom bike as it is at first */
 const USUAL_HEIGHT = 29;
@@ -95,12 +96,12 @@ export function createRoadHoses(
   control: Control,
   cockpit: Cockpit,
   single: boolean,
+  parts: CockpitParts,
 ): THREE.Group {
   const top = headTubeTop(g);
-  const bar = at(handlebarCenter(g, cockpit));
-  const foot = at(along(top, g.steerAxis, -COVER - cockpit.spacers - 20));
+  const { bar, foot } = stemPlace(g, cockpit, parts.stem, COVER);
   return createCoverHoses(m, g, control, single, {
-    outlets: barOutlets(cockpit, bar, CUSTOM_BAR, COCKPITS.road.usual),
+    outlets: barOutlets(cockpit, bar, parts),
     bar,
     holes: { brake: 0.42, shift: 0.98 },
     reach: 23.4,

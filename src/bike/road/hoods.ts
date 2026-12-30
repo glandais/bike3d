@@ -166,10 +166,9 @@ const hatched = (
       const [u0, v0] = turned[(k || turned.length) - 1];
       return v0 < v === v1 < v ? [] : [u0 + ((u1 - u0) * (v - v0)) / (v1 - v0)];
     });
-    const line = [Math.min(...ends), Math.max(...ends)].map((u): Pair => [
-      u * c - v * s,
-      u * s + v * c,
-    ]);
+    const line = [Math.min(...ends), Math.max(...ends)].map(
+      (u): Pair => [u * c - v * s, u * s + v * c],
+    );
     return refined(line, 4).map(([x, y]) => ({
       from: new THREE.Vector3(x, y, 32),
       to: new THREE.Vector3(x, y, -10),

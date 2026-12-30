@@ -11,6 +11,7 @@ import {
 import { barFit } from "../bar-fit.ts";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import { addSpacers } from "../metal/stem.ts";
 import {
   type Blade,
   type Ray,
@@ -50,7 +51,7 @@ import { spotFaces } from "../stem-bolts.ts";
 const LATERAL = v3(0, 0, 1);
 /** Height of the cover of the headset, and of the stem */
 export const COVER = 5;
-const STEM_HEIGHT = 40;
+export const STEM_HEIGHT = 40;
 
 /**
  * Half handlebar, from the stem to the end of the drop: reach 70 mm, drop
@@ -800,14 +801,18 @@ export function addComputer(
   part.add(gps.createMesh(64, 35.12));
 }
 
-/** Center of the stem clamp */
-export function handlebarCenter(g: BikeGeometry, cockpit: Cockpit): Point {
-  const base = along(
+/** Center of the stem clamp; base: where the spacers start on this frame */
+export function handlebarCenter(
+  g: BikeGeometry,
+  cockpit: Cockpit,
+  base = COVER,
+): Point {
+  const foot = along(
     headTubeTop(g),
     g.steerAxis,
-    -(COVER + cockpit.spacers + STEM_HEIGHT / 2),
+    -(base + cockpit.spacers + STEM_HEIGHT / 2),
   );
-  return along(base, stemDirection(g, cockpit), cockpit.stemLength);
+  return along(foot, stemDirection(g, cockpit), cockpit.stemLength);
 }
 
 function stemDirection(g: BikeGeometry, { stemAngle }: Cockpit): Point {
@@ -869,15 +874,26 @@ export function createHeadsetCover(
   return column;
 }
 
-/** Stem, spacers and headset: everything depending on the head tube */
+/**
+ * Stem, spacers and headset: everything depending on the head tube; base: on
+ * another frame, whose headset is already covered up to there
+ */
 export function createStem(
   m: Materials,
   g: BikeGeometry,
   cockpit: Cockpit,
+  base?: number,
 ): Part {
   const part = new Part();
-  const column = createHeadsetCover(m, g, cockpit);
-  const clampTop = COVER + cockpit.spacers + STEM_HEIGHT;
+  const column =
+    base === undefined ? createHeadsetCover(m, g, cockpit) : new Part();
+  if (base !== undefined) {
+    const [top, up] = [at(headTubeTop(g)), at(g.steerAxis).negate()];
+    addSpacers(part, m, top, up, [base, base + cockpit.spacers]);
+    column.position.copy(top);
+    column.quaternion.setFromUnitVectors(LATERAL, up);
+  }
+  const clampTop = (base ?? COVER) + cockpit.spacers + STEM_HEIGHT;
   // Top cap, with the bolt of the headset
   column.solid(
     turned(
@@ -904,7 +920,7 @@ export function createStem(
   part.add(column);
 
   const dir = stemDirection(g, cockpit);
-  const center = handlebarCenter(g, cockpit);
+  const center = handlebarCenter(g, cockpit, base);
   const stem = stemBody(m, cockpit);
   stem.position.copy(at(center));
   stem.rotation.z = Math.atan2(dir.y, dir.x);
@@ -1055,6 +1071,10 @@ function saddleClamp(m: Materials): Part {
   part.solid(sculpt(bridge, [-26, -51, -31, 26, -37, 31], 0.8), m.black);
   return part;
 }
+
+/** Its clamp alone, at the same place under it */
+export const createSaddleClamp = (m: Materials): THREE.Object3D =>
+  keep("saddle clamp", () => saddleClamp(m));
 
 /**
  * Saddle, centered on the seatpost clamp; the origin is on its top. The clamp
@@ -1237,7 +1257,7 @@ export function createSaddle(m: Materials, clamp = true): Part {
 
   if (!clamp) return part;
   // Clamp: forged cradle on the post, upper bridge, and their two bolts
-  part.add(keep("saddle clamp", () => saddleClamp(m)));
+  part.add(createSaddleClamp(m));
   for (const x of [-17, 17]) {
     // Tight: the head and its washer touch the cradle, the nut the yoke
     part.solid(rod(v3(x, -60, 0), v3(x, -36, 0), 2.5), m.steel);
@@ -1250,7 +1270,7 @@ export function createSaddle(m: Materials, clamp = true): Part {
 }
 
 /** From the rails to the origin of the saddle */
-const RAIL_CLAMP = 49;
+export const RAIL_CLAMP = 49;
 
 /**
  * Top of the saddle, above its clamp which is on the seat tube axis; rails:

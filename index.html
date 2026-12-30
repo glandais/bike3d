@@ -46,6 +46,12 @@
       <symbol id="icon-fold" viewBox="0 0 20 20">
         <path d="m5 12 5-5 5 5" />
       </symbol>
+      <symbol id="icon-next" viewBox="0 0 20 20">
+        <path d="m8 5 5 5-5 5" />
+      </symbol>
+      <symbol id="icon-back" viewBox="0 0 20 20">
+        <path d="m12 5-5 5 5 5" />
+      </symbol>
       <symbol id="icon-pause" viewBox="0 0 20 20">
         <path d="M7 4v12M13 4v12" />
       </symbol>
@@ -193,11 +199,11 @@
           <button
             type="button"
             role="tab"
-            id="tab-drivetrain"
-            aria-controls="pane-drivetrain"
-            data-text="drivetrain"
+            id="tab-parts"
+            aria-controls="pane-parts"
+            data-text="parts.title"
           >
-            Drivetrain
+            Parts
           </button>
           <button
             type="button"
@@ -211,11 +217,11 @@
           <button
             type="button"
             role="tab"
-            id="tab-display"
-            aria-controls="pane-display"
-            data-text="display"
+            id="tab-simulation"
+            aria-controls="pane-simulation"
+            data-text="simulation"
           >
-            Display
+            Simulation
           </button>
           <button
             type="button"
@@ -228,27 +234,27 @@
           </button>
         </div>
         <div id="panes">
-          <section
-            role="tabpanel"
-            id="pane-drivetrain"
-            aria-labelledby="tab-drivetrain"
-          >
-            <div id="drivetrain"></div>
-            <div id="fit" data-only="track">
-              <span id="fit-text" role="status"></span>
-              <button type="button" id="fit-button" data-text="tighten">
-                Tighten
+          <!-- Filled by part-pages.ts -->
+          <section role="tabpanel" id="pane-parts" aria-labelledby="tab-parts">
+            <!-- In the page of the gear -->
+            <div id="gear-settings">
+              <div id="drivetrain"></div>
+              <div id="fit" data-only="track">
+                <span id="fit-text" role="status"></span>
+                <button type="button" id="fit-button" data-text="tighten">
+                  Tighten
+                </button>
+              </div>
+              <button
+                type="button"
+                id="open-finder"
+                data-text="finder.title"
+                class="wide"
+                data-only="track"
+              >
+                Chainring finder
               </button>
             </div>
-            <button
-              type="button"
-              id="open-finder"
-              data-text="finder.title"
-              class="wide"
-              data-only="track"
-            >
-              Chainring finder
-            </button>
           </section>
           <section
             role="tabpanel"
@@ -262,22 +268,17 @@
             <div id="geometry-rear"></div>
             <h2 data-text="groups.fork">Fork</h2>
             <div id="geometry-fork"></div>
-            <h2 data-text="groups.saddle">Saddle</h2>
-            <div id="geometry-saddle"></div>
-            <h2 data-text="groups.cockpit">Cockpit</h2>
-            <div id="geometry-cockpit"></div>
-            <p id="cockpit-note" class="hint"></p>
-            <h2 data-text="groups.parts">Tires and cranks</h2>
-            <div id="geometry-parts"></div>
             <h2 data-text="groups.values">Resulting values</h2>
             <dl id="values"></dl>
           </section>
           <section
             role="tabpanel"
-            id="pane-display"
-            aria-labelledby="tab-display"
+            id="pane-simulation"
+            aria-labelledby="tab-simulation"
             hidden
           >
+            <div id="simulated"></div>
+            <h2 data-text="display">Display</h2>
             <div id="display"></div>
             <div id="language"></div>
             <button type="button" id="reset" class="wide" data-text="reset">

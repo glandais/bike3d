@@ -504,12 +504,7 @@ export function createSwitch(m: Materials, side: number): THREE.Group {
       (a, h) => v3(side * -15.6 - a, 31 - h + 0.05 * side * a, TOP + 0.07),
       2.1,
     ),
-    artwork(
-      LOGO,
-      (a, h) => v3(side * -17 + a, 6.2 - 0.09, -17.8 + h),
-      2.7,
-      15,
-    ),
+    artwork(LOGO, (a, h) => v3(side * -17 + a, 6.2 - 0.09, -17.8 + h), 2.7, 15),
   );
   return parts;
 }

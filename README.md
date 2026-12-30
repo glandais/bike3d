@@ -2,14 +2,30 @@
 
 [![Pages](https://github.com/glandais/bike3d/actions/workflows/pages.yml/badge.svg)](https://github.com/glandais/bike3d/actions/workflows/pages.yml)
 
-A 3D track or road bike in the browser, built entirely by code: change its
-geometry, pick a groupset, shift gears and watch the chain move link by link.
+A 3D track or road bike in the browser, built entirely by code: choose each of
+its parts, change its geometry, shift gears and watch the chain move link by
+link.
 
 **[Open the live demo](https://glandais.github.io/bike3d/)**
 
 [![Road bike with its settings](docs/road.jpg)](https://glandais.github.io/bike3d/)
 
 ## Features
+
+### Configurator
+
+The **Parts** tab lists what is on the bike. Each part opens the ones which fit,
+with its settings, while the camera goes closer to it.
+
+- Frame and fork, handlebar, stem, saddle, seatpost, wheels, crankset, pedals;
+  groupset, cassette and rear derailleur on the road; gear and chain on the track
+- The parts are the ones of the ten bikes below. What does not fit is listed
+  apart, with the reason: a quill stem, a seat tube with its own shape, no brake
+  levers, a cog too big for the derailleur…
+- Another frame keeps the parts which fit it, and tells which ones it replaced
+- The electronic groupsets of Shimano, and the ones of SRAM, share their
+  cranksets, cassettes and rear derailleurs
+- Any part can be undone, and is in the shared links
 
 ### Geometry
 
@@ -58,7 +74,7 @@ geometry, pick a groupset, shift gears and watch the chain move link by link.
 
 ### Cadence, or power and slope
 
-With **Effort**, in the **Drivetrain** tab, the rider either holds a cadence on
+With **Effort**, in the **Simulation** tab, the rider either holds a cadence on
 the flat, or gives a power on a slope: the speed then comes from the gear, the
 weight, the air and the tires, with the inertia of the bike and of its wheels.
 
@@ -106,7 +122,7 @@ and the default bike, the Look 875, needs nothing.
 ### Languages
 
 English and French: the one of the browser at first, then the one chosen with
-**Language**, in the **Display** tab. It is not in the shared links.
+**Language**, in the **Simulation** tab. It is not in the shared links.
 
 ## Controls
 
@@ -124,7 +140,7 @@ English and French: the one of the browser at first, then the one chosen with
 | Exact value               | Click on the number of a slider |
 | Photos and videos         | `C`, `Esc` to leave             |
 | Undo, redo                | `Ctrl+Z`, `Ctrl+Shift+Z`        |
-| Chain load, hidden parts  | **Display** tab                 |
+| Chain load, hidden parts  | **Simulation** tab              |
 | These shortcuts           | `?`                             |
 
 ## Development
@@ -146,6 +162,8 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/cockpit.ts`: stems and bars, and what each bike accepts; `src/saddle.ts`:
   saddle height
 - `src/groupsets.ts`: road drivetrains of the market
+- `src/parts.ts`: the parts which can be chosen, and what fits together;
+  `src/ui/configurator.ts` shows them
 - `src/sim/`: drivetrains. `fixed.ts` puts the chain of `dynamics/` on the track
   bike, `road/` the one of the road bike, with the derailleurs and the shifts;
   both have the same solver. `effort.ts` is what the rider and the slope do.

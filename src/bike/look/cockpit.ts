@@ -3,8 +3,6 @@ import { type Cockpit, COCKPITS } from "../../cockpit.ts";
 import { along, deg2rad, type BikeGeometry } from "../../geometry.ts";
 import { barFit } from "../bar-fit.ts";
 import { artwork } from "../decals.ts";
-import { createFlatBar } from "../flat-bar.ts";
-import { createIntegratedCockpit } from "../integrated.ts";
 import type { Materials } from "../materials.ts";
 import { addSpacers } from "../metal/stem.ts";
 import { barrel, box, carve, melt, sculpt, type Solid } from "../sculpt.ts";
@@ -24,9 +22,9 @@ import { HEADSET } from "./frame.ts";
 
 const { usual: USUAL } = COCKPITS["look-875"];
 /** Height of the stem above the head tube, without spacers */
-const BASE = HEADSET + 0.4;
+export const BASE = HEADSET + 0.4;
 /** Half height of its clamp on the steerer */
-const HALF = 23;
+export const HALF = 23;
 /** Behind the steerer: the middle of its bolts */
 const BACK = 23.5;
 /** Half width of the flat sides of the extension */
@@ -117,28 +115,25 @@ function stemSolids({ stemLength, stemAngle }: Cockpit): {
   return { body, cover, bosses };
 }
 
-/** Stem, bar and its tape, above the headset */
-export function createLookCockpit(
+/** Stem, its spacers and its cap, above the headset */
+export function createLookStem(
   materials: Materials,
   g: BikeGeometry,
   cockpit: Cockpit,
-): THREE.Group {
-  const { kind, stemLength, spacers } = cockpit;
-  if (kind === "integrated") {
-    const place = { top: at(g.s), base: BASE };
-    return createIntegratedCockpit(materials, g, cockpit, place);
-  }
-  const { crank, black, polished, corkTape, bareCarbon, anodized, steel } =
-    materials;
+  /** Height of the stem above the head tube, without spacers */
+  base = BASE,
+): { stem: THREE.Group; bar: THREE.Vector3 } {
+  const { stemLength, spacers } = cockpit;
+  const { crank, black, polished, anodized } = materials;
   const group = new THREE.Group();
   const steerUp = v3(-g.steerAxis.x, -g.steerAxis.y);
   const slope =
     Math.atan2(g.steerNormal.y, g.steerNormal.x) + deg2rad(cockpit.stemAngle);
   const dir = v3(Math.cos(slope), Math.sin(slope));
   const above = (s: number) => at(along(g.s, g.steerAxis, -s));
-  const sits = BASE + spacers;
+  const sits = base + spacers;
   const bar = above(sits + HALF).addScaledVector(dir, stemLength);
-  addSpacers(group, materials, at(g.s), steerUp, [BASE, sits]);
+  addSpacers(group, materials, at(g.s), steerUp, [base, sits]);
 
   const stem = new THREE.Group();
   stem.position.copy(bar);
@@ -224,11 +219,16 @@ export function createLookCockpit(
     );
   }
 
-  if (kind === "flat") {
-    const flat = createFlatBar(materials, cockpit);
-    flat.position.copy(bar);
-    return new THREE.Group().add(mergeMeshes(group), flat);
-  }
+  return { stem: mergeMeshes(group), bar };
+}
+
+/** Its bar and its tape, around the clamp of a stem */
+export function addLookDrops(
+  group: THREE.Group,
+  { bareCarbon, corkTape, black, steel }: Materials,
+  bar: THREE.Vector3,
+  cockpit: Cockpit,
+): void {
   const half = BAR.map(barFit(BAR, USUAL, cockpit));
   const across = { ref: v3(1), sides: 40 };
   for (const side of [1, -1]) {
@@ -320,5 +320,4 @@ export function createLookCockpit(
       steel,
     );
   }
-  return mergeMeshes(group);
 }

@@ -414,6 +414,7 @@ export function putPreset(state: State, preset: Preset): void {
     paint,
     params: { ...params },
     cockpit: usualCockpit(preset.style, model),
+    parts: {},
     saddleHeight: usualSaddleHeight(preset.style, model),
     preset: preset.name,
   });
@@ -430,6 +431,8 @@ export function putPreset(state: State, preset: Preset): void {
   }
   if (preset.drivetrain) {
     const { ring, cog } = createState().road;
+    delete state.road.crankset;
+    delete state.road.derailleur;
     Object.assign(state.road, preset.drivetrain, preset.gear ?? { ring, cog });
   }
 }

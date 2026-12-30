@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { type Cockpit, COCKPITS } from "../../cockpit.ts";
+import type { Cockpit } from "../../cockpit.ts";
 import { along, type BikeGeometry } from "../../geometry.ts";
 import { Loom, SHIFT, column, rounded, tubeSolid } from "../housings.ts";
+import { type CockpitParts, stemPlace } from "../cockpit-parts.ts";
 import type { Materials } from "../materials.ts";
 import { addRimBrakes } from "../metal/brakes.ts";
 import { chainStayOf, metalTubes } from "../metal/skins.ts";
-import { fitStem, stemBar, stemFoot } from "../metal/stem.ts";
 import { barOutlets, shifted } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import type { Tube } from "../road/blend.ts";
@@ -13,7 +13,7 @@ import type { Port } from "../road/derailleurs.ts";
 import { ROAD_BRAKE_RIM } from "../road/wheel.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, curve, line, mergeMeshes, sweep } from "../tubes.ts";
-import { BAR, STEM } from "./cockpit.ts";
+import { STEM } from "./cockpit.ts";
 import { FORK, PACER } from "./shape.ts";
 
 /* Brakes and cables outside of the frame, with their stops */
@@ -94,6 +94,7 @@ export function createCables(
   control: Control,
   cockpit: Cockpit,
   single: boolean,
+  parts: CockpitParts,
 ): THREE.Group {
   const group = new THREE.Group();
   const { head, top, down, seat, seatStays } = metalTubes(PACER, g, 0);
@@ -117,10 +118,8 @@ export function createCables(
       ),
       m.steel,
     );
-  const stem = fitStem(STEM, cockpit);
-  const [bar, foot] = [stemBar(g, stem), stemFoot(g, stem)];
-  const { usual } = COCKPITS.pacer;
-  const { solids, outlet, lead } = barOutlets(cockpit, bar, BAR, usual, true);
+  const { bar, foot } = stemPlace(g, cockpit, parts.stem, STEM.base);
+  const { solids, outlet, lead } = barOutlets(cockpit, bar, parts, true);
   const flat = cockpit.kind === "flat";
   const from = (u: number, v: number, z: number) =>
     bar

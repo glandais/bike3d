@@ -1,12 +1,8 @@
-import {
-  changeKind,
-  cockpitLimits,
-  cockpitRules,
-  type CockpitKind,
-  type CockpitSize,
-} from "./cockpit.ts";
+import { cockpitLimits, cockpitRules, type CockpitSize } from "./cockpit.ts";
 import { FinderUi } from "./finder/ui.ts";
 import {
+  DEFAULT_PARAMS,
+  along,
   computeGeometry,
   geometryWarnings,
   type BikeGeometry,
@@ -24,12 +20,20 @@ import {
   type Language,
 } from "./i18n/i18n.ts";
 import { prepareCarbon } from "./bike/road/prepare.ts";
-import { GROUPSETS, findGroupset, roadParts } from "./groupsets.ts";
+import { findGroupset, roadParts } from "./groupsets.ts";
+import {
+  mountFrame,
+  mountPart,
+  mountedParts,
+  type Parts,
+  type PartSlot,
+} from "./parts.ts";
 import {
   MAX_LINKS,
   MIN_LINKS,
   PRESETS,
   defaultState,
+  fitChain,
   startState,
   tightChainstay,
   tightenChain,
@@ -43,7 +47,8 @@ import { chooseGear } from "./sim/road/auto-shift.ts";
 import type { RoadParts } from "./sim/road/parts.ts";
 import { Ride } from "./sim/road/ride.ts";
 import { Simulation } from "./sim/simulation.ts";
-import type { AxleSlot, State } from "./state.ts";
+import type { AxleSlot, BikeModel, RoadState, State } from "./state.ts";
+import { partPages } from "./ui/configurator.ts";
 import {
   byId,
   checkbox,
@@ -60,12 +65,13 @@ import { setupHelp } from "./ui/help.ts";
 import { History } from "./ui/history.ts";
 import { Hud, type HudValues } from "./ui/hud.ts";
 import { setupKeys } from "./ui/keys.ts";
-import { setupPanels } from "./ui/panel.ts";
+import { selectTab, setupPanels } from "./ui/panel.ts";
+import { PartPages, type PageId } from "./ui/part-pages.ts";
 import { Progress } from "./ui/progress.ts";
 import { Shifter } from "./ui/shifter.ts";
 import { setupShooting } from "./ui/shooting.ts";
 import { live, translatePage } from "./ui/texts.ts";
-import type { ViewName } from "./view/camera.ts";
+import type { FreeView, SharedView, ViewName } from "./view/camera.ts";
 import { PHONE } from "./view/device.ts";
 import { Viewer } from "./view/viewer.ts";
 
@@ -106,6 +112,7 @@ const progress = new Progress(byId("progress"));
 const viewer = createViewer();
 const refreshers: Refresh[] = [];
 let finder: FinderUi;
+let pages: PartPages;
 
 function createViewer(): Viewer {
   try {
@@ -128,16 +135,16 @@ const changes = new History(state, (s) =>
 );
 
 const bike = () => state.bikes[state.style];
+/** What is on the bike, but for its road drivetrain */
+const fitted = () => mountedParts(state.style, bike());
 const drive = () => simulation[state.style];
 /** What the rider does */
 const effort = (): Effort =>
-  state.byPower
-    ? { power: state.power, grade: state.grade / 100 }
-    : state.rpm;
+  state.byPower ? { power: state.power, grade: state.grade / 100 } : state.rpm;
 /** The one which is drawn */
 const saddleHeight = () => {
   const { model, params, saddleHeight } = bike();
-  return fitSaddle(state.style, model, params, saddleHeight);
+  return fitSaddle(state.style, model, params, saddleHeight, fitted());
 };
 
 /** To call after each change of the dimensions */
@@ -165,6 +172,7 @@ function update(): void {
     params: { ...params },
     geometry,
     cockpit: { ...cockpit },
+    fitted: fitted(),
     saddleHeight,
     chainring,
     slot: { ...state.slot },
@@ -307,12 +315,102 @@ function applyPreset(name: string): void {
     Object.assign(state, { chainring, sprocket, links, wear, slot });
   } else {
     const { groupset, rings, cassette } = start.road;
+    delete state.road.crankset;
+    delete state.road.derailleur;
     Object.assign(state.road, { groupset, rings, cassette });
     // Most real bikes keep the current gear
     if (!preset || preset.gear) Object.assign(state.road, start.road);
     fitGear();
   }
   restart();
+}
+
+/** One of its parts was changed: it is not the real bike any more */
+function changed(): void {
+  bike().preset = "";
+  restart();
+}
+
+function choosePart<S extends PartSlot>(slot: S, name: Parts[S]): void {
+  mountPart(state.style, bike(), slot, name);
+  changed();
+}
+
+function chooseRoad(change: (road: RoadState) => void): void {
+  change(state.road);
+  fitGear();
+  changed();
+}
+
+const tooWide = (params: GeometryParams): boolean =>
+  geometryWarnings(params, computeGeometry(params)).length > 0;
+
+/** Its geometry and its paint come with it, the other parts stay if they fit */
+function chooseFrame(model: BikeModel): void {
+  const { style } = state;
+  const before = bike();
+  const replaced = mountFrame(style, before, model);
+  const preset = PRESETS.find((p) => p.model === model);
+  const start = startState(style, preset);
+  const { tireWidth, crankLength } = before.params;
+  const { params, paint } = start.bikes[style];
+  before.params = {
+    ...(preset ? params : DEFAULT_PARAMS[style]),
+    tireWidth,
+    crankLength,
+  };
+  before.paint = paint;
+  // Its fork may be too short for the tires
+  if (tooWide(before.params)) before.params.tireWidth = params.tireWidth;
+  if (style === "track") {
+    state.slot = start.slot;
+    const { chainring, sprocket } = state;
+    // The same gear, with the chain that these track ends need
+    const fit =
+      findTightChain() ??
+      fitChain(chainring, sprocket, (start.slot.min + start.slot.max) / 2);
+    const { min, max } = state.slot;
+    state.links = fit.links;
+    before.params.chainStay = Math.min(Math.max(fit.chainstay, min), max);
+  }
+  changed();
+  if (!replaced.length) return;
+  const names = replaced.map((slot) => t.parts.slots[slot]);
+  notify(t.parts.replaced(names), { label: t.undo, run: undo });
+}
+
+/** Closer to what is chosen, seen from the drive side */
+function closeView(id: PageId): SharedView | null {
+  const { bb, s, seatAxis } = geometry;
+  const near = (
+    { x, y }: { x: number; y: number },
+    yaw: number,
+    zoom: number,
+  ): FreeView => ({
+    yaw,
+    pitch: 12,
+    zoom,
+    target: [x - bb.x, y + geometry.wheelRadius, 0],
+  });
+  const saddle = along(bb, seatAxis, saddleHeight());
+  const views: Partial<Record<PageId, SharedView>> = {
+    stem: near({ x: s.x + 50, y: s.y + 40 }, 50, 1.8),
+    bar: near({ x: s.x + 80, y: s.y + 20 }, 50, 1.2),
+    saddle: near(saddle, 35, 1.6),
+    seatpost: near({ x: saddle.x, y: saddle.y - 60 }, 35, 1.8),
+    gear: "drivetrain",
+    groupset: "drivetrain",
+    crankset: "drivetrain",
+    cassette: "sprocket",
+    derailleur: "derailleur",
+    pedals: "drivetrain",
+  };
+  return views[id] ?? null;
+}
+
+/** The camera follows the page, unless the user moved it */
+function lookAtPart(id: PageId | null): void {
+  if (!state.followPin) viewer.lookAt(id && closeView(id));
 }
 
 /** The gear has to exist in the new drivetrain */
@@ -325,6 +423,7 @@ function fitGear(): void {
 function refresh(): void {
   showPresets();
   for (const show of refreshers) show();
+  pages.refresh(state.style);
   for (const element of document.querySelectorAll<HTMLElement>("[data-only]")) {
     element.hidden = element.dataset.only !== state.style;
   }
@@ -473,8 +572,9 @@ async function exportedBike(): Promise<ExportedBike> {
 }
 
 function setupSaddle(): Refresh {
-  const limits = () => saddleLimits(state.style, bike().model, bike().params);
-  return slider(byId("geometry-saddle"), {
+  const limits = () =>
+    saddleLimits(state.style, bike().model, bike().params, fitted());
+  return slider(pages.settings("saddle"), {
     label: () => t.saddle.height,
     help: () => t.about.saddle.height,
     min: () => limits()[0],
@@ -485,41 +585,17 @@ function setupSaddle(): Refresh {
       bike().saddleHeight = v;
       bike().preset = "";
       showPresets();
+      pages.refresh(state.style);
       update();
     },
   });
 }
 
 function setupCockpit(): void {
-  const parent = byId("geometry-cockpit");
   const limits = () => cockpitLimits(state.style, bike().model, bike().cockpit);
-  refreshers.push(
-    select(parent, {
-      label: () => t.cockpit.kind,
-      help: () => t.about.cockpit.kind,
-      options: () =>
-        cockpitRules(state.style, bike().model).kinds.map((kind) => [
-          kind,
-          t.cockpit.kinds[kind],
-        ]),
-      shown: () => cockpitRules(state.style, bike().model).kinds.length > 1,
-      get: () => bike().cockpit.kind,
-      set: (kind) => {
-        const { model, cockpit } = bike();
-        bike().cockpit = changeKind(
-          state.style,
-          model,
-          cockpit,
-          kind as CockpitKind,
-        );
-        bike().preset = "";
-        restart();
-      },
-    }),
-  );
-  const size = (key: CockpitSize, unit = " mm") =>
+  const size = (page: "stem" | "bar", key: CockpitSize, unit = " mm") =>
     refreshers.push(
-      slider(parent, {
+      slider(pages.settings(page), {
         label: () => t.cockpit[key],
         help: () => t.about.cockpit[key],
         min: () => limits()[key][0],
@@ -532,24 +608,47 @@ function setupCockpit(): void {
           bike().cockpit[key] = v;
           bike().preset = "";
           showPresets();
+          pages.refresh(state.style);
           update();
         },
       }),
     );
-  size("spacers");
-  size("stemLength");
-  size("stemAngle", "°");
-  size("barWidth");
-  size("barReach");
-  size("barFlare", "°");
+  size("stem", "spacers");
+  size("stem", "stemLength");
+  size("stem", "stemAngle", "°");
+  size("bar", "barWidth");
+  size("bar", "barReach");
+  size("bar", "barFlare", "°");
+  const note = create("p", { className: "hint", id: "cockpit-note" });
+  pages.settings("stem").append(note);
   refreshers.push(showCockpitNote);
 }
 
 function setupControls(): void {
+  pages = new PartPages(
+    byId("pane-parts"),
+    partPages({
+      state: () => state,
+      saddleHeight,
+      chooseFrame,
+      choosePart,
+      chooseRoad,
+    }),
+    lookAtPart,
+  );
   const drivetrain = byId("drivetrain");
+  pages.settings("gear").append(byId("gear-settings"));
+  const editGeometry = create(
+    "button",
+    { type: "button", className: "wide" },
+    live(() => t.parts.editGeometry),
+  );
+  editGeometry.addEventListener("click", () => selectTab("geometry"));
+  pages.settings("frame").append(editGeometry);
+  const simulated = byId("simulated");
   const playback = byId("playback");
   refreshers.push(
-    select(drivetrain, {
+    select(simulated, {
       label: () => t.controls.effort,
       help: () => t.about.controls.effort,
       options: () => [
@@ -562,7 +661,7 @@ function setupControls(): void {
         restart();
       },
     }),
-    checkbox(drivetrain, {
+    checkbox(simulated, {
       label: () => t.controls.autoShift,
       help: () => t.about.controls.autoShift,
       shown: () => state.byPower && state.style === "road",
@@ -576,6 +675,7 @@ function setupControls(): void {
         ...options,
         set: (v) => {
           options.set(v);
+          pages.refresh(state.style);
           update();
         },
       }),
@@ -644,57 +744,21 @@ function setupControls(): void {
     get: () => state.sprocket,
     set: (v) => (state.sprocket = v),
   });
-  const choice = (
-    key: "groupset" | "chainrings" | "cassette",
-    options: () => [string, string][],
-    get: () => string,
-    set: (value: string) => void,
-  ) =>
-    refreshers.push(
-      select(drivetrain, {
-        label: () => t.controls[key],
-        help: () => t.about.controls[key],
-        options,
-        only: "road",
-        get,
-        set: (value) => {
-          set(value);
-          fitGear();
-          restart();
-        },
-      }),
-    );
-  choice(
-    "groupset",
-    () => GROUPSETS.map(({ id, name }) => [id, name]),
-    () => state.road.groupset,
-    (groupset) => {
-      const { usual } = findGroupset(groupset);
-      Object.assign(state.road, { groupset, ...usual });
-      state.road.ring = 1;
-    },
-  );
-  choice(
-    "chainrings",
-    () =>
-      findGroupset(state.road.groupset).chainrings.map((rings, i) => [
-        String(i),
-        rings.toReversed().join("/"),
-      ]),
-    () => String(state.road.rings),
-    (rings) => (state.road.rings = Number(rings)),
-  );
-  choice(
-    "cassette",
-    () =>
-      Object.entries(findGroupset(state.road.groupset).cassettes).map(
-        ([name, teeth]) => [
-          name,
-          t.controls.cassetteOption(name, teeth.length),
-        ],
-      ),
-    () => state.road.cassette,
-    (cassette) => (state.road.cassette = cassette),
+  refreshers.push(
+    select(pages.settings("crankset"), {
+      label: () => t.controls.chainrings,
+      help: () => t.about.controls.chainrings,
+      options: () => {
+        const { crankset, groupset } = state.road;
+        return findGroupset(crankset ?? groupset).chainrings.map((rings, i) => [
+          String(i),
+          rings.toReversed().join("/"),
+        ]);
+      },
+      only: "road",
+      get: () => String(state.road.rings),
+      set: (rings) => chooseRoad((road) => (road.rings = Number(rings))),
+    }),
   );
   dimension({
     label: () => t.controls.links,
@@ -767,13 +831,13 @@ function setupControls(): void {
   const showSaddle = setupSaddle();
   refreshers.push(showSaddle);
   const setupGeometry = (
-    group: "frame" | "rear" | "fork" | "parts",
+    parent: HTMLElement,
     key: keyof GeometryParams,
     min: number,
     max: number,
     { step = 1, unit = " mm", only }: GeometryOptions = {},
   ) =>
-    slider(byId(`geometry-${group}`), {
+    slider(parent, {
       label: () => t.dimensions[key],
       help: () => t.about.dimensions[key],
       min,
@@ -788,25 +852,34 @@ function setupControls(): void {
         showPresets();
         // The seat tube limits it
         showSaddle();
+        pages.refresh(state.style);
         update();
       },
     });
   const angle = { step: 0.1, unit: "°" };
   refreshers.push(
-    setupGeometry("rear", "chainStay", MIN_CHAINSTAY, MAX_CHAINSTAY, {
-      only: "road",
+    setupGeometry(
+      byId("geometry-rear"),
+      "chainStay",
+      MIN_CHAINSTAY,
+      MAX_CHAINSTAY,
+      {
+        only: "road",
+      },
+    ),
+    setupGeometry(byId("geometry-frame"), "stack", 450, 650),
+    setupGeometry(byId("geometry-frame"), "reach", 300, 450),
+    setupGeometry(byId("geometry-frame"), "bbDrop", 0, 100),
+    setupGeometry(byId("geometry-frame"), "seattubeCT", 350, 750),
+    setupGeometry(byId("geometry-frame"), "seattubeAngle", 65, 90, angle),
+    setupGeometry(byId("geometry-frame"), "headtubeAngle", 65, 90, angle),
+    setupGeometry(byId("geometry-fork"), "forkLength", 300, 500),
+    setupGeometry(byId("geometry-fork"), "forkOffset", 0, 70),
+    setupGeometry(byId("geometry-fork"), "lowerHeadset", 0, 20),
+    setupGeometry(pages.settings("wheels"), "tireWidth", 20, 40),
+    setupGeometry(pages.settings("crankset"), "crankLength", 155, 185, {
+      step: 2.5,
     }),
-    setupGeometry("frame", "stack", 450, 650),
-    setupGeometry("frame", "reach", 300, 450),
-    setupGeometry("frame", "bbDrop", 0, 100),
-    setupGeometry("frame", "seattubeCT", 350, 750),
-    setupGeometry("frame", "seattubeAngle", 65, 90, angle),
-    setupGeometry("frame", "headtubeAngle", 65, 90, angle),
-    setupGeometry("fork", "forkLength", 300, 500),
-    setupGeometry("fork", "forkOffset", 0, 70),
-    setupGeometry("fork", "lowerHeadset", 0, 20),
-    setupGeometry("parts", "tireWidth", 20, 40),
-    setupGeometry("parts", "crankLength", 155, 185, { step: 2.5 }),
   );
 
   setupCockpit();

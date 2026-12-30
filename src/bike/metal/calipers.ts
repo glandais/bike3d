@@ -16,14 +16,7 @@ import {
   slab,
 } from "../sculpt.ts";
 import { addSocketHead, v3 } from "../shapes.ts";
-import {
-  addMesh,
-  aligned,
-  lathe,
-  line,
-  mergeMeshes,
-  sweep,
-} from "../tubes.ts";
+import { addMesh, aligned, lathe, line, mergeMeshes, sweep } from "../tubes.ts";
 
 /*
  * Dual pivot caliper, after the Shimano Dura-Ace BR-R9100. Its outlines are
@@ -166,21 +159,21 @@ const ARM_HOLLOW: Outline = [
 /** Pockets in the back of this arm */
 const ARM_POCKETS: Outline[] = [
   [
-  [-27.1, 34.8],
-  [-23.1, 33],
-  [-9.5, 18.9],
-  [-19.1, 18],
-  [-20.9, 22],
-  [-22.7, 28.2],
-],
+    [-27.1, 34.8],
+    [-23.1, 33],
+    [-9.5, 18.9],
+    [-19.1, 18],
+    [-20.9, 22],
+    [-22.7, 28.2],
+  ],
   [
-  [-19.6, 15],
-  [-6.8, 15.4],
-  [-9.2, 7.3],
-  [-15.2, 0.7],
-  [-23.1, -3.1],
-  [-22.2, 7.3],
-],
+    [-19.6, 15],
+    [-6.8, 15.4],
+    [-9.2, 7.3],
+    [-15.2, 0.7],
+    [-23.1, -3.1],
+    [-22.2, 7.3],
+  ],
 ];
 
 /** Holds both pivots, against the frame */
@@ -276,12 +269,7 @@ function archSolid(): Solid {
   );
   return carve(
     0.6,
-    melt(
-      2.5,
-      arch,
-      barrel([x, y, 10], [x, y, 25.6], 8, 1.2),
-      leg(RIGHT_LEG),
-    ),
+    melt(2.5, arch, barrel([x, y, 10], [x, y, 25.6], 8, 1.2), leg(RIGHT_LEG)),
     barrel([x, y, 23.4], [x, y, 40], 5.9, 0.4),
     slot(LEGS.right + LEG_WIDTH / 2),
   );
@@ -403,11 +391,7 @@ function addAdjuster(turn: Turning, m: Materials): void {
   for (let d = 0; d <= 24; d += 0.5)
     threads.push([3.1 - 0.35 * (Math.round(2 * d) % 2), d]);
   threads.push([0, 24]);
-  addMesh(
-    turn.group,
-    aligned(lathe(threads, 20), on(-3.5), dir),
-    m.black,
-  );
+  addMesh(turn.group, aligned(lathe(threads, 20), on(-3.5), dir), m.black);
   // Knob with five wide notches
   const knob: Solid = (x, y, z) => {
     const a = Math.atan2(y, x);
@@ -517,11 +501,7 @@ export function createCaliper(
       }),
     ),
   );
-  addMesh(
-    caliper,
-    sculpt(bridge, [-37, -27, -3, 38, 12, 13], 0.9),
-    m.crank,
-  );
+  addMesh(caliper, sculpt(bridge, [-37, -27, -3, 38, 12, 13], 0.9), m.crank);
   addPivots(caliper, m);
   addSpring(caliper, m);
 
@@ -533,11 +513,7 @@ export function createCaliper(
   );
   addAdjuster(left, m);
   const arch = archSolid();
-  addMesh(
-    right.group,
-    sculpt(arch, [-63, -59, 7, 38, 16, 31], 0.8),
-    m.crank,
-  );
+  addMesh(right.group, sculpt(arch, [-63, -59, 7, 38, 16, 31], 0.8), m.crank);
   addAnchor(right, m);
   // Screw which centres the brake, on the right leg
   addMesh(
@@ -634,7 +610,11 @@ function padSolids(top: number, slope: number) {
   const rubber = bent(
     carve(
       0.4,
-      box([RUBBER / 2 - 0.5, middle, 0], [RUBBER / 2 + 0.5, -middle, 26.5], 0.7),
+      box(
+        [RUBBER / 2 - 0.5, middle, 0],
+        [RUBBER / 2 + 0.5, -middle, 26.5],
+        0.7,
+      ),
       // Follows the side of the rim
       (x, y) => x - slope * y,
       ...[-13, 0, 13].map((z) => box([0, middle, z], [2.6, 20, 0.7], 0.2)),
@@ -673,11 +653,7 @@ export function createPads(
     const sign = side === "left" ? -1 : 1;
     const { pressed, released } = angles(side, rim);
     const group = new THREE.Group();
-    addMesh(
-      group,
-      sculpt(rubber, [-1, -14, -29, 8, 1.5, 29], 0.7),
-      m.tape,
-    );
+    addMesh(group, sculpt(rubber, [-1, -14, -29, 8, 1.5, 29], 0.7), m.tape);
     addMesh(group, sculpt(shoe, [3, -23, -30, 17, 2, 30], 0.8), m.crank);
     addSocketHead(
       group,
@@ -706,11 +682,7 @@ export function createPads(
     const out = v3(sign * cos, sign * sin);
     const on = (d: number) => seat.clone().addScaledVector(out, d);
     const shoeEnd = v3(sign * (face + SHOE - 1), bolt.y, bolt.z);
-    addMesh(
-      group,
-      sweep([shoeEnd, on(0.1)], 4.7, { sides: 28 }),
-      m.polished,
-    );
+    addMesh(group, sweep([shoeEnd, on(0.1)], 4.7, { sides: 28 }), m.polished);
     addMesh(group, sweep([on(-1), on(LEG_WIDTH + 2)], 2.9), m.steel);
     addMesh(
       group,

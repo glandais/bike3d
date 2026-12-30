@@ -71,7 +71,10 @@ export class Lateral {
     const { n, wheel } = d;
     const { z, v, aside, held } = this;
     const isHeld = (i: number) => wheel[i] !== NOWHERE;
-    const first = Math.max(0, wheel.findIndex((w) => w !== NOWHERE));
+    const first = Math.max(
+      0,
+      wheel.findIndex((w) => w !== NOWHERE),
+    );
     for (let k = 0; k < n; k++) {
       const i = (first + k) % n;
       let after = 0;

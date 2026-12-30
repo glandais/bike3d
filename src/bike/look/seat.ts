@@ -11,8 +11,6 @@ import { POST_RADIUS } from "./frame.ts";
 
 /** Clamp of the saddle, behind the axis of the seat tube */
 const SETBACK = 20;
-/** From the rails to the top of the saddle */
-const SADDLE_HEIGHT = 49;
 /** The satin head starts that far below the rails */
 const HEAD = 52;
 
@@ -20,12 +18,6 @@ const HEAD = 52;
 function clampPosition(rails: number, g: BikeGeometry): Point {
   const { x, y } = along(g.bb, g.seatAxis, rails);
   return { x: x - SETBACK, y };
-}
-
-/** Top of the saddle, above its clamp */
-export function lookSaddlePosition(rails: number, g: BikeGeometry): Point {
-  const { x, y } = clampPosition(rails, g);
-  return { x, y: y + SADDLE_HEIGHT };
 }
 
 /** Shape of a longer and flatter saddle than the one of the road bike */

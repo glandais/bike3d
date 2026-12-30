@@ -176,7 +176,10 @@ export class Drivetrain extends ChainState {
   }
 }
 
-export function nearestSeat({ teeth, step }: ToothedWheel, angle: number): number {
+export function nearestSeat(
+  { teeth, step }: ToothedWheel,
+  angle: number,
+): number {
   const k = Math.round(angle / step) % teeth;
   return k < 0 ? k + teeth : k;
 }

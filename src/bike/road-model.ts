@@ -1,7 +1,8 @@
 import type * as THREE from "three";
 import type { Cockpit } from "../cockpit.ts";
-import type { BikeGeometry, Point } from "../geometry.ts";
+import type { BikeGeometry } from "../geometry.ts";
 import type { RoadParts } from "../sim/road/parts.ts";
+import type { CockpitParts } from "./cockpit-parts.ts";
 import type { Materials } from "./materials.ts";
 import type { Finish } from "./metal/model.ts";
 import type { CaliperName } from "./road/calipers.ts";
@@ -23,14 +24,13 @@ export interface RoadModel {
     skins: Skins,
     caliper: CaliperName,
   ) => THREE.Object3D;
-  /** rails: height of the ones of the saddle, along the seat tube */
-  seatpost: (m: Materials, rails: number, g: BikeGeometry) => THREE.Object3D;
   cockpit: (
     m: Materials,
     g: BikeGeometry,
     gps: GpsScreen,
     cockpit: Cockpit,
     controls: Controls,
+    parts: CockpitParts,
   ) => THREE.Object3D;
   /**
    * Housings and hoses which are seen, with the brakes on the rims. A one-piece
@@ -43,9 +43,8 @@ export interface RoadModel {
     cockpit: Cockpit,
     /** Without a front derailleur, it has no housing */
     single: boolean,
+    parts: CockpitParts,
   ) => THREE.Object3D;
-  saddle: (m: Materials) => THREE.Object3D;
-  saddlePosition: (rails: number, g: BikeGeometry) => Point;
   /** The front derailleur is on a hanger of the frame, not on a clamp */
   braze?: boolean;
   /** Radius of the seat tube in this clamp, when it is not the usual one */
