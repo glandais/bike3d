@@ -46,7 +46,7 @@ const POST: AeroPost = {
 };
 
 /** Shallow bend: 75 mm of reach, 125 mm of drop */
-const BAR: BarShape = {
+export const BAR: BarShape = {
   points: [
     [0, 0, 0],
     [0, 0, 60],
@@ -66,7 +66,7 @@ const BAR: BarShape = {
     [-13, -132, 213],
     [-40, -137, 214],
   ],
-  lever: [68, -5, 205],
+  lever: [62, -13, 205],
   angle: 0,
   bare: [
     splined([0, 15.9], [0.42, 15.9], [0.85, 12.2]),

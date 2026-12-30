@@ -75,7 +75,7 @@ const BAR: [number, number, number][] = [
 ];
 /** Where the levers are clamped, and how much they go up */
 const LEVER: [number, number, number] = [50, -13, 209];
-const LEVER_ANGLE = 0.12;
+const LEVER_ANGLE = 0.06;
 
 export interface BarShape {
   /** Half handlebar, from the stem to the end of the drop */
@@ -127,6 +127,7 @@ export function createHandlebar(
   const { points, lever: place, angle, tilt = 0, bare } = shape;
   const { taped: from } = shape;
   const shapes = hood && leverShapes(hood, shape);
+  const closer = hood ? leverReach(hood, shape).closer : 0;
   for (const side of [1, -1]) {
     const bar = curveThrough(points.map(([x, y, z]) => v3(x, y, side * z)));
     // A wide bar gets as narrow as the band which holds the tape
@@ -225,9 +226,9 @@ export function createHandlebar(
       .multiply(new THREE.Quaternion().setFromUnitVectors(LATERAL, v3(-1)));
 
     if (!hood || !shapes) continue;
-    const lever = createLever(m, side, hood, shapes);
+    const lever = createLever(m, side, hood, shapes, closer);
     lever.position.set(place[0], place[1], side * place[2]);
-    lever.rotation.set(-side * tilt, 0, angle);
+    lever.rotation.set(-side * tilt, 0, angle + (hood.pitch ?? 0));
     part.add(lever);
   }
   if (gps) addComputer(part, m, gps, !shape.slim);
@@ -244,6 +245,11 @@ export interface HoodShape {
   mouth?: number;
   bracket: Pair[];
   pivot: [number, number];
+  /**
+   * From the axes of its outline to those of a bar, upwards, in radians: the
+   * palm is then level on any lever, but for the angle of the bar
+   */
+  pitch?: number;
   /** Half width, and how much it leans towards the middle of the bar */
   width: (x: number, y: number) => number;
   lean: (x: number, y: number) => number;
@@ -369,12 +375,15 @@ const CLOSED = 1;
  * The rubber of the mouth goes down to the tape, when the bar has not the bend
  * which its shape was drawn for: the rest of the hood stays the same.
  */
-function seated({ outline, mouth }: HoodShape, bar: BarShape): Pair[] {
+function seated(
+  { outline, mouth, pitch = 0 }: HoodShape,
+  bar: BarShape,
+): Pair[] {
   if (!mouth) return outline;
   const { points, taped, radius, lever, angle, tilt = 0 } = bar;
   const place = new THREE.Object3D();
   place.position.set(...lever);
-  place.rotation.set(-tilt, 0, angle);
+  place.rotation.set(-tilt, 0, angle + pitch);
   place.updateMatrix();
   const toLever = place.matrix.invert();
   const curve = curveThrough(points.map((p) => v3(...p)));
@@ -478,7 +487,59 @@ function leverShapes(shape: HoodShape, bar: BarShape) {
     [u0, v0, middle - 8, u1, v1, middle + 8],
     0.8,
   );
-  return { rubber, molded: [holder, plates], blade: null, lines: null };
+  return {
+    rubber,
+    molded: [holder],
+    plates: [plates],
+    blade: null,
+    lines: [],
+    plateLines: [],
+  };
+}
+
+/** Where the middle finger pulls from the drops: along the blade, from its tip */
+const PULLED = 42;
+/** Longest reach of a usual hand, from the back of the tape to the blade, mm */
+const HAND = 90;
+/** The screw of the reach does not turn the blade more, rad */
+const MOST = 0.2;
+
+/** From the drops to the front of the blade, and how much its screw turns it */
+export function leverReach(
+  { pivot, pitch = 0, lever: shape }: HoodShape,
+  { points, lever, angle, radius }: BarShape,
+): { reach: number; closer: number } {
+  const front =
+    "pieces" in shape
+      ? shape.blade.stations.map(({ front: [x, y] }) => v3(x, y))
+      : shape.blade.map(([x, y]) => v3(x + 5, y));
+  let [i, up] = [front.length - 1, 0];
+  let finger = front[i];
+  for (; i > 0; i--) {
+    const length = front[i].distanceTo(front[i - 1]);
+    if (up + length >= PULLED) {
+      finger = front[i].clone().lerp(front[i - 1], (PULLED - up) / length);
+      break;
+    }
+    up += length;
+  }
+  const bar = curveThrough(points.map(([x, y]) => v3(x, y))).getPoints(200);
+  const axis = v3(0, 0, 1);
+  const place = v3(lever[0], lever[1]);
+  const hinge = v3(...pivot);
+  const reachAt = (closer: number) => {
+    const p = finger
+      .clone()
+      .sub(hinge)
+      .applyAxisAngle(axis, -closer)
+      .add(hinge)
+      .applyAxisAngle(axis, angle + pitch)
+      .add(place);
+    return Math.min(...bar.map((b) => b.distanceTo(p))) + radius(0.6);
+  };
+  let closer = 0;
+  while (closer < MOST && reachAt(closer) > HAND) closer += 0.005;
+  return { reach: reachAt(closer), closer };
 }
 
 /** Clear joint between the pieces of a hood */
@@ -537,9 +598,11 @@ function tracedShapes(
     },
   );
   return {
-    molded: [...covers, ...plates.map(({ solid }) => solid)],
+    molded: covers,
+    plates: plates.map(({ solid }) => solid),
     blade: hollowBlade(blade.stations, blade.ends, blade.painted),
-    lines: [etched(hood, lines), ...plates.flatMap(({ lines }) => lines ?? [])],
+    lines: [etched(hood, lines)],
+    plateLines: plates.flatMap(({ lines }) => lines ?? []),
   };
 }
 
@@ -549,6 +612,7 @@ function createLever(
   side: number,
   hood: HoodShape,
   shapes: ReturnType<typeof leverShapes>,
+  closer: number,
 ): Part {
   const { lever } = hood;
   const part = new Part();
@@ -556,21 +620,30 @@ function createLever(
     side > 0 ? geometry : mirrored(geometry);
   part.solid(shape(shapes.rubber), m.hood);
   for (const molded of shapes.molded) part.solid(shape(molded), m.molded);
+  for (const line of shapes.lines)
+    part.solid(shape(line), m.pit).castShadow = false;
+  // The blade and its paddles turn together around the pivot
+  const moving = new Part();
+  const pivot = v3(...hood.pivot);
+  moving.rotation.z = -closer;
+  moving.position.copy(pivot).sub(pivot.clone().applyEuler(moving.rotation));
+  part.add(moving);
+  for (const plate of shapes.plates) moving.solid(shape(plate), m.molded);
+  for (const line of shapes.plateLines)
+    moving.solid(shape(line), m.pit).castShadow = false;
   if ("pieces" in lever) {
-    const { blade, lines } = shapes;
-    part.solid(shape(blade!.body), m.anodized);
-    part.solid(shape(blade!.outside), m.alloy);
-    for (const line of lines!)
-      part.solid(shape(line), m.pit).castShadow = false;
+    const { blade } = shapes;
+    moving.solid(shape(blade!.body), m.anodized);
+    moving.solid(shape(blade!.outside), m.alloy);
     for (const { from, to, radius, material } of lever.pins) {
       const [a, b] = [from, to].map(([x, y, z]) => v3(x, y, side * z));
-      part.solid(rod(a, b, radius), m[material]);
+      moving.solid(rod(a, b, radius), m[material]);
     }
-    part.add(bladeMarking(blade!, lever.blade.text, side));
+    moving.add(bladeMarking(blade!, lever.blade.text, side));
     return part;
   }
   addPivot(part, m, side, hood);
-  addPlainBlade(part, m, side, lever);
+  addPlainBlade(moving, m, side, lever);
   return part;
 }
 
