@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROAD_PARAMS, computeGeometry } from "../src/geometry.ts";
 import { GROUPSETS, roadParts } from "../src/groupsets.ts";
 import {
   SHAPES,
@@ -11,60 +10,7 @@ import { PITCH, pitchRadius } from "../src/sim/chain.ts";
 import { RoadDrive } from "../src/sim/road/drive.ts";
 import { turn } from "../src/sim/road/mechanism.ts";
 import type { RearModel } from "../src/sim/road/parts.ts";
-import { SLOW } from "./dynamics-helpers.ts";
-
-const geometry = computeGeometry(ROAD_PARAMS);
-const FRAME = 1 / 240;
-/** All of them take minutes; the others have no other kind of sprockets */
-const RIDDEN = SLOW
-  ? GROUPSETS
-  : GROUPSETS.filter(({ id }) =>
-      ["shimano-105", "shimano-claris", "sram-xplr", "campagnolo-13"].includes(
-        id,
-      ),
-    );
-
-function createDrive(groupset = "shimano-105", ring = 1, cog = 5) {
-  const { usual } = GROUPSETS.find((g) => g.id === groupset)!;
-  const parts = roadParts({ groupset, ...usual });
-  const drive = new RoadDrive();
-  drive.configure(geometry, parts, ring, cog);
-  drive.launch(80);
-  return { drive, parts };
-}
-
-/** Longest and shortest links, seen from the side and with their width */
-function linkLengths(drive: RoadDrive): [number, number] {
-  const { pins } = drive.pose;
-  let [min, max] = [Infinity, 0];
-  for (let i = 0; i < drive.links; i++) {
-    const j = (i + 1) % drive.links;
-    const d = [0, 1, 2].map((k) => pins[3 * i + k] - pins[3 * j + k]);
-    min = Math.min(min, Math.hypot(...d));
-    max = Math.max(max, Math.hypot(...d));
-  }
-  return [min, max];
-}
-
-/** Rides, and checks that the chain has no jump and that no link stretches */
-function ride(drive: RoadDrive, seconds: number, rpm = 80): void {
-  let previous = drive.pose.pins.slice();
-  for (let t = 0; t < seconds; t += FRAME) {
-    drive.step(FRAME, rpm);
-    const [min, max] = linkLengths(drive);
-    assert.ok(min > PITCH - 0.9 && max < PITCH + 1.5, `links: ${min} ${max}`);
-    const { pins } = drive.pose;
-    for (let i = 0; i < pins.length; i += 3) {
-      const d = Math.hypot(
-        pins[i] - previous[i],
-        pins[i + 1] - previous[i + 1],
-      );
-      // The links which leave a sprocket fall like a whip, at some m/s
-      assert.ok(d < 25, `a pin jumps by ${d} mm`);
-    }
-    previous = pins.slice();
-  }
-}
+import { FRAME, RIDDEN, createDrive, geometry, ride } from "./ride-helpers.ts";
 
 test("does not skip teeth on the smallest cogs under the strongest push", () => {
   for (const { id, usual, chainrings, cassettes } of RIDDEN) {
@@ -88,26 +34,6 @@ test("does not skip teeth on the smallest cogs under the strongest push", () => 
       last = now;
     }
     assert.ok(Math.abs(skipped) < 0.6, `${id}: ${skipped} teeth`);
-  }
-});
-
-test("goes through all the gears of every groupset", () => {
-  for (const { id } of RIDDEN) {
-    const { drive, parts } = createDrive(id, 0, 0);
-    const top = parts.chainrings.length - 1;
-    const last = parts.cassette.length - 1;
-    for (const [ring, cog] of [
-      [0, last],
-      [top, last],
-      [top, 0],
-      [top, Math.floor(last / 2)],
-      [0, Math.floor(last / 2)],
-    ]) {
-      drive.configure(geometry, parts, ring, cog);
-      ride(drive, 6);
-      assert.equal(drive.shifting, false, `${id} ${ring} ${cog}`);
-      assert.equal(drive.slack, 0, `${id} ${ring} ${cog}: ${drive.slack}`);
-    }
   }
 });
 
@@ -253,22 +179,6 @@ test("the rear derailleur shifts several cogs in a row", () => {
     ride(drive, 1, 90);
     assert.equal(drive.shifting, false);
     assert.equal(drive.slack, 0);
-  }
-});
-
-test("sweeps the whole cassette without breaking the chain", () => {
-  for (const { id } of RIDDEN) {
-    for (const start of SLOW ? [0.1, 0.2, 0.3] : [0.2]) {
-      const { drive, parts } = createDrive(id, 0, 0);
-      const last = parts.cassette.length - 1;
-      ride(drive, start, 90);
-      for (const cog of [last, 0]) {
-        drive.configure(geometry, parts, 0, cog);
-        ride(drive, 8, 90);
-        assert.equal(drive.shifting, false, `${id} ${cog}`);
-        assert.equal(drive.slack, 0, `${id} ${cog}`);
-      }
-    }
   }
 });
 

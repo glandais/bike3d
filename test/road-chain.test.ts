@@ -1,29 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROAD_PARAMS as BIKE, computeGeometry } from "../src/geometry.ts";
-import { GROUPSETS, roadParts } from "../src/groupsets.ts";
 import { PITCH, pitchRadius } from "../src/sim/chain.ts";
 import { BendingSystem } from "../src/sim/road/bending.ts";
-import { RoadDrive } from "../src/sim/road/drive.ts";
-import { createCutFinder } from "./road-helpers.ts";
-
-const geometry = computeGeometry(BIKE);
-const FRAME = 1 / 240;
-
-function createDrive(groupset: string, ring: number, cog: number, rpm = 80) {
-  const { usual } = GROUPSETS.find((g) => g.id === groupset)!;
-  const parts = roadParts({ groupset, ...usual });
-  const drive = new RoadDrive();
-  drive.configure(geometry, parts, ring, cog);
-  drive.launch(rpm);
-  const go = (seconds: number, wanted = rpm, seen = () => {}) => {
-    for (let t = 0; t < seconds; t += FRAME) {
-      drive.step(FRAME, wanted);
-      seen();
-    }
-  };
-  return { drive, parts, go };
-}
+import { createDrive, geometry } from "./road-helpers.ts";
 
 /** Mean tensions of the runs, N */
 function means(run: ReturnType<typeof createDrive>, seconds: number) {
@@ -45,7 +24,10 @@ test("the tension of the chain gives the power of the legs", () => {
     const radius = pitchRadius(parts.chainrings[1].teeth) / 1000;
     const power = (upper - lower) * radius * drive.crankSpeed;
     const ratio = power / drive.power;
-    assert.ok(Math.abs(ratio - 1) < 0.05, `cog ${cog}: ${power}, ${drive.power} W`);
+    assert.ok(
+      Math.abs(ratio - 1) < 0.05,
+      `cog ${cog}: ${power}, ${drive.power} W`,
+    );
   }
 });
 
@@ -73,47 +55,6 @@ test("the freewheel lets the wheel turn when the legs stop", () => {
   assert.ok(drive.upperTension < 60, `${drive.upperTension} N`);
   // The bike slows down by itself
   assert.ok(drive.pose.wheelSpeed < speed);
-});
-
-test("the chain goes through no tooth, but beside the ones made for shifts", () => {
-  for (const id of ["shimano-105", "shimano-claris", "campagnolo-ekar"]) {
-    const { usual } = GROUPSETS.find((g) => g.id === id)!;
-    const parts = roadParts({ groupset: id, ...usual });
-    const top = parts.chainrings.length - 1;
-    const big = parts.cassette.length - 1;
-    const { drive, go } = createDrive(id, 0, 0);
-    const cuts = createCutFinder(drive, parts);
-    let settled = 0;
-    const steady = { frames: 0, cut: 0 };
-    const shifts = { frames: 0, cut: 0 };
-    let worst = "";
-    for (const [ring, cog] of [
-      [0, 3],
-      [0, big],
-      [top, big],
-      [top, 2],
-      [0, 2],
-    ]) {
-      drive.configure(geometry, parts, ring, cog);
-      go(6, 80, () => {
-        settled = drive.shifting ? 0 : settled + 1;
-        const [others, gate] = cuts();
-        const isSteady = settled > 0.5 / FRAME;
-        const at = isSteady ? steady : shifts;
-        at.frames++;
-        // During a shift, a link crosses the teeth which are lower for that
-        const { depth, text } = isSteady && gate.depth > others.depth ? gate : others;
-        if (depth <= 0.5) return;
-        at.cut++;
-        if (isSteady) worst = `${depth} ${text}`;
-      });
-      assert.equal(drive.shifting, false, `${id}: ${ring} ${cog}`);
-    }
-    assert.equal(drive.recoveries, 0, id);
-    assert.ok(steady.frames > 2000, String(steady.frames));
-    assert.ok(steady.cut <= 0.005 * steady.frames, `${id}: ${steady.cut}, ${worst}`);
-    assert.ok(shifts.cut < 0.1 * shifts.frames, `${id}: ${shifts.cut} / ${shifts.frames}`);
-  }
 });
 
 test("the chain bends sideways as a dense solver says", () => {

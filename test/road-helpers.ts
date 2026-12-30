@@ -1,6 +1,8 @@
 import { shiftingSprocket } from "../src/bike/road/drivetrain.ts";
+import { ROAD_PARAMS as BIKE, computeGeometry } from "../src/geometry.ts";
+import { GROUPSETS, roadParts } from "../src/groupsets.ts";
 import { PITCH, pitchRadius } from "../src/sim/chain.ts";
-import type { RoadDrive } from "../src/sim/road/drive.ts";
+import { RoadDrive } from "../src/sim/road/drive.ts";
 import type { RoadParts } from "../src/sim/road/parts.ts";
 import type { Stack } from "../src/sim/road/stack.ts";
 
@@ -128,4 +130,27 @@ export function createCutFinder(drive: RoadDrive, parts: RoadParts) {
     }
     return worst;
   };
+}
+
+export const geometry = computeGeometry(BIKE);
+export const FRAME = 1 / 240;
+
+export function createDrive(
+  groupset: string,
+  ring: number,
+  cog: number,
+  rpm = 80,
+) {
+  const { usual } = GROUPSETS.find((g) => g.id === groupset)!;
+  const parts = roadParts({ groupset, ...usual });
+  const drive = new RoadDrive();
+  drive.configure(geometry, parts, ring, cog);
+  drive.launch(rpm);
+  const go = (seconds: number, wanted = rpm, seen = () => {}) => {
+    for (let t = 0; t < seconds; t += FRAME) {
+      drive.step(FRAME, wanted);
+      seen();
+    }
+  };
+  return { drive, parts, go };
 }

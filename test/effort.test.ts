@@ -1,46 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROAD_PARAMS as BIKE, computeGeometry } from "../src/geometry.ts";
-import { GROUPSETS, roadParts } from "../src/groupsets.ts";
 import { DynamicChain } from "../src/sim/dynamics/index.ts";
-import { FASTEST_LEGS, type Effort } from "../src/sim/effort.ts";
+import { FASTEST_LEGS } from "../src/sim/effort.ts";
 import { chooseGear } from "../src/sim/road/auto-shift.ts";
-import { RoadDrive } from "../src/sim/road/drive.ts";
 import { slackSetup } from "./dynamics-helpers.ts";
-
-const geometry = computeGeometry(BIKE);
-const { id: groupset, usual } = GROUPSETS.find((g) => g.id === "shimano-105")!;
-const parts = roadParts({ groupset, ...usual });
-const EASIEST = parts.cassette.length - 1;
-
-interface Bike {
-  step(dt: number, effort: Effort): void;
-}
-
-function ride(bike: Bike, seconds: number, effort: Effort): void {
-  for (let i = 0; i < seconds * 60; i++) bike.step(1 / 60, effort);
-}
-
-function createRoad(ring: number, cog: number, effort: Effort): RoadDrive {
-  const drive = new RoadDrive();
-  drive.configure(geometry, parts, ring, cog);
-  drive.launch(effort);
-  return drive;
-}
-
-const rpm = (drive: { crankSpeed: number }) =>
-  (drive.crankSpeed * 30) / Math.PI;
-const speed = (drive: RoadDrive) =>
-  (drive.pose.wheelSpeed * geometry.wheelRadius) / 1000;
-
-/** Weight, tires and air of 83 kg, W; m/s */
-function neededPower(v: number, grade: number): number {
-  const weight = 83 * 9.81 * (grade / Math.hypot(1, grade) + 0.004);
-  return (weight + (1.225 * 0.32 * v * v) / 2) * v;
-}
-
-const near = (value: number, expected: number, by: number) =>
-  assert.ok(Math.abs(value - expected) <= by, `${value}, not ${expected}`);
+import {
+  EASIEST,
+  createRoad,
+  geometry,
+  near,
+  neededPower,
+  parts,
+  ride,
+  rpm,
+  speed,
+} from "./effort-helpers.ts";
 
 test("a power rides at its speed, on the flat and uphill", () => {
   for (const [power, grade, ring, cog] of [
@@ -59,37 +33,6 @@ test("a power rides at its speed, on the flat and uphill", () => {
     assert.ok(useful > 0.93 && useful < 1.005, `${power} W: ${useful}`);
     assert.equal(drive.recoveries, 0);
   }
-});
-
-test("the inertia smooths the start of a climb", () => {
-  const drive = createRoad(1, 5, { power: 200, grade: 0 });
-  const [flat, cadence] = [speed(drive), rpm(drive)];
-  const climb = { power: 200, grade: 0.06 };
-  ride(drive, 1, climb);
-  // Without pushing harder, the weight would only take 0.6 m/s
-  const lost = flat - speed(drive);
-  assert.ok(lost > 0.4 && lost < 0.65, `${lost} m/s`);
-  ride(drive, 40, climb);
-  near(neededPower(speed(drive), 0.06), 195, 8);
-  assert.ok(rpm(drive) < cadence / 2);
-});
-
-test("the legs rest in a descent, and push again on the flat", () => {
-  const drive = createRoad(1, 4, { power: 200, grade: 0 });
-  const down = { power: 200, grade: -0.06 };
-  ride(drive, 40, down);
-  near(rpm(drive), 0, 1);
-  near(drive.power, 0, 1);
-  assert.equal(drive.stalled, false);
-  assert.ok(speed(drive) > 14);
-  // Launched there, it is already at this speed
-  const settled = createRoad(1, 4, down);
-  near(speed(settled), 15.25, 0.2);
-  near(rpm(settled), 0, 1e-6);
-  ride(drive, 20, { power: 200, grade: 0 });
-  near(drive.power, 200, 4);
-  assert.ok(rpm(drive) > 80 && rpm(drive) < FASTEST_LEGS);
-  assert.equal(drive.recoveries, 0);
 });
 
 test("a gear too hard stops the bike, which never rolls back", () => {
