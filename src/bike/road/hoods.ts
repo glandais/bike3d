@@ -69,6 +69,7 @@ const hoodLean = tabulated(
 
 /** Without a brand */
 export const CUSTOM_HOOD: HoodShape = {
+  palm: [22, 18],
   outline: HOOD,
   mouth: 2,
   bracket: BRACKET,
@@ -257,6 +258,7 @@ const DI2_WIDTH = tabulated(
 
 /** Shimano Di2: from photos of the 105 and sections of the Dura-Ace */
 export const DI2_HOOD: HoodShape = {
+  palm: [30, 22.5],
   outline: [
     [-13, 24],
     [-8, 26],
@@ -635,6 +637,7 @@ const sramOutside = tabulated(
 
 /** SRAM eTap AXS, with its battery in a tall horn: from photos of the Force */
 export const SRAM_HOOD: HoodShape = {
+  palm: [2, 32],
   outline: [
     [-31, 23.5],
     [-28.5, 26.4],
@@ -956,6 +959,7 @@ export const SRAM_HOOD: HoodShape = {
 
 /** Shimano with cables, whose whole brake lever turns to shift */
 export const STI_HOOD: HoodShape = {
+  palm: [0, 38],
   outline: [
     [-28, 31],
     [-15, 35],

@@ -28,6 +28,7 @@ import {
   putPreset,
   startState,
 } from "../src/presets.ts";
+import { HANDS } from "../src/rider.ts";
 import { fromText, toText } from "../src/share/code.ts";
 import { decode, encode, MODELS, type Shared } from "../src/share/share.ts";
 import { createState } from "../src/state.ts";
@@ -201,6 +202,10 @@ function randomState(seed: number, probability: number): Shared {
   maybe(() => (state.power = slide(0, 1000, 10)));
   maybe(() => (state.grade = slide(-15, 20, 0.5)));
   maybe(() => (state.autoShift = true));
+  maybe(() => (state.rider.shown = true));
+  maybe(() => (state.rider.hands = HANDS[slide(0, HANDS.length - 1)]));
+  maybe(() => (state.rider.lean = slide(10, 75)));
+  maybe(() => (state.rider.height = slide(150, 205)));
   const finder = createFinderState();
   const { wishes } = finder;
   maybe(() => (wishes.ratio = [slide(1.5, 5, 0.1), slide(1.5, 5, 0.1)]));
@@ -277,7 +282,7 @@ test("the links are short", () => {
         (_, i) => encode(randomState(i + 1, probability)).length,
       ),
     );
-  assert.ok(longest(1) <= 110, `${longest(1)}`);
+  assert.ok(longest(1) <= 116, `${longest(1)}`);
   // A single part, on a known bike
   const state = withPreset("Surly Pacer");
   const bike = state.bikes.road;

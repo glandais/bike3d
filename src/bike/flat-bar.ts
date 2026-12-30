@@ -10,6 +10,7 @@ import {
   leverCable,
   leverFrame,
 } from "./metal/brakes.ts";
+import { BarPlace } from "./rider/bar-place.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Shifters } from "./road/hoods.ts";
 import { addComputer } from "./road/mount.ts";
@@ -180,7 +181,8 @@ export function createFlatBar(
     addLevers(parts, finish, center, half, levers, kind);
     parts.add(...createShifters(m, road.shifters, half));
   }
-  const group = new THREE.Group().add(mergeMeshes(parts));
+  const place = new BarPlace({ half, radius: 15.4, flat: true });
+  const group = new THREE.Group().add(mergeMeshes(parts), place);
   if (road) {
     const computer = new Part();
     addComputer(computer, m, road.gps);

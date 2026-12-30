@@ -135,7 +135,7 @@ type AddBar = (
   m: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-) => void;
+) => HalfBar;
 
 /** Track drops, without levers */
 export const TRACK_DROPS: Partial<Record<BarName, AddBar>> = {

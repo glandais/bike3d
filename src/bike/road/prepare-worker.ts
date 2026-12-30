@@ -38,6 +38,7 @@ function specOf(parts: RoadParts): BikeSpec {
     slot: state.slot,
     sprocket: state.sprocket,
     parts,
+    rider: null,
     mechanism: drive.mechanism,
     paint,
   };

@@ -117,7 +117,7 @@ export function addDrops(
   m: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-): void {
+): HalfBar {
   const { usual } = COCKPITS["tipo-pista"];
   const half = BAR.map(barFit(BAR, usual, cockpit));
   const parts = new THREE.Group();
@@ -142,4 +142,5 @@ export function addDrops(
     height: 8,
     pitch: 23,
   });
+  return half;
 }

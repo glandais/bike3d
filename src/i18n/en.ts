@@ -1,5 +1,6 @@
 import type { CockpitSize } from "../cockpit.ts";
 import type { GeometryParams } from "../geometry.ts";
+import type { Hands, Position } from "../rider.ts";
 
 /** The help of a field */
 export interface Explanation {
@@ -311,6 +312,47 @@ export const en = {
   },
 
   saddle: { height: "Saddle height" },
+
+  rider: {
+    title: "Rider",
+    shown: "Rider on the bike",
+    position: "Position",
+    ownPosition: "Your own",
+    positions: {
+      touring: "Touring, upright",
+      courier: "Courier, very upright",
+      endurance: "Endurance",
+      sport: "Sport",
+      drops: "In the drops",
+      aero: "Aero, level forearms",
+      paws: "Aero, forearms on the bar",
+    } satisfies Record<Position, string> as Record<Position, string>,
+    hands: "Hands",
+    places: {
+      tops: "On the tops",
+      hoods: "On the hoods",
+      level: "On the hoods, level forearms",
+      drops: "In the drops",
+      paws: "Forearms on the tops",
+    } satisfies Record<Hands, string> as Record<Hands, string>,
+    flatHands: {
+      tops: "Close to the stem",
+      hoods: "On the grips",
+      level: "On the grips, level forearms",
+      drops: "On the grips, as low as in drops",
+      paws: "Forearms on the bar",
+    } satisfies Record<Hands, string> as Record<Hands, string>,
+    lean: "Wanted angle of the trunk",
+    fitted: "Height which suits the saddle",
+    height: "Height of the rider",
+    results: "Resulting posture",
+    angles: {
+      height: "Height",
+      trunk: "Trunk, from the ground",
+      elbow: "Bend of the elbows",
+      knee: "Bend of the knees",
+    },
+  },
 
   /** Stem and handlebar */
   cockpit: {
@@ -664,6 +706,48 @@ export const en = {
           "165 to 175 mm, depending on the length of the legs; often 165 mm on the track",
       },
     } satisfies Record<keyof GeometryParams, Effect>,
+    rider: {
+      shown: {
+        text: "A mannequin computed like the bike: it sits on the saddle, holds the bar and pedals. When a dimension changes, it adapts. It is in the photos, the videos and the 3D model, but not in the 2D drawing.",
+      },
+      position: {
+        text: "Usual positions, each with a place for the hands and an angle of the trunk. The lower the trunk, the less air it stops: in one wind tunnel test at 40 km/h, 318 W on the tops, 272 W in the drops and 235 W on the hoods with level forearms. The numbers change a lot from a rider to another.",
+      },
+      hands: {
+        text: "A drop bar has several places. The tops are the most upright one. On the hoods, the brakes are under the fingers; with level forearms, the arms hide behind the hands. The drops are lower, and brake harder. Forearms on the tops: nothing holds the bar firmly, and the UCI has banned it in road races since 2021. Without brake levers, the hands hold the bends instead of the hoods.",
+      },
+      lean: {
+        text: "From the hips to the shoulders, with the ground: 90° is upright. The bar and the length of the arms limit it: the angle which is reached is below.",
+        more: "upright trunk and straighter arms: easier to breathe and to look around, but more drag",
+        less: "low trunk and bent elbows: less drag, but it asks for flexible hips, and for a neck which looks up",
+        usual:
+          "45 to 50° on the tops, about 37° on the hoods, 25 to 30° in the drops",
+      },
+      fitted: {
+        text: "The rider has the height for which the saddle is well set, about 2.4 × its height. Otherwise you choose the height, and see what the saddle does to the knees.",
+      },
+      height: {
+        text: "With usual proportions. It stays close to the one which suits the saddle, or the feet would not reach the pedals.",
+        more: "legs more bent, and a trunk which is longer for the same bike",
+        less: "legs more stretched, and a bar which is further away",
+      },
+      angles: {
+        height: {
+          text: "The one of the rider who is drawn.",
+        },
+        trunk: {
+          text: "Angle which is reached, from the hips to the shoulders.",
+        },
+        elbow: {
+          text: "0° is a straight arm.",
+          usual: "10 to 30° when relaxed, about 90° with level forearms",
+        },
+        knee: {
+          text: "Least and greatest bend over a turn of the cranks; 0° is a straight leg. The least one tells whether the saddle is at the right height.",
+          usual: "25 to 40° when the pedal is at its lowest",
+        },
+      },
+    },
     saddle: {
       height: {
         text: "Distance from the center of the bottom bracket to the top of the saddle, along the seat tube. It is set for the legs of the rider, not for the bike: with the pedal at its lowest, the knee stays slightly bent. The seat tube limits how low the saddle can go.",

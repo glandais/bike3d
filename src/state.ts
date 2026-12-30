@@ -1,5 +1,6 @@
 import { usualCockpit, type Cockpit } from "./cockpit.ts";
 import type { OtherParts } from "./parts.ts";
+import { type RiderState, usualRider } from "./rider.ts";
 import { usualSaddleHeight } from "./saddle.ts";
 import type { RoadDrivetrain } from "./groupsets.ts";
 import {
@@ -72,6 +73,7 @@ export interface State {
   grade: number;
   /** The road bike shifts by itself, when the rider gives a power */
   autoShift: boolean;
+  rider: RiderState;
   /** Speed of the time, in % */
   timeScale: number;
   paused: boolean;
@@ -120,6 +122,7 @@ export const createState = (style: BikeStyle = "track"): State => ({
   power: 200,
   grade: 0,
   autoShift: false,
+  rider: usualRider(),
   timeScale: 100,
   paused: false,
   frame: true,

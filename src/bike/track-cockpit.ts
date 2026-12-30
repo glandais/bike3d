@@ -16,6 +16,7 @@ import type { Materials } from "./materials.ts";
 import type { HalfBar } from "./metal/bars.ts";
 import { addLevers, leverCable } from "./metal/brakes.ts";
 import type { StemShape } from "./metal/stem.ts";
+import { BarPlace } from "./rider/bar-place.ts";
 import { createHandlebar } from "./road/cockpit.ts";
 import { CUSTOM_HOOD } from "./road/hoods.ts";
 import { at } from "./shapes.ts";
@@ -45,11 +46,13 @@ export function createTrackCockpit(
     const pieces = new THREE.Group();
     flat.add(pieces, m, bar, flat.half);
     if (brakes) addLevers(pieces, m, bar, flat.half, flat.levers);
-    return group.add(mergeMeshes(pieces));
+    const { half } = flat;
+    const place = new BarPlace({ half, radius: 15.4, flat: true }, bar);
+    return group.add(mergeMeshes(pieces), place);
   }
   if (cockpit.kind === "drop" && addDrops) {
-    addDrops(group, m, bar, cockpit);
-    return group;
+    const half = addDrops(group, m, bar, cockpit);
+    return group.add(new BarPlace({ half, radius: 14.5 }, bar));
   }
   const other =
     cockpit.kind === "flat"

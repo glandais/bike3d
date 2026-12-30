@@ -19,6 +19,7 @@ import {
   t,
   type Language,
 } from "./i18n/i18n.ts";
+import type { Posture, RiderSpec } from "./bike/rider/rider.ts";
 import { prepareCarbon } from "./bike/road/prepare.ts";
 import { findGroupset, roadParts } from "./groupsets.ts";
 import {
@@ -39,6 +40,18 @@ import {
   tightenChain,
   type ChainFit,
 } from "./presets.ts";
+import {
+  HANDS,
+  LEANS,
+  POSITIONS,
+  type Hands,
+  type Position,
+  type RiderState,
+  heightLimits,
+  isLeanFree,
+  positionOf,
+  riderHeight,
+} from "./rider.ts";
 import { fitSaddle, saddleLimits } from "./saddle.ts";
 import { decode, encode, type Shared } from "./share/share.ts";
 import { computeSkidPatches, TRACK_CHAIN_LINE } from "./sim/chain.ts";
@@ -147,6 +160,13 @@ const saddleHeight = () => {
   return fitSaddle(state.style, model, params, saddleHeight, fitted());
 };
 
+/** The rider who is drawn, if any */
+function riderSpec(): RiderSpec | null {
+  const { shown, hands, lean } = state.rider;
+  if (!shown) return null;
+  return { height: 10 * riderHeight(state.rider, saddleHeight()), hands, lean };
+}
+
 /** To call after each change of the dimensions */
 function update(): void {
   const { params, paint, model, cockpit, saddleHeight } = bike();
@@ -180,6 +200,7 @@ function update(): void {
     parts,
     mechanism: simulation.mechanism,
     paint,
+    rider: riderSpec(),
   });
   document.documentElement.style.setProperty("--accent", readableAccent(paint));
   showName();
@@ -624,6 +645,140 @@ function setupCockpit(): void {
   refreshers.push(showCockpitNote);
 }
 
+/** In the list of positions: another one */
+const OWN_POSITION = "own";
+
+function setupRider(): void {
+  const parent = byId("rider");
+  const isShown = () => state.rider.shown;
+  const isFlat = () => bike().cockpit.kind === "flat";
+  const change = (changes: Partial<RiderState>) => {
+    Object.assign(state.rider, changes);
+    refresh();
+    update();
+  };
+  const position = () => positionOf(state.rider);
+  /** What is chosen stays in the list when the bar has not this place */
+  const isOffered = (hands: Hands) =>
+    hands !== "drops" || !isFlat() || state.rider.hands === hands;
+  const showShown = checkbox(parent, {
+    label: () => t.rider.shown,
+    help: () => t.about.rider.shown,
+    get: isShown,
+    set: (shown) => change({ shown }),
+  });
+  const showPosition = select(parent, {
+    label: () => t.rider.position,
+    help: () => t.about.rider.position,
+    shown: isShown,
+    options: () => {
+      const names = Object.keys(POSITIONS) as Position[];
+      const offered = names.filter((name) => isOffered(POSITIONS[name].hands));
+      return [
+        ...offered.map((name): [string, string] => [
+          name,
+          t.rider.positions[name],
+        ]),
+        ...(position()
+          ? []
+          : [[OWN_POSITION, t.rider.ownPosition] as [string, string]]),
+      ];
+    },
+    get: () => position() ?? OWN_POSITION,
+    set: (name) => change({ ...POSITIONS[name as Position] }),
+  });
+  refreshers.push(
+    showShown,
+    showPosition,
+    select(parent, {
+      label: () => t.rider.hands,
+      help: () => t.about.rider.hands,
+      shown: isShown,
+      options: () =>
+        HANDS.filter(isOffered).map((hands) => [
+          hands,
+          t.rider[isFlat() ? "flatHands" : "places"][hands],
+        ]),
+      get: () => state.rider.hands,
+      set: (hands) => change({ hands: hands as Hands }),
+    }),
+    slider(parent, {
+      label: () => t.rider.lean,
+      help: () => t.about.rider.lean,
+      ...LEANS,
+      format: (v) => `${v}°`,
+      shown: () => isShown() && isLeanFree(state.rider.hands),
+      get: () => state.rider.lean,
+      set: (lean) => {
+        state.rider.lean = lean;
+        showPosition();
+        update();
+      },
+    }),
+    checkbox(parent, {
+      label: () => t.rider.fitted,
+      help: () => t.about.rider.fitted,
+      shown: isShown,
+      get: () => state.rider.height === 0,
+      set: (fitted) => {
+        const height = riderHeight(state.rider, saddleHeight());
+        change({ height: fitted ? 0 : height });
+      },
+    }),
+    slider(parent, {
+      label: () => t.rider.height,
+      help: () => t.about.rider.height,
+      min: () => heightLimits(saddleHeight())[0],
+      max: () => heightLimits(saddleHeight())[1],
+      format: (v) => `${v} cm`,
+      shown: () => isShown() && state.rider.height !== 0,
+      get: () => riderHeight(state.rider, saddleHeight()),
+      set: (height) => {
+        state.rider.height = height;
+        update();
+      },
+    }),
+    () => (byId("rider-results").hidden = !isShown()),
+  );
+}
+
+/** Angles of the rider who is drawn, in the same order as their fields */
+const POSTURE: [keyof typeof t.rider.angles, (p: Posture) => string][] = [
+  ["height", () => `${riderHeight(state.rider, saddleHeight())} cm`],
+  ["trunk", ({ lean }) => `${Math.round(lean)}°`],
+  ["elbow", ({ elbow }) => `${Math.round(180 - elbow)}°`],
+  [
+    "knee",
+    ({ knee: [least, most] }) =>
+      `${Math.round(180 - most)}° – ${Math.round(180 - least)}°`,
+  ],
+];
+const postureFields = POSTURE.map(([key]) => {
+  const label = () => t.rider.angles[key];
+  const field = create("dd");
+  byId("rider-values").append(
+    create(
+      "dt",
+      {},
+      live(label),
+      explainButton(label, () => t.about.rider.angles[key]),
+    ),
+    field,
+  );
+  return field;
+});
+let shownPosture: Posture | null = null;
+
+function showPosture(): void {
+  const { posture } = viewer;
+  if (posture === shownPosture) return;
+  shownPosture = posture;
+  if (!posture) return;
+  POSTURE.forEach(([, text], i) => {
+    postureFields[i].textContent = text(posture);
+  });
+}
+
 function setupControls(): void {
   pages = new PartPages(
     byId("pane-parts"),
@@ -883,6 +1038,7 @@ function setupControls(): void {
   );
 
   setupCockpit();
+  setupRider();
 
   const display = byId("display");
   const toggle = (key: "frame" | "wheels" | "debug") =>
@@ -1198,6 +1354,7 @@ function frame(now: number): void {
   );
   showHud(elapsed);
   showView();
+  showPosture();
   requestAnimationFrame(frame);
 }
 

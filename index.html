@@ -217,6 +217,15 @@
           <button
             type="button"
             role="tab"
+            id="tab-rider"
+            aria-controls="pane-rider"
+            data-text="rider.title"
+          >
+            Rider
+          </button>
+          <button
+            type="button"
+            role="tab"
             id="tab-simulation"
             aria-controls="pane-simulation"
             data-text="simulation"
@@ -269,7 +278,19 @@
             <h2 data-text="groups.fork">Fork</h2>
             <div id="geometry-fork"></div>
             <h2 data-text="groups.values">Resulting values</h2>
-            <dl id="values"></dl>
+            <dl id="values" class="values"></dl>
+          </section>
+          <section
+            role="tabpanel"
+            id="pane-rider"
+            aria-labelledby="tab-rider"
+            hidden
+          >
+            <div id="rider"></div>
+            <div id="rider-results">
+              <h2 data-text="rider.results">Resulting posture</h2>
+              <dl id="rider-values" class="values"></dl>
+            </div>
           </section>
           <section
             role="tabpanel"

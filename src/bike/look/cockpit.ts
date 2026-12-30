@@ -4,6 +4,7 @@ import { along, deg2rad, type BikeGeometry } from "../../geometry.ts";
 import { barFit } from "../bar-fit.ts";
 import { artwork } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import type { HalfBar } from "../metal/bars.ts";
 import { addSpacers } from "../metal/stem.ts";
 import { barrel, box, carve, melt, sculpt, type Solid } from "../sculpt.ts";
 import { addSocketHead, at, v3 } from "../shapes.ts";
@@ -228,7 +229,7 @@ export function addLookDrops(
   { bareCarbon, corkTape, black, steel }: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-): void {
+): HalfBar {
   const half = BAR.map(barFit(BAR, USUAL, cockpit));
   const across = { ref: v3(1), sides: 40 };
   for (const side of [1, -1]) {
@@ -320,4 +321,5 @@ export function addLookDrops(
       steel,
     );
   }
+  return half;
 }

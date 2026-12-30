@@ -43,7 +43,7 @@ export interface Pedal {
 }
 
 /** From the face of the crank arm to the middle of the shoe */
-const AXLE = 52;
+export const AXLE = 52;
 /** Top of the steel plates */
 const TOP = 10;
 

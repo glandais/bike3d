@@ -357,7 +357,7 @@ function cagePlate(): THREE.Shape {
 export const CRANK_FACE = CRANK_Z + CRANK_THICKNESS + CRANK_OUT;
 
 /** Middle of the pedal along its axle */
-const PEDAL_Z = 119;
+export const PEDAL_Z = 119;
 
 /** Track pedal with its toe clip, on the drive side, axle on the z axis */
 export function createTrackPedal(materials: Materials): Pedal {

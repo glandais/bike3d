@@ -30,6 +30,7 @@ import {
   type PartSlot,
 } from "../parts.ts";
 import { PRESETS, defaultState, startState } from "../presets.ts";
+import { HANDS, usualRider } from "../rider.ts";
 import { usualSaddleHeight } from "../saddle.ts";
 import {
   createState,
@@ -561,6 +562,32 @@ function codeEffort(io: Coder, state: State): void {
   ]);
 }
 
+/** The numbers of the hands do not change; heights: 0, then from 120 cm */
+function codeRider(io: Coder, state: State): void {
+  const start = usualRider();
+  const { rider } = state;
+  codeFields(io, [
+    flip(rider, "shown", start.shown),
+    field(
+      rider,
+      "hands",
+      () => start.hands,
+      (io, hands) => {
+        const found = HANDS[io.digit(HANDS.indexOf(hands), 16)];
+        check(found);
+        return found;
+      },
+    ),
+    field(rider, "lean", () => start.lean, numeric(0, 90)),
+    field(
+      rider,
+      "height",
+      () => start.height,
+      (io, height) => 120 + io.digit(height - 120, 121),
+    ),
+  ]);
+}
+
 const ORDERS = ["best", "gears", "parts", "skids"] as const;
 
 function codeFinder(io: Coder, finder: FinderState): void {
@@ -632,6 +659,7 @@ function codeShared(
   codeParts(io, state, state.style);
   codeParts(io, state, hidden);
   codeMix(io, state, mixed);
+  codeRider(io, state);
 }
 
 /** Letters and digits; empty for the default state */

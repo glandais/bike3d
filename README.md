@@ -45,6 +45,19 @@ with its settings, while the camera goes closer to it.
 - Housings and hoses routed like on the real bikes, which bend like elastic rods
   and lie on the frame: when it changes, they are cut again
 
+### Rider
+
+The **Rider** tab puts a mannequin on the bike. It is computed like the parts: it
+sits on the saddle, holds the bar and pedals, whatever the dimensions.
+
+- Hands on the tops, on the hoods or in the drops; on the hoods with level
+  forearms, or with the forearms on the tops; and on the grips of a flat bar
+- The trunk leans more or less, as far as the arms allow it, and the elbows
+  follow
+- Usual positions: touring, courier, endurance, sport, drops, aero
+- The height which suits the saddle, or another one; the bend of the knees tells
+  whether the saddle is well set
+
 ### Road drivetrain
 
 - 15 groupsets of Shimano, SRAM and Campagnolo, from 2×8 to 2×13 and 1×13, with
@@ -161,6 +174,9 @@ Made with [three.js](https://threejs.org/), TypeScript and
 - `src/presets.ts`: real bikes
 - `src/cockpit.ts`: stems and bars, and what each bike accepts; `src/saddle.ts`:
   saddle height
+- `src/rider.ts`: positions and height of the rider; `src/bike/rider/` has the
+  inverse kinematics (`pose.ts`), the hands on each bar (`grips.ts`) and the
+  shapes of the body
 - `src/groupsets.ts`: road drivetrains of the market
 - `src/parts.ts`: the parts which can be chosen, and what fits together;
   `src/ui/configurator.ts` shows them

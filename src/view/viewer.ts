@@ -5,6 +5,7 @@ import {
   type Derailleurs,
   type Display,
 } from "../bike/bike.ts";
+import type { Posture } from "../bike/rider/rider.ts";
 import { v3 } from "../bike/shapes.ts";
 import type { Solid } from "../cad/outlines.ts";
 import { TRACK_CHAIN_LINE } from "../sim/chain.ts";
@@ -305,6 +306,11 @@ export class Viewer {
   /** On the GPS computer of the road bike */
   showRide(values: RideValues): void {
     if (this.bike.gps.show(values)) this.invalidate();
+  }
+
+  /** Angles of the rider who is shown */
+  get posture(): Posture | null {
+    return this.bike.posture;
   }
 
   get view(): SharedView {

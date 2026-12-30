@@ -202,6 +202,13 @@ export function createMaterials() {
     whiteTape: standard("#dcdcd9", 0.75, 0),
     /** Shinier tape, as smooth leather */
     corkTape: standard("#17181a", 0.46, 0.1),
+    /** Mannequin on the bike; the bands of its clothes have the paint */
+    riderSkin: standard("#a8917f", 0.62, 0),
+    riderJersey: standard("#b4b2ad", 0.82, 0),
+    riderShorts: standard("#1a1b1e", 0.78, 0),
+    riderShoe: standard("#b9b9b6", 0.5, 0),
+    riderHelmet: standard("#bcbbb7", 0.4, 0),
+    jerseyBand: standard("#888888", 0.8, 0),
     saddle: uneven(standard("#18181a", 0.56, 0), 0.4, 30),
   };
 }

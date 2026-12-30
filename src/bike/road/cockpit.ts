@@ -11,6 +11,7 @@ import {
 import { barFit } from "../bar-fit.ts";
 import { decal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
+import { BarPlace } from "../rider/bar-place.ts";
 import { addSpacers } from "../metal/stem.ts";
 import {
   type Blade,
@@ -239,6 +240,8 @@ export function createHandlebar(
     part.add(lever);
   }
   if (gps) addComputer(part, m, gps, !shape.slim);
+  const lever = hood && { hood, bar: shape };
+  part.add(new BarPlace({ half: points, radius: shape.radius(0.5), lever }));
   return part;
 }
 
@@ -252,6 +255,8 @@ export interface HoodShape {
   mouth?: number;
   bracket: Pair[];
   pivot: [number, number];
+  /** Under the middle of the palm, on its top */
+  palm: [number, number];
   /**
    * From the axes of its outline to those of a bar, upwards, in radians: the
    * palm is then level on any lever, but for the angle of the bar

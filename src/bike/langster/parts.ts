@@ -104,7 +104,7 @@ export function addDrops(
   m: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-): void {
+): HalfBar {
   const half = BAR.map(barFit(BAR, USUAL, cockpit));
   const parts = new THREE.Group();
   addBar(parts, m, bar, {
@@ -127,4 +127,5 @@ export function addDrops(
     plug: "whiteTape",
   });
   group.add(mergeMeshes(parts));
+  return half;
 }

@@ -293,6 +293,47 @@ export const fr: Texts = {
 
   saddle: { height: "Hauteur de selle" },
 
+  rider: {
+    title: "Cycliste",
+    shown: "Cycliste sur le vélo",
+    position: "Position",
+    ownPosition: "Personnalisée",
+    positions: {
+      touring: "Cyclotouriste, redressée",
+      courier: "Coursier, très redressée",
+      endurance: "Endurance",
+      sport: "Sportive",
+      drops: "Mains en bas du cintre",
+      aero: "Aéro, avant-bras à l’horizontale",
+      paws: "Aéro, avant-bras sur le cintre",
+    },
+    hands: "Mains",
+    places: {
+      tops: "En haut du cintre",
+      hoods: "Sur les cocottes",
+      level: "Sur les cocottes, avant-bras à l’horizontale",
+      drops: "En bas du cintre",
+      paws: "Avant-bras posés en haut du cintre",
+    },
+    flatHands: {
+      tops: "Près de la potence",
+      hoods: "Sur les poignées",
+      level: "Sur les poignées, avant-bras à l’horizontale",
+      drops: "Sur les poignées, comme en bas d’un cintre route",
+      paws: "Avant-bras posés sur le cintre",
+    },
+    lean: "Angle du buste souhaité",
+    fitted: "Taille adaptée à la selle",
+    height: "Taille du cycliste",
+    results: "Posture obtenue",
+    angles: {
+      height: "Taille",
+      trunk: "Buste, par rapport au sol",
+      elbow: "Flexion des coudes",
+      knee: "Flexion des genoux",
+    },
+  },
+
   cockpit: {
     spacers: "Entretoises sous la potence",
     stemLength: "Longueur de potence",
@@ -643,6 +684,49 @@ export const fr: Texts = {
         less: "plus facile de tourner vite les jambes et de rester couché, plus de garde au sol en virage, mais il faut appuyer plus fort pour le même couple",
         usual:
           "165 à 175 mm, selon la longueur des jambes\xa0; souvent 165 mm sur piste",
+      },
+    },
+    rider: {
+      shown: {
+        text: "Un mannequin calculé comme le vélo\xa0: assis sur la selle, il tient le cintre et pédale. Quand une cote change, il s’adapte. Il apparaît sur les photos, les vidéos et dans le modèle 3D, mais pas sur le dessin 2D.",
+      },
+      position: {
+        text: "Positions courantes, chacune avec une place pour les mains et un angle du buste. Plus le buste est bas, moins il arrête d’air\xa0: lors d’un essai en soufflerie à 40 km/h, 318 W en haut du cintre, 272 W en bas et 235 W sur les cocottes avec les avant-bras à l’horizontale. Les valeurs changent beaucoup d’un cycliste à l’autre.",
+      },
+      hands: {
+        text: "Un cintre route offre plusieurs prises. Le haut du cintre est la plus redressée. Sur les cocottes, les freins sont sous les doigts\xa0; avec les avant-bras à l’horizontale, les bras se cachent derrière les mains. Le bas du cintre abaisse le buste et permet de freiner plus fort. Avant-bras posés en haut du cintre, on ne tient plus vraiment le guidon\xa0: l’UCI l’interdit en course sur route depuis 2021. Sans leviers de frein, les mains tiennent les courbes du cintre à la place des cocottes.",
+      },
+      lean: {
+        text: "Des hanches aux épaules, par rapport au sol\xa0: 90° correspond à un buste droit. Le cintre et la longueur des bras le limitent\xa0: l’angle obtenu est indiqué plus bas.",
+        more: "buste redressé et bras plus tendus\xa0: on respire et on regarde autour de soi plus facilement, mais avec plus de traînée",
+        less: "buste bas et coudes pliés\xa0: moins de traînée, mais il faut des hanches souples et une nuque qui se relève",
+        usual:
+          "45 à 50° en haut du cintre, environ 37° sur les cocottes, 25 à 30° en bas du cintre",
+      },
+      fitted: {
+        text: "Le cycliste a la taille pour laquelle la selle est bien réglée, soit environ 2,4 × sa hauteur. Sinon, vous choisissez la taille et voyez l’effet de la selle sur les genoux.",
+      },
+      height: {
+        text: "Avec des proportions courantes. Elle reste proche de celle qui convient à la selle, sinon les pieds n’atteindraient pas les pédales.",
+        more: "jambes plus pliées, et buste plus long pour le même vélo",
+        less: "jambes plus tendues, et cintre plus éloigné",
+      },
+      angles: {
+        height: {
+          text: "Celle du cycliste dessiné.",
+        },
+        trunk: {
+          text: "Angle obtenu, des hanches aux épaules.",
+        },
+        elbow: {
+          text: "0° correspond à un bras tendu.",
+          usual:
+            "10 à 30° bras relâchés, environ 90° avant-bras à l’horizontale",
+        },
+        knee: {
+          text: "Plus petite et plus grande flexion sur un tour de manivelles\xa0; 0° correspond à une jambe tendue. La plus petite indique si la selle est à la bonne hauteur.",
+          usual: "25 à 40° quand la pédale est au plus bas",
+        },
       },
     },
     saddle: {

@@ -14,7 +14,7 @@ import type {
   RealTrackBike,
 } from "../state.ts";
 import { type Parts, ownParts } from "../parts.ts";
-import { railHeight } from "../saddle.ts";
+import { SADDLES, railHeight } from "../saddle.ts";
 import type { Solid } from "../cad/outlines.ts";
 import { modelOf } from "../cad/model.ts";
 import { solidsOf } from "../cad/solids.ts";
@@ -38,6 +38,9 @@ import {
   handlebarCenter,
 } from "./road/cockpit.ts";
 import { caliperOf } from "./road/calipers.ts";
+import { findBar } from "./rider/bar-place.ts";
+import { type Contacts, type PedalAt, Rider } from "./rider/rider.ts";
+import type { Posture, RiderSpec } from "./rider/rider.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
 import { controlsOf } from "./road/hoods.ts";
 import { COVER_EXITS, createRoadHoses } from "./road/hoses.ts";
@@ -48,7 +51,7 @@ import {
   PEDAL_FACE,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
-import { createRoadPedal } from "./road/pedal.ts";
+import { AXLE as PEDAL_AXLE, createRoadPedal } from "./road/pedal.ts";
 import { preparedSkins } from "./road/prepare.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";
@@ -67,6 +70,7 @@ import { ROAD_MODELS } from "./road-models.ts";
 import { TRACK_MODELS } from "./track-models.ts";
 import {
   CRANK_FACE,
+  PEDAL_Z,
   createTrackCrankset,
   createTrackPedal,
   createTrackSprocket,
@@ -96,6 +100,8 @@ export interface BikeSpec {
   /** Rear derailleur of a road bike */
   mechanism: Mechanism;
   paint: string;
+  /** Null: nobody is on the bike */
+  rider: RiderSpec | null;
   /** Surfaces of a carbon frame, when they are already computed */
   skins?: Skins;
 }
@@ -289,6 +295,7 @@ export class Bike extends THREE.Group {
   ];
   private readonly rearDerailleur = new Slot<RearDerailleurView | null>();
   private readonly frontDerailleur = new Slot<FrontDerailleurView | null>();
+  private readonly rider = new Rider(this.materials);
   /** Only the one of the drivetrain is visible */
   private readonly chains: Record<ChainKind, ChainView> = {
     track: new ChainView(this.materials, "track"),
@@ -322,6 +329,7 @@ export class Bike extends THREE.Group {
       ...this.pedals,
       this.rearDerailleur,
       this.frontDerailleur,
+      this.rider,
       ...Object.values(this.chains).map(({ group }) => group),
       this.skeleton,
     );
@@ -339,6 +347,7 @@ export class Bike extends THREE.Group {
     const { geometry: g, style } = spec;
     const m = this.materials;
     m.paint.color.set(spec.paint);
+    m.jerseyBand.color.set(spec.paint);
     const real =
       style === "track" ? trackModel(spec.model) : roadModel(spec.model);
     Object.assign(m.paint, PAINT, real?.finish);
@@ -348,6 +357,7 @@ export class Bike extends THREE.Group {
     this.frontWheel.position.copy(at(g.f));
     if (style === "track") this.placeTrack(spec);
     else this.placeRoad(spec);
+    this.rider.build(spec.rider, this.contacts(spec), this.pedalOf(spec));
     this.rearDerailleur.visible = style === "road";
     this.frontDerailleur.visible = style === "road";
 
@@ -370,6 +380,42 @@ export class Bike extends THREE.Group {
         o.material = this.materialOfInstances(o.material);
       }
     });
+  }
+
+  /** Angles of the rider, if there is one */
+  get posture(): Posture | null {
+    return this.rider.posture;
+  }
+
+  /** What holds the rider, once the parts are placed */
+  private contacts(spec: BikeSpec): Contacts | null {
+    const bar = findBar(this.cockpit);
+    if (!spec.rider || !bar) return null;
+    this.updateMatrixWorld(true);
+    const center = this.worldToLocal(bar.getWorldPosition(new THREE.Vector3()));
+    const { above } = SADDLES[partsOf(spec).saddle];
+    const saddle = this.saddle.position.clone();
+    saddle.y += above;
+    return { saddle, bar, center };
+  }
+
+  /** The right pedal, in the middle of the shoe */
+  private pedalOf(spec: BikeSpec): PedalAt {
+    const { bb } = spec.geometry;
+    const { crankLength } = spec.params;
+    const { crankset, pedals } = partsOf(spec);
+    const track = spec.style === "track" && crankset !== "solid";
+    const z =
+      (track ? CRANK_FACE : PEDAL_FACE) +
+      (pedals === "clipless" ? PEDAL_AXLE : PEDAL_Z - CRANK_FACE);
+    return (a) => {
+      const p = new THREE.Vector3(
+        bb.x + crankLength * Math.cos(a),
+        bb.y + crankLength * Math.sin(a),
+        z,
+      );
+      return { p, foot: footAngle(a) };
+    };
   }
 
   /**
@@ -429,6 +475,7 @@ export class Bike extends THREE.Group {
       this.sprocket,
       ...this.pedals,
       ...[this.rearDerailleur, this.frontDerailleur].filter((o) => o.visible),
+      ...this.rider.nodes.map(([, node]) => node),
     ];
     return [group(fixed, wheels), ...moving.map((slot) => group([slot]))];
   }
@@ -480,7 +527,10 @@ export class Bike extends THREE.Group {
           o.sharp.forEach((part) => joints.add(part));
       });
     }
-    return slots.flatMap((slot) => rigidParts(slot, joints));
+    return [
+      ...slots.flatMap((slot) => rigidParts(slot, joints)),
+      ...this.rider.rigid(),
+    ];
   }
 
   /** What a bike is made of; nothing changes until a part is built */
@@ -798,6 +848,7 @@ export class Bike extends THREE.Group {
       ["Chain", this.chains.track.group],
       ["Flat top chain", this.chains.flatTop.group],
       ["Road chain", this.chains.road.group],
+      ...this.rider.nodes,
     ];
     return modelOf(
       name,
@@ -874,6 +925,11 @@ export class Bike extends THREE.Group {
       const foot = footAngle(a);
       pedal.rotation.z = foot;
       pedal.extra.rotation.z = a - foot;
+    });
+    const pedalAt = this.pedalOf(spec);
+    [1, -1].forEach((side, i) => {
+      const { p, foot } = pedalAt(pose.crank + i * Math.PI);
+      this.rider.moveLeg(i, p.setZ(side * p.z), foot);
     });
     if (style === "road") {
       this.rearDerailleur.extra?.move(derailleurs.rear, pose.pulleys);
