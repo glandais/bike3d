@@ -8,7 +8,6 @@ import {
   corner,
   melt,
   pill,
-  polygonField,
   sculpt,
 } from "../sculpt.ts";
 import {
@@ -20,10 +19,16 @@ import {
   relief,
   roundOff,
   symmetric,
-  turned,
   v3,
 } from "../shapes.ts";
-import { PEDAL_FACE } from "./crank-shapes.ts";
+import {
+  AXLE,
+  type Pedal,
+  heights,
+  held,
+  rounded,
+  spun,
+} from "./pedal-parts.ts";
 
 /*
  * Clipless pedal, after the Dura-Ace PD-R9100: traced on photos of its three
@@ -31,59 +36,10 @@ import { PEDAL_FACE } from "./crank-shapes.ts";
  * the outside of the bike
  */
 
-const { lerp, smoothstep } = THREE.MathUtils;
+const { smoothstep } = THREE.MathUtils;
 
-type Points = [number, number][];
-
-/** A pedal, on the z axis; its axle turns with the crank arm, not with the shoe */
-export interface Pedal {
-  view: THREE.Object3D;
-  /** Inside of the view */
-  axle: THREE.Object3D;
-}
-
-/** From the face of the crank arm to the middle of the shoe */
-export const AXLE = 52;
 /** Top of the steel plates */
 const TOP = 10;
-
-/** Outline with its corners rounded inside of it */
-function rounded(points: Points, r: number): Field {
-  const next = (i: number) => points[(i + 1) % points.length];
-  const area = points.reduce((s, [ax, ay], i) => {
-    const [bx, by] = next(i);
-    return s + ax * by - bx * ay;
-  }, 0);
-  // Each side moved inwards: its normal, and its distance from the origin
-  const sides = points.map(([ax, ay], i) => {
-    const [bx, by] = next(i);
-    const length = Math.sign(area) * Math.hypot(bx - ax, by - ay);
-    const [nx, ny] = [(ay - by) / length, (bx - ax) / length];
-    return { nx, ny, d: nx * ax + ny * ay + r };
-  });
-  return polygonField(
-    sides.map((b, i): [number, number] => {
-      const a = sides.at(i - 1)!;
-      const det = a.nx * b.ny - a.ny * b.nx;
-      return [(a.d * b.ny - b.d * a.ny) / det, (a.nx * b.d - b.nx * a.d) / det];
-    }),
-    r,
-  );
-}
-
-/** Height along x, through points given from the rear to the front */
-function heights(points: Points): (x: number) => number {
-  return (x) => {
-    if (x <= points[0][0]) return points[0][1];
-    for (let i = 1; i < points.length; i++) {
-      const [bx, by] = points[i];
-      if (x > bx) continue;
-      const [ax, ay] = points[i - 1];
-      return lerp(ay, by, (x - ax) / (bx - ax));
-    }
-    return points[points.length - 1][1];
-  };
-}
 
 const OUTLINE = rounded(
   symmetric([
@@ -307,13 +263,6 @@ const GAUGE: Drawing = {
   },
 };
 
-/** A turned piece of the axle; along: from the face of the crank arm */
-const spun = (profile: Points): THREE.BufferGeometry =>
-  turned(
-    profile.map(([r, along]) => [r, along - AXLE]),
-    { segments: 48 },
-  );
-
 /** What follows the shoe, but for the names, drawn on the drive side */
 function createBody(m: Materials): Part {
   const pedal = new Part();
@@ -438,19 +387,11 @@ function createAxle(m: Materials): Part {
   return axle;
 }
 
-/** Clipless pedal, its axle is on the z axis */
+/** Clipless pedal of a road bike, its axle is on the z axis */
 export function createRoadPedal(m: Materials, side: 1 | -1): Pedal {
-  // The bike moves the pedal itself, for the crank arms of other widths
-  const held = (part: THREE.Object3D) => {
-    const middle = new THREE.Group();
-    middle.position.z = side * (PEDAL_FACE + AXLE);
-    middle.add(part);
-    part.scale.z = side;
-    return middle;
-  };
-  const middle = held(keep("road pedal", () => createBody(m)).clone());
+  const middle = held(keep("road pedal", () => createBody(m)).clone(), side);
   const axle = new THREE.Group().add(
-    held(keep("road pedal axle", () => createAxle(m)).clone()),
+    held(keep("road pedal axle", () => createAxle(m)).clone(), side),
   );
 
   // Names of the binding, read from behind, and under it

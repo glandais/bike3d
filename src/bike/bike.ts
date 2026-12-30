@@ -51,7 +51,9 @@ import {
   PEDAL_FACE,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
-import { AXLE as PEDAL_AXLE, createRoadPedal } from "./road/pedal.ts";
+import { AXLE as ROAD_AXLE } from "./road/pedal-parts.ts";
+import { createRoadPedal } from "./road/pedal.ts";
+import { AXLE as SPD_AXLE, createSpdPedal } from "./road/spd-pedal.ts";
 import { preparedSkins } from "./road/prepare.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";
@@ -270,6 +272,13 @@ function part<T>(
   };
 }
 
+/** From the face of the crank arm to the middle of the shoe */
+const SHOE: Record<Parts["pedals"], number> = {
+  toeclips: PEDAL_Z - CRANK_FACE,
+  clipless: ROAD_AXLE,
+  spd: SPD_AXLE,
+};
+
 /**
  * The whole bike, in mm. The origin is on the ground below the bottom bracket,
  * x: forward, y: up, z: drive side.
@@ -405,9 +414,7 @@ export class Bike extends THREE.Group {
     const { crankLength } = spec.params;
     const { crankset, pedals } = partsOf(spec);
     const track = spec.style === "track" && crankset !== "solid";
-    const z =
-      (track ? CRANK_FACE : PEDAL_FACE) +
-      (pedals === "clipless" ? PEDAL_AXLE : PEDAL_Z - CRANK_FACE);
+    const z = (track ? CRANK_FACE : PEDAL_FACE) + SHOE[pedals];
     return (a) => {
       const p = new THREE.Vector3(
         bb.x + crankLength * Math.cos(a),
@@ -587,12 +594,13 @@ export class Bike extends THREE.Group {
     return this.pedals.map((slot, i) =>
       part("pedals", slot, [pedals, face], () => {
         const side = i ? -1 : 1;
-        const road = pedals === "clipless";
-        const pedal = road ? createRoadPedal(m, side) : createTrackPedal(m);
-        if (!road) pedal.view.scale.z = side;
+        const clipless = pedals !== "toeclips";
+        const create = pedals === "spd" ? createSpdPedal : createRoadPedal;
+        const pedal = clipless ? create(m, side) : createTrackPedal(m);
+        if (!clipless) pedal.view.scale.z = side;
         // Each one is drawn against its own crank arm
         pedal.view.position.z =
-          side * (face - (road ? PEDAL_FACE : CRANK_FACE));
+          side * (face - (clipless ? PEDAL_FACE : CRANK_FACE));
         return { objects: [pedal.view], extra: pedal.axle };
       }),
     );

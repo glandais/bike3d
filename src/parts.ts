@@ -26,7 +26,8 @@ export type BarName = Origin | "flat" | "integrated";
 export type WheelName = "classic" | "carbon" | "disc" | "rim";
 /** On a track bike; the one of a road bike comes with its drivetrain */
 export type CranksetName = "classic" | "solid";
-export type PedalName = "toeclips" | "clipless";
+/** clipless: for a road shoe; spd: for a gravel or mountain bike shoe */
+export type PedalName = "toeclips" | "clipless" | "spd";
 
 export interface Parts {
   stem: Origin;
@@ -110,7 +111,7 @@ export const CATALOGUE: {
   saddle: SADDLES,
   wheels: ["classic", "carbon", "disc", "rim"],
   crankset: ["classic", "solid"],
-  pedals: ["toeclips", "clipless"],
+  pedals: ["toeclips", "clipless", "spd"],
 };
 
 /** Why a part does not fit a frame: see the texts of the site */

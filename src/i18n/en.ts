@@ -216,7 +216,11 @@ export const en = {
       classic: "Classic, five arms",
       solid: "Solid disc, milled arms",
     },
-    pedals: { toeclips: "Toe clips and straps", clipless: "Clipless" },
+    pedals: {
+      toeclips: "Toe clips and straps",
+      clipless: "Clipless, road (SPD-SL)",
+      spd: "Clipless, gravel and MTB (SPD)",
+    },
     frameDetail: "Geometry to draw yourself",
     stems: {
       own: "Made for its own frame",

@@ -197,6 +197,8 @@ export function createMaterials() {
     nickel: standard("#a49d90", 0.34),
     /** Satin steel plates of the clipless pedals */
     pedalPlate: standard("#737578", 0.5),
+    /** Bronze plating of the steel of the SPD pedals */
+    bronzed: standard("#8f807b", 0.4),
     leather: standard("#5b2f17", 0.5, 0),
     tape: uneven(standard("#1a1a1c", 0.8, 0), 0.3, 18),
     whiteTape: standard("#dcdcd9", 0.75, 0),

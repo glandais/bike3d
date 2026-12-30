@@ -199,7 +199,11 @@ export const fr: Texts = {
       classic: "Classique, à cinq branches",
       solid: "Disque plein, manivelles usinées",
     },
-    pedals: { toeclips: "Cale-pieds et courroies", clipless: "Automatiques" },
+    pedals: {
+      toeclips: "Cale-pieds et courroies",
+      clipless: "Automatiques route (SPD-SL)",
+      spd: "Automatiques gravel et VTT (SPD)",
+    },
     frameDetail: "Géométrie à dessiner soi-même",
     stems: {
       own: "Faite pour son propre cadre",

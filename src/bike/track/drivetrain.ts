@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { TRACK_CHAIN_LINE, pitchRadius } from "../../sim/chain.ts";
 import { arcDecal } from "../decals.ts";
 import type { Materials } from "../materials.ts";
-import type { Pedal } from "../road/pedal.ts";
+import type { Pedal } from "../road/pedal-parts.ts";
 import { addSocketHead, v3 } from "../shapes.ts";
 import { teethShape } from "../teeth.ts";
 import {
