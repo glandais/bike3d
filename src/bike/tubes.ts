@@ -417,10 +417,12 @@ export function mergeMeshes<T extends THREE.Object3D>(group: T): T {
   for (const mesh of [...group.children]) {
     if (!(mesh instanceof THREE.Mesh) || !mesh.castShadow) continue;
     mesh.updateMatrix();
-    const geometry = (
-      mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
-    ).applyMatrix4(mesh.matrix);
+    // Moved before its triangles are apart: they share most of their vertices
+    let geometry: THREE.BufferGeometry = mesh.geometry;
+    if (geometry.index) geometry = geometry.clone();
     geometry.deleteAttribute("uv");
+    geometry.applyMatrix4(mesh.matrix);
+    if (geometry.index) geometry = geometry.toNonIndexed();
     parts.set(mesh.material, [...(parts.get(mesh.material) ?? []), geometry]);
     group.remove(mesh);
   }
