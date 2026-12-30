@@ -73,6 +73,7 @@ export const CUSTOM_HOOD: HoodShape = {
   mouth: 2,
   bracket: BRACKET,
   pivot: PIVOT,
+  pitch: 0.09,
   width: hoodWidth,
   lean: hoodLean,
   // Its rubber goes over the tape, with a thin lip
@@ -165,9 +166,10 @@ const hatched = (
       const [u0, v0] = turned[(k || turned.length) - 1];
       return v0 < v === v1 < v ? [] : [u0 + ((u1 - u0) * (v - v0)) / (v1 - v0)];
     });
-    const line = [Math.min(...ends), Math.max(...ends)].map(
-      (u): Pair => [u * c - v * s, u * s + v * c],
-    );
+    const line = [Math.min(...ends), Math.max(...ends)].map((u): Pair => [
+      u * c - v * s,
+      u * s + v * c,
+    ]);
     return refined(line, 4).map(([x, y]) => ({
       from: new THREE.Vector3(x, y, 32),
       to: new THREE.Vector3(x, y, -10),
@@ -688,6 +690,7 @@ export const SRAM_HOOD: HoodShape = {
     [52, -5],
   ],
   pivot: [75.9, 25.9],
+  pitch: -0.17,
   width: tabulated(
     splined([-31, 16.9], [35, 16.9], [55, 15.6], [75, 15], [98, 14.6]),
     -36,
@@ -990,6 +993,7 @@ export const STI_HOOD: HoodShape = {
     [112, 5],
   ],
   pivot: [64, 25],
+  pitch: -0.21,
   width: splined([-28, 16.5], [10, 17], [45, 16.5], [70, 17], [88, 14]),
   lean: splined([-28, 0], [20, 0], [60, -4], [88, -6]),
   lever: {

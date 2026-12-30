@@ -90,7 +90,7 @@ const SADDLE: SaddleShape = {
   rail: "crank",
 };
 
-const BAR: BarShape = {
+export const BAR: BarShape = {
   points: [
     [0, 0, 0],
     [0, 0, 60],

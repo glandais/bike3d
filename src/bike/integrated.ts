@@ -24,7 +24,7 @@ import { decal } from "./decals.ts";
 /* Stem and bar in one piece of carbon: the hoses are inside of it */
 
 /** Wide flat tops, a bit forward, then a compact bend */
-const BAR: BarShape = {
+export const BAR: BarShape = {
   points: [
     [0, 0, 0],
     [0, 0, 45],

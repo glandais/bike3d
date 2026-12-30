@@ -113,7 +113,7 @@ const STEM: StemShape = {
 };
 
 /** Bent backwards, and a bit upwards */
-const BAR: HalfBar = [
+export const BAR: HalfBar = [
   [0, 0, 0],
   [0, 0, 42],
   [2, 3, 78],
@@ -122,14 +122,13 @@ const BAR: HalfBar = [
   [-56, 5, 210],
   [-122, 0, 288],
 ];
-const LEVERS: LeverShape = { z: 177, drop: 42 };
+export const LEVERS: LeverShape = { end: 135, drop: 42 };
 
 /** Its own bar, and the drop bar which can replace it */
 function barsOf(cockpit: Cockpit) {
   const fit = barFit(BAR, COCKPITS.steamroller.usual, cockpit);
   return {
     half: BAR.map(fit),
-    levers: { ...LEVERS, z: fit([0, 0, LEVERS.z])[2] },
     drops: fitBar(CUSTOM_BAR, DROP_SIZES, cockpit),
   };
 }
@@ -160,14 +159,14 @@ function addBrakes(
   const clips = [0.17, 0.5, 0.86].map((part) => part * end);
   const stem = fitStem(STEM, cockpit);
   const bar = stemBar(g, stem);
-  const { half, levers, drops } = barsOf(cockpit);
+  const { half, drops } = barsOf(cockpit);
   const flat = cockpit.kind === "flat";
   const levered = {
     stem,
     bar: flat ? half : drops.points,
     outlet: (side: number) =>
       flat
-        ? leverCable(half, bar, levers, side)
+        ? leverCable(half, bar, LEVERS, side)
         : tapeEnd(bar, drops, side, 1.9),
     ferrule: flat,
     post: POST.radius,
@@ -235,7 +234,7 @@ export const STEAMROLLER_MODEL: TrackModel = {
   seatpost: (m, rails, g) => createPost(m, rails, g, POST),
   cockpit: (m, g, cockpit) => {
     const { stem, bar } = createStem(m, g, fitStem(STEM, cockpit));
-    const { half, levers, drops } = barsOf(cockpit);
+    const { half, drops } = barsOf(cockpit);
     if (cockpit.kind === "drop") {
       const road = createHandlebar(m, null, drops, CUSTOM_HOOD);
       road.position.copy(bar);
@@ -249,7 +248,7 @@ export const STEAMROLLER_MODEL: TrackModel = {
       bare: "polished",
     });
     addGrips(parts, m, bar, half, { length: 124, radius: 15.6, rings: 0 });
-    addLevers(parts, m, bar, half, levers);
+    addLevers(parts, m, bar, half, LEVERS);
     return new THREE.Group().add(stem, mergeMeshes(parts));
   },
   saddle: (m) => createMetalSaddle(m, SADDLE),

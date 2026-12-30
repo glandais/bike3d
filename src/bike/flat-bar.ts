@@ -32,12 +32,13 @@ const BAR: HalfBar = [
   [-17, 3, 240],
   [-27, 4, 300],
 ];
-const LEVERS: LeverShape = { z: 160, drop: 36 };
+/** The first finger, 75 mm from the end of the bar, is in the hook of the blade */
+const LEVERS: LeverShape = { end: 127, drop: 36 };
 const leverKind = (rimBrakes: boolean) =>
   rimBrakes ? CABLE_LEVER : HYDRAULIC_LEVER;
 /** From the lever to each shifter, along the bar, and how much lower, degrees */
 const SHIFTERS: Record<Shifters["kind"], { inside: number; lower: number }> = {
-  trigger: { inside: 25.5, lower: 30 },
+  trigger: { inside: 27, lower: 30 },
   switch: { inside: 18, lower: 10 },
   pod: { inside: 15, lower: -4 },
 };
@@ -47,25 +48,18 @@ const PUSHED = 0.1;
 const shifterFrame = (
   half: HalfBar,
   bar: THREE.Vector3,
-  { z, drop }: LeverShape,
+  { end, drop }: LeverShape,
   kind: Shifters["kind"],
 ) => {
   const { inside, lower } = SHIFTERS[kind];
-  const frame = leverFrame(half, bar, { z, drop: drop + lower });
+  const frame = leverFrame(half, bar, { end, drop: drop + lower });
   frame.p.addScaledVector(frame.dir, -inside);
   return frame;
 };
 
-function fitted(sizes: BarSizes): { half: HalfBar; levers: LeverShape } {
-  const fit = barFit(BAR, FLAT_SIZES, sizes);
-  return {
-    half: BAR.map(fit),
-    levers: { ...LEVERS, z: fit([0, 0, LEVERS.z])[2] },
-  };
-}
-
 /** Points of its right half */
-export const flatPoints = (sizes: BarSizes): HalfBar => fitted(sizes).half;
+export const flatPoints = (sizes: BarSizes): HalfBar =>
+  BAR.map(barFit(BAR, FLAT_SIZES, sizes));
 
 /** Where the hose of a brake, or the housing of a shifter with a cable, starts */
 export function flatOutlet(
@@ -75,10 +69,10 @@ export function flatOutlet(
   shifter = false,
   rimBrakes = false,
 ): Held {
-  const { half, levers } = fitted(sizes);
+  const half = flatPoints(sizes);
   if (!shifter)
-    return leverCable(half, bar, levers, side, leverKind(rimBrakes));
-  const { p, dir, ahead } = shifterFrame(half, bar, levers, "trigger");
+    return leverCable(half, bar, LEVERS, side, leverKind(rimBrakes));
+  const { p, dir, ahead } = shifterFrame(half, bar, LEVERS, "trigger");
   const place = new THREE.Matrix4().makeBasis(
     dir,
     ahead,
@@ -112,9 +106,8 @@ function createShifters(
   m: Materials,
   { kind, left, right }: Shifters,
   half: HalfBar,
-  levers: LeverShape,
 ): THREE.Object3D[] {
-  const frame = shifterFrame(half, v3(), levers, kind);
+  const frame = shifterFrame(half, v3(), LEVERS, kind);
   const create = {
     trigger: (side: number, gears: number) =>
       createShifter(m, side, gears, PUSHED),
@@ -144,7 +137,7 @@ export function createFlatBar(
     clamp?: number;
   } = {},
 ): THREE.Group {
-  const { half, levers } = fitted(sizes);
+  const half = flatPoints(sizes);
   const parts = new THREE.Group();
   const center = v3();
   addBar(parts, m, center, {
@@ -154,12 +147,13 @@ export function createFlatBar(
     bare: "crank",
     clamp,
   });
-  // Shorter beside a shifter, whose lever goes along the bar up to it
-  const length = road ? 107 : 122;
+  // Shorter beside a shifter, whose lever goes along the bar up to it: the
+  // hand still has all of its width
+  const length = road ? 95 : 122;
   addGrips(parts, m, center, half, { length, radius: 15.4, rings: 1 });
   if (road) {
-    addLevers(parts, m, center, half, levers, leverKind(road.rimBrakes));
-    parts.add(...createShifters(m, road.shifters, half, levers));
+    addLevers(parts, m, center, half, LEVERS, leverKind(road.rimBrakes));
+    parts.add(...createShifters(m, road.shifters, half));
   }
   const group = new THREE.Group().add(mergeMeshes(parts));
   if (road) {

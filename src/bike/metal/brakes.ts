@@ -239,8 +239,11 @@ export function addClip(
 }
 
 export interface LeverShape {
-  /** Distance of its clamp from the stem, along the bar */
-  z: number;
+  /**
+   * From the end of the bar to the middle of its clamp, along the bar: the hand
+   * is there, whatever the width of the bar
+   */
+  end: number;
   /** Angle of the lever below the horizontal, in degrees */
   drop: number;
 }
@@ -252,12 +255,12 @@ export function leverFrame(
   shape: LeverShape,
 ) {
   const path = barPath(v3(), half, 1);
-  const i = Math.max(
-    1,
-    path.findIndex(({ z }) => z >= shape.z),
-  );
+  const last = path.length - 1;
+  // Its points are at the same distance from each other
+  const place = last - shape.end / path[0].distanceTo(path[1]);
+  const i = THREE.MathUtils.clamp(Math.ceil(place), 1, last);
   const [a, b] = [path[i - 1], path[i]];
-  const p = a.clone().lerp(b, (shape.z - a.z) / (b.z - a.z));
+  const p = a.clone().lerp(b, place - i + 1);
   const lean = THREE.MathUtils.degToRad(shape.drop);
   const dir = b.clone().sub(a).normalize();
   // Square to the bar

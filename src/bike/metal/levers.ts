@@ -156,6 +156,8 @@ const SLOT = slab(
 
 /** Screw which sets the reach, on the side of the stem */
 const REACH = 42.9;
+/** How much it brings the blade closer, for the fingers of a usual hand, rad */
+const CLOSER = 0.11;
 
 const body: Solid = carve(
   0.7,
@@ -346,8 +348,12 @@ function createLever(m: Materials, side: number): THREE.Group {
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) =>
     addMesh(parts, geometry, material);
   add(sculpt(body, [-63, -17, -23, 15, 88, 16], 0.7), m.leverBody);
+  const [px, py] = PIVOT;
   add(
-    sculpt(carve(0.8, lever, hollow), [-11, 19, -8, 99, 109, 8], 0.7),
+    sculpt(carve(0.8, lever, hollow), [-11, 19, -8, 99, 109, 8], 0.7)
+      .translate(-px, -py, 0)
+      .rotateZ(-CLOSER)
+      .translate(px, py, 0) as THREE.BufferGeometry,
     m.leverBlade,
   );
 
@@ -378,7 +384,6 @@ function createLever(m: Materials, side: number): THREE.Group {
   const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number) =>
     add(sweep(line(a, b), r, { sides: 24 }), m.polished);
   // Pivot, with a cap on each side
-  const [px, py] = PIVOT;
   const cap: [number, number][] = [
     [0, -2],
     [4.9, -2],
@@ -389,7 +394,7 @@ function createLever(m: Materials, side: number): THREE.Group {
   add(aligned(lathe(cap, 40), v3(px, py, 8.6), v3(0, 0, 1)), m.brushed);
   add(aligned(lathe(cap, 40), v3(px, py, -9.1), v3(0, 0, -1)), m.brushed);
   // Screw of the reach
-  rod(v3(-24, REACH), v3(-14, REACH), 1.9);
+  rod(v3(-24, REACH), v3(-5, REACH), 1.9);
   addSocketHead(
     parts,
     v3(-23.2, REACH),

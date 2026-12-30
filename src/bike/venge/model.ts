@@ -39,7 +39,7 @@ const POST: AeroPost = {
 };
 
 /** S-Works Aerofly II: wide flat tops, then the usual shallow bend */
-const BAR: BarShape = {
+export const BAR: BarShape = {
   points: [
     [0, 0, 0],
     [0, 0, 30],
