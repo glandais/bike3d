@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "NODE_COMPILE_CACHE=node_modules/.cache/node node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
     "three": "^0.188.0"

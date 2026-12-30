@@ -63,22 +63,90 @@ export function barrel(a: Triple, b: Triple, radius: number, r = 0.8): Solid {
   };
 }
 
+/** Cells of the outline of a polygon along its longest size, and around it */
+const CELLS = 24;
+const MARGIN = 6;
+
 /** Distance to the outline of a polygon with rounded corners, positive inside */
 export function polygonField(points: [number, number][], r = 0): Field {
   // Plain numbers for each side, as it is called hundreds of thousands times
-  const sides = Float64Array.from(
+  const all = Float64Array.from(
     points.flatMap(([bx, by], i) => {
       const [ax, ay] = points[(i + 1) % points.length];
       const [ex, ey] = [bx - ax, by - ay];
       return [ax, ay, ex, ey, 1 / (ex * ex + ey * ey)];
     }),
   );
+  let [left, low, right, high] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    low = Math.min(low, y);
+    high = Math.max(high, y);
+  }
+  const size = Math.max(right - left, high - low) / CELLS;
+  left -= MARGIN * size;
+  low -= MARGIN * size;
+  // Not worth it for a few sides
+  const columns =
+    points.length > 8 ? Math.ceil((right - left) / size) + MARGIN : 0;
+  const rows = columns && Math.ceil((high - low) / size) + MARGIN;
+  /** Sides which matter in each cell, once a point is asked there */
+  const cells = new Array<typeof all | undefined>(columns * rows);
+  /** Cells which are inside, but for the sides above */
+  const within = new Uint8Array(columns * rows);
+
+  const fill = (cell: number, column: number, row: number): typeof all => {
+    const tiny = 1e-6 * size;
+    const x0 = left + column * size - tiny;
+    const y0 = low + row * size - tiny;
+    const [x1, y1] = [x0 + size + 2 * tiny, y0 + size + 2 * tiny];
+    const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const distances: number[] = [];
+    let least = Infinity;
+    for (let i = 0; i < all.length; i += 5) {
+      const [wx, wy] = [x - all[i], y - all[i + 1]];
+      const [ex, ey] = [all[i + 2], all[i + 3]];
+      const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) * all[i + 4]));
+      const d = Math.hypot(wx - t * ex, wy - t * ey);
+      distances.push(d);
+      if (d < least) least = d;
+    }
+    // The closest side of the middle may be further from a corner, by half of a
+    // diagonal, and another one closer to it by as much
+    const reach = least + 1.001 * Math.SQRT2 * (x1 - x0);
+    const kept: number[] = [];
+    for (let i = 0; i < all.length; i += 5) {
+      const [ax, ay] = [all[i], all[i + 1]];
+      const [bx, by] = [ax + all[i + 2], ay + all[i + 3]];
+      const [bottom, top] = [Math.min(ay, by), Math.max(ay, by)];
+      // Is it on the right of the points, at their height?
+      const never =
+        y1 < bottom - tiny || y0 > top + tiny || x0 > Math.max(ax, bx) + tiny;
+      const always =
+        y0 > bottom + tiny && y1 < top - tiny && x1 < Math.min(ax, bx) - tiny;
+      // A side without length has no distance: it was never the closest one
+      if (!(distances[i / 5] > reach) || !(never || always))
+        kept.push(...all.subarray(i, i + 5));
+      else if (always) within[cell] ^= 1;
+    }
+    return (cells[cell] = Float64Array.from(kept));
+  };
+
   // The last point is asked again by the next cells of an extruded shape
   let [lastX, lastY, last] = [NaN, NaN, 0];
   return (x, y) => {
     if (x === lastX && y === lastY) return last;
-    let square = Infinity;
+    let sides = all;
     let inside = false;
+    const column = Math.floor((x - left) / size);
+    const row = Math.floor((y - low) / size);
+    if (column >= 0 && column < columns && row >= 0 && row < rows) {
+      const cell = row * columns + column;
+      sides = cells[cell] ?? fill(cell, column, row);
+      inside = within[cell] === 1;
+    }
+    let square = Infinity;
     for (let i = 0; i < sides.length; i += 5) {
       const ex = sides[i + 2];
       const ey = sides[i + 3];
