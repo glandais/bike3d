@@ -44,10 +44,10 @@ import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
   createCassette,
   createRoadCrankset,
-  createRoadPedal,
   PEDAL_FACE,
 } from "./road/drivetrain.ts";
 import { createRoadFork, createRoadFrame } from "./road/frame.ts";
+import { createRoadPedal } from "./road/pedal.ts";
 import { preparedSkins } from "./road/prepare.ts";
 import { createRoadWheel } from "./road/wheel.ts";
 import { createCarbonTrackWheel } from "./track/carbon-wheel.ts";

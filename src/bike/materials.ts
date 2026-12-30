@@ -195,6 +195,8 @@ export function createMaterials() {
     /** Machined faces of the big cog and of the chainring of SRAM */
     ring: turnedMetal("#b9bcc0", 0.32),
     nickel: standard("#a49d90", 0.34),
+    /** Satin steel plates of the clipless pedals */
+    pedalPlate: standard("#737578", 0.5),
     leather: standard("#5b2f17", 0.5, 0),
     tape: uneven(standard("#1a1a1c", 0.8, 0), 0.3, 18),
     whiteTape: standard("#dcdcd9", 0.75, 0),

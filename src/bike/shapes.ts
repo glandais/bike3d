@@ -311,6 +311,12 @@ export function plate(
 /** Signed distance to the outline of a flat shape, positive inside; or height */
 export type Field = (x: number, y: number) => number;
 
+/** Same shape on both sides of the x axis */
+export const symmetric = (points: [number, number][]): [number, number][] => [
+  ...points.map(([x, y]): [number, number] => [x, -y]),
+  ...[...points].reverse(),
+];
+
 /** Union of two shapes with a fillet; k: size of the fillet */
 export function blend(a: number, b: number, k: number): number {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
