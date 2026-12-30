@@ -91,11 +91,17 @@ export function onBike(
       mechanism: drive.mechanism,
       paint: state.bikes.road.paint,
     };
-    bike
-      .parts(spec)
-      .find(({ name }: any) => name === "cockpit")
-      .build();
+    const build = (wanted: string) =>
+      bike
+        .parts(spec)
+        .find(({ name }: any) => name === wanted)
+        .build();
+    build("cockpit");
     return {
+      cables: (): THREE.Object3D => {
+        build("cables");
+        return bike.cables;
+      },
       shapes: levers(bike.cockpit, bike.materials),
       content: bike.cockpit.children[0] as THREE.Object3D,
     };

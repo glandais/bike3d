@@ -20,8 +20,8 @@ import {
   hollowBlade,
 } from "./blade.ts";
 import { common } from "./forging.ts";
-import { createEdge } from "./edge.ts";
 import type { GpsScreen } from "./gps-screen.ts";
+import { addComputer } from "./mount.ts";
 import {
   barrel,
   box as block,
@@ -90,7 +90,7 @@ export interface BarShape {
   /** Half sizes without tape, along its first part and across it */
   bare: [along: (t: number) => number, across: (t: number) => number];
   material?: keyof Materials;
-  /** Not round in the middle: the mount of the computer is not around it */
+  /** Not round in the middle: the mount of the computer is under it */
   slim?: boolean;
   /** Where the tape starts, from 0 to 1, and its radius from there */
   taped: number;
@@ -755,51 +755,6 @@ function addPlainBlade(
       { height: 8, ...MARKING },
     ),
   );
-}
-
-/** Out-front mount with a GPS computer; ring: around the bar */
-export function addComputer(
-  part: Part,
-  m: Materials,
-  gps: GpsScreen,
-  ring = true,
-): void {
-  if (ring) part.solid(rod(v3(0, 0, 27), v3(0, 0, 37), 18), m.black);
-  part.solid(
-    sweep(
-      curveThrough([
-        v3(14, 8, 32),
-        v3(34, 14.4, 30),
-        v3(48, 16.2, 12),
-        v3(52, 16.2, 0),
-      ]),
-      {
-        side: v3(0, 1, 0),
-        section: ellipse(3, 6, 3),
-        segments: 24,
-        radial: 16,
-      },
-    ),
-    m.black,
-  );
-  // The computer turns by a quarter in it
-  const base = part.solid(
-    turned([
-      [0, 0],
-      [15.6, 0],
-      [16.4, 0.8],
-      [16.4, 4.6],
-      [16, 5],
-      [0, 5],
-    ]),
-    m.black,
-  );
-  base.position.set(56, 14.5, 0);
-  base.rotation.x = -Math.PI / 2;
-  const edge = createEdge(m, gps);
-  // Its round base is inside of the mount
-  edge.position.set(56, 17.2, 0);
-  part.add(edge);
 }
 
 /** Center of the stem clamp; base: where the spacers start on this frame */

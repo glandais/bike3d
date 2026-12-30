@@ -11,7 +11,6 @@ import {
   addGrommet,
   barSolid,
   clampSolid,
-  mountSolid,
   tapeEnd,
 } from "./housings.ts";
 import { createIntegratedCockpit } from "./integrated.ts";
@@ -20,6 +19,7 @@ import { createHandlebar } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Control } from "./road-model.ts";
 import { type Controls, HOODS } from "./road/hoods.ts";
+import { mountSolid } from "./road/mount.ts";
 import { at, v3 } from "./shapes.ts";
 import { mergeMeshes } from "./tubes.ts";
 

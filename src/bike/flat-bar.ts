@@ -10,9 +10,9 @@ import {
   leverCable,
   leverFrame,
 } from "./metal/brakes.ts";
-import { addComputer } from "./road/cockpit.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Shifters } from "./road/hoods.ts";
+import { addComputer } from "./road/mount.ts";
 import { createPod } from "./metal/shift-pod.ts";
 import { createSwitch } from "./metal/shift-switch.ts";
 import { HYDRAULIC_LEVER } from "./metal/hydraulic-lever.ts";
