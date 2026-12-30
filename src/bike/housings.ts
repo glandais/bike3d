@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type Solid3, type Vec3, bendRod, tightest } from "../sim/rod.ts";
 import type { Materials } from "./materials.ts";
 import type { BarShape } from "./road/cockpit.ts";
+import { BAND, aroundBar, exitRadius } from "./road/tape.ts";
 import type { Tube } from "./road/blend.ts";
 import { curveThrough, v3 } from "./shapes.ts";
 import { addMesh, curve, line, loft, sweep } from "./tubes.ts";
@@ -194,25 +195,30 @@ export const clampSolid = (center: THREE.Vector3): Solid3 =>
  */
 export function tapeEnd(
   center: THREE.Vector3,
-  { points, taped }: Pick<BarShape, "points" | "taped">,
+  {
+    points,
+    taped,
+    radius: tape,
+  }: Pick<BarShape, "points" | "taped" | "radius">,
   side: number,
   angle: number,
+  radius = BRAKE,
 ): Held {
   const bar = curveThrough(points.map(([x, y, z]) => v3(x, y, side * z)));
   const direction = bar.getTangentAt(taped).negate();
-  const out = v3(Math.cos(angle), -Math.sin(angle));
-  out.addScaledVector(direction, -out.dot(direction)).normalize();
-  const from = (radius: number, d: number) =>
+  const out = aroundBar(direction, angle);
+  const far = exitRadius(tape(0), radius);
+  const from = (d: number) =>
     bar
       .getPointAt(taped)
-      .addScaledVector(out, radius)
+      .addScaledVector(out, far)
       .addScaledVector(direction, d)
       .add(center);
-  // It comes from under the tape, and leaves it on its surface
+  // Along the bar, free from under the finishing tape
   return {
-    point: from(15.6, 2),
-    hidden: from(11.5, -7),
-    direction: direction.addScaledVector(out, 0.24).normalize(),
+    point: from(BAND - 3),
+    hidden: from(-6),
+    direction: direction.addScaledVector(out, 0.12).normalize(),
   };
 }
 

@@ -89,6 +89,6 @@ export const BAR: BarShape = {
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
   ],
-  taped: 0.14,
+  taped: 0.155,
   radius: splined([0, 15.4], [0.4, 14.4], [1, 14]),
 };

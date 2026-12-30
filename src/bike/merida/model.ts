@@ -13,7 +13,7 @@ import { createStemPart, stemPlace } from "../cockpit-parts.ts";
 import { rounded } from "../housings.ts";
 import type { RoadModel } from "../road-model.ts";
 import { barOutlets, createRoadCockpit } from "../road-cockpit.ts";
-import { createCoverHoses } from "../road/hoses.ts";
+import { COVER_EXITS, createCoverHoses } from "../road/hoses.ts";
 import { barrel, box } from "../sculpt.ts";
 import { at } from "../shapes.ts";
 import { BRAND, LOGO } from "./artwork.ts";
@@ -195,6 +195,7 @@ export const SCULTURA_MODEL: RoadModel = {
       },
       top: at(headTubeTop(g)),
       base: BASE,
+      exits: COVER_EXITS,
       cover: () => createStemBase(m, g, stem),
     });
   },

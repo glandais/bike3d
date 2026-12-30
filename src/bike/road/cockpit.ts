@@ -22,6 +22,7 @@ import {
 import { common } from "./forging.ts";
 import type { GpsScreen } from "./gps-screen.ts";
 import { addComputer } from "./mount.ts";
+import { BAND, type Taped, finishingTape, tapeOver } from "./tape.ts";
 import {
   barrel,
   box as block,
@@ -112,8 +113,17 @@ export function fitBar(
   };
 }
 
-/** Length of the finishing tape on the bare bar, mm */
-const BAND = 7;
+/** Along a curve, to the closest place to a point */
+function distanceTo(curve: THREE.Curve<THREE.Vector3>, p: THREE.Vector3) {
+  const steps = 200;
+  let [best, near] = [0, Infinity];
+  for (let i = 0; i <= steps; i++) {
+    const far = curve.getPointAt(i / steps).distanceTo(p);
+    if (far < near) [best, near] = [i / steps, far];
+  }
+  return best * curve.getLength();
+}
+
 /** How far the end plug goes over the tape, mm */
 const PLUGGED = 1.5;
 
@@ -124,6 +134,8 @@ export function createHandlebar(
   shape: BarShape,
   /** Without it, there are no levers */
   hood?: HoodShape,
+  /** Housings under the tape of a side, which come out of it */
+  hoses: (side: number) => Taped[] = () => [],
 ): Part {
   const part = new Part();
   const { points, lever: place, angle, tilt = 0, bare } = shape;
@@ -171,6 +183,10 @@ export function createHandlebar(
       ),
     );
     const turns = 21;
+    const clamp = v3(place[0], place[1], side * place[2]);
+    const under = hoses(side);
+    const over = tapeOver(taped, under, distanceTo(taped, clamp));
+    const tapeLength = taped.getLength();
     part.solid(
       sweep(taped, {
         section: (t, theta) => {
@@ -181,32 +197,21 @@ export function createHandlebar(
             shape.radius(t) +
             0.9 * step -
             (0.8 * Math.max(0, step - 0.86)) / 0.14;
-          return [r * Math.cos(theta), r * Math.sin(theta)];
+          const wide = over(t * tapeLength, theta, r);
+          return [wide * Math.cos(theta), wide * Math.sin(theta)];
         },
         segments: 190,
-        radial: 22,
+        radial: under.length ? 48 : 22,
       }),
       m.tape,
     );
     // Finishing tape and end plug
     const start = taped.getPointAt(0);
     const dir = taped.getTangentAt(0);
-    const finish = part.solid(
-      turned(
-        [
-          [0, -BAND],
-          [band - 0.4, -BAND],
-          [band, 0.4 - BAND],
-          [band, 5.6],
-          [band - 0.4, 6],
-          [0, 6],
-        ],
-        { segments: 40 },
-      ),
+    part.solid(
+      finishingTape(start, dir, [-BAND, 6], (theta) => over(0, theta, band)),
       m.black,
     );
-    finish.position.copy(start);
-    finish.quaternion.setFromUnitVectors(LATERAL, dir);
     // As wide as the last turn, which it holds
     const end = shape.radius(1) + 1;
     const plug = part.solid(

@@ -50,10 +50,10 @@ for (const side of [1, -1]) {
 }
 
 /** Of the cap of the reservoir, of which the lever with a cable has none */
-function hasReservoir(o: THREE.Object3D, { brushed }: Materials): boolean {
+function hasReservoir(o: THREE.Object3D, { brakeCap }: Materials): boolean {
   let widest = 0;
   o.traverse((mesh) => {
-    if (!(mesh instanceof THREE.Mesh) || mesh.material !== brushed) return;
+    if (!(mesh instanceof THREE.Mesh) || mesh.material !== brakeCap) return;
     widest = Math.max(widest, mesh.geometry.getAttribute("position").count);
   });
   return widest > 10000;

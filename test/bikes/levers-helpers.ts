@@ -102,6 +102,7 @@ export function onBike(
         build("cables");
         return bike.cables;
       },
+      materials: bike.materials as Materials,
       shapes: levers(bike.cockpit, bike.materials),
       content: bike.cockpit.children[0] as THREE.Object3D,
     };

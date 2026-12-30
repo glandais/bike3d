@@ -39,6 +39,7 @@ export const BAR: BarShape = {
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
     splined([0, 15.9], [0.42, 15.9], [0.85, 13]),
   ],
-  taped: 0.12,
+  /** Far enough from the mount of the computer for the housings */
+  taped: 0.15,
   radius: splined([0, 15.6], [0.4, 15], [1, 15]),
 };

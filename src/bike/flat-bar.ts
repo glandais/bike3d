@@ -152,7 +152,14 @@ export function createFlatBar(
   const length = road ? 95 : 122;
   addGrips(parts, m, center, half, { length, radius: 15.4, rings: 1 });
   if (road) {
-    addLevers(parts, m, center, half, LEVERS, leverKind(road.rimBrakes));
+    const finish = {
+      ...m,
+      leverBody: m.brakeBody,
+      leverBlade: m.brakeBlade,
+      brushed: m.brakeCap,
+    };
+    const kind = leverKind(road.rimBrakes);
+    addLevers(parts, finish, center, half, LEVERS, kind);
     parts.add(...createShifters(m, road.shifters, half));
   }
   const group = new THREE.Group().add(mergeMeshes(parts));

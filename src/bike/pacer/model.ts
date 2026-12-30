@@ -12,7 +12,7 @@ import { at, disc, v3 } from "../shapes.ts";
 import { BADGE, BRAND, TIRES, TUBES } from "../surly/artwork.ts";
 import { addMesh, aligned, curve, lathe, line, sweep } from "../tubes.ts";
 import { LETTERS, NAME } from "./artwork.ts";
-import { createCables, frontWire, rearPort } from "./cables.ts";
+import { EXITS, createCables, frontWire, rearPort } from "./cables.ts";
 import { STEM } from "./cockpit.ts";
 import { FORK, PACER } from "./shape.ts";
 import { POST } from "./parts.ts";
@@ -185,6 +185,7 @@ export const PACER_MODEL: RoadModel = {
         createStemPart(m, g, cockpit, parts.stem, { base: STEM.base }),
       top: at(g.s),
       base: STEM.base,
+      exits: EXITS,
       rimBrakes: true,
     }),
   seatTube: PACER.seatTube.width as number,

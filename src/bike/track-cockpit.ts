@@ -10,7 +10,7 @@ import {
   stemPlace,
 } from "./cockpit-parts.ts";
 import { createFlatBar } from "./flat-bar.ts";
-import { type Held, tapeEnd } from "./housings.ts";
+import { BRAKE, type Held, tapeEnd } from "./housings.ts";
 import { createIntegratedCockpit } from "./integrated.ts";
 import type { Materials } from "./materials.ts";
 import type { HalfBar } from "./metal/bars.ts";
@@ -20,6 +20,9 @@ import { createHandlebar } from "./road/cockpit.ts";
 import { CUSTOM_HOOD } from "./road/hoods.ts";
 import { at } from "./shapes.ts";
 import { mergeMeshes } from "./tubes.ts";
+
+/** Where the housing of a brake leaves the tape, see Exits */
+const EXIT = 1.9;
 
 /** Stem and bar of a track bike, with the levers of its brakes if it has some */
 export function createTrackCockpit(
@@ -56,6 +59,7 @@ export function createTrackCockpit(
           null,
           dropsOf(parts.bar, cockpit),
           brakes ? CUSTOM_HOOD : undefined,
+          () => (brakes ? [{ angle: EXIT, radius: BRAKE }] : []),
         );
   other.position.copy(bar);
   return group.add(other);
@@ -81,6 +85,6 @@ export function trackLevers(
     return { stem, bar: half, outlet, ferrule: true };
   }
   const drops = dropsOf(parts.bar, cockpit);
-  const outlet = (side: number) => tapeEnd(bar, drops, side, 1.9);
+  const outlet = (side: number) => tapeEnd(bar, drops, side, EXIT);
   return { stem, bar: drops.points, outlet, ferrule: false };
 }

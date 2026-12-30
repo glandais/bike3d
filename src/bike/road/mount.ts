@@ -223,7 +223,7 @@ export function mountSolid(center: THREE.Vector3): Solid {
   const on = (x: number, y: number, z = side) => v3(x, y, z).add(center);
   const [inner, outer] = [side - half - 0.6, side + half + 0.6];
   const solids = [
-    column(on(0, 0, inner), on(0, 0, outer), COLLAR.radius + 0.4),
+    column(on(0, 0, inner), on(0, 0, outer), COLLAR.radius + 1),
     column(on(HINGE.x, HINGE.y, inner), on(HINGE.x, HINGE.y, outer), 3),
     // Around its bolt, then along the arm
     rounded([on(18, -4), on(BOLT.x - 1, -4)], 7.5),

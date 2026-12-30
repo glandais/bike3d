@@ -18,6 +18,7 @@ import type { Materials } from "../materials.ts";
 import { fitStem, stemBar } from "../metal/stem.ts";
 import { barOutlets } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
+import type { Exits } from "../road/tape.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, line, mergeMeshes, sweep } from "../tubes.ts";
 import { STEM } from "./cockpit.ts";
@@ -28,6 +29,9 @@ import { TEAMMACHINE } from "./shape.ts";
  * when the head tube is short
  */
 const plateOf = (crown: number) => 92 + 1.1 * Math.max(0, 135 - crown);
+
+/** Where they leave the tape */
+export const EXITS: Exits = { brake: 1.75, shift: 2.25 };
 
 /**
  * They all pass on the left of the head tube: into the fork for the front
@@ -70,7 +74,7 @@ export function createHoses(
   const axis = v3(-0.1, -0.86, 0.5).normalize();
   const place = shoulder.clone().addScaledVector(axis, -7);
   const front: Held = { point: place, direction: axis };
-  const left = outlet(-1, 1.7);
+  const left = outlet(-1, EXITS.brake);
   loom.lay({
     from: left,
     to: front,
@@ -119,7 +123,8 @@ export function createHoses(
   const laid = holes.map(([side, z, radius], i) => {
     const to = hole(z);
     addGrommet(group, m, to, radius);
-    const start = outlet(side, 1.75 + 0.35 * i, radius === SHIFT);
+    const shifter = radius === SHIFT;
+    const start = outlet(side, EXITS[shifter ? "shift" : "brake"], shifter);
     return loom.lay({
       from: start,
       to,

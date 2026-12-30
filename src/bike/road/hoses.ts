@@ -17,9 +17,13 @@ import type { Control } from "../road-model.ts";
 import { at, v3 } from "../shapes.ts";
 import { mergeMeshes } from "../tubes.ts";
 import { COVER } from "./cockpit.ts";
+import type { Exits } from "./tape.ts";
 
 /** Of the bar above the head tube, on the custom bike as it is at first */
 const USUAL_HEIGHT = 29;
+
+/** Where they leave the tape */
+export const COVER_EXITS: Exits = { brake: 1.75, shift: 2.35 };
 
 interface CoverPlace {
   outlets: ReturnType<typeof barOutlets>;
@@ -84,9 +88,9 @@ export function createCoverHoses(
     });
     addGrommet(group, m, to, radius);
   };
-  for (const side of [1, -1]) lay(side, holes.brake, 1.75, BRAKE);
+  for (const side of [1, -1]) lay(side, holes.brake, COVER_EXITS.brake, BRAKE);
   for (const side of shifted(control, single))
-    lay(side, holes.shift, 2.35, SHIFT);
+    lay(side, holes.shift, COVER_EXITS.shift, SHIFT);
   return mergeMeshes(group);
 }
 

@@ -108,7 +108,7 @@ const WIDTHS = cockpitLimits("road", "custom", { kind: "flat" }).barWidth;
 const gps = { createMesh: () => new THREE.Object3D() } as unknown as GpsScreen;
 const PLASTIC: Record<Shifters["kind"], THREE.Material[]> = {
   trigger: [m.shifter],
-  switch: [m.switchShell, m.molded],
+  switch: [m.switchShell],
   pod: [m.pod],
 };
 
@@ -121,8 +121,7 @@ for (const barWidth of [WIDTHS[0], FLAT_SIZES.barWidth, WIDTHS[1]]) {
     const road = { gps, shifters: { kind, left: 1, right: 11 }, rimBrakes };
     const flat = createFlatBar(m, { ...FLAT_SIZES, barWidth }, { road });
     test(`the fingers are on the levers, ${kind}, ${barWidth} mm`, () => {
-      const material = rimBrakes ? m.leverBlade : m.black;
-      const blade = withMaterials(flat, [material]);
+      const blade = withMaterials(flat, [m.brakeBlade]);
       const reach = reachAt(blade, half, 36, INDEX);
       assert.ok(reach > 60 && reach <= 90, `index ${reach}`);
       if (!rimBrakes) return;

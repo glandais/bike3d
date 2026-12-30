@@ -71,6 +71,21 @@ diffuseColor.rgb *= mix(0.55, 2.6, chipShine * chipShine);`,
   return material;
 }
 
+/**
+ * The brake levers and the shifters of a flat bar all have it: satin black,
+ * with a fine grain
+ */
+const control = () =>
+  uneven(
+    new THREE.MeshPhysicalMaterial({
+      color: "#1c1d1f",
+      roughness: 0.5,
+      metalness: 0.3,
+    }),
+    0.3,
+    28,
+  );
+
 /** Shared by all the parts, never disposed */
 export function createMaterials() {
   return {
@@ -114,12 +129,14 @@ export function createMaterials() {
     rotor: turnedMetal("#b4b6b8", 0.3, 0.7),
     /** Glass filled plastic of the housings */
     molded: uneven(standard("#1f2022", 0.58, 0), 0.35, 14),
-    /** Matt plastic of the shifters, slightly brown */
-    shifter: standard("#23211e", 0.66, 0),
-    /** Fine grain of the wireless pod, almost black */
-    pod: uneven(standard("#1b1c20", 0.62, 0), 0.3, 24),
-    /** Painted metal of the switch of the flat bars, with small sparkles */
-    switchShell: uneven(standard("#2c2d2f", 0.5, 0.4), 0.3, 40),
+    /** Shifters of the flat bars: with a cable, wireless, and with a wire */
+    shifter: control(),
+    pod: control(),
+    switchShell: control(),
+    /** Brake levers beside them, with their caps and their blades */
+    brakeBody: control(),
+    brakeCap: control(),
+    brakeBlade: control(),
     /** Friction material of the brakes */
     pad: standard("#5a5148", 0.9, 0.2),
     spoke: standard("#55585c", 0.35),
@@ -149,7 +166,7 @@ export function createMaterials() {
       clearcoat: 0.5,
       clearcoatRoughness: 0.22,
     }),
-    // Brake levers of the flat bars: pearl paint, and its shinier blade
+    // Brake levers of the track bikes: pearl paint, and its shinier blade
     leverBody: new THREE.MeshPhysicalMaterial({
       color: "#1d2121",
       metalness: 0.6,

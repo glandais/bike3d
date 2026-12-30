@@ -2,14 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { GROUPSETS } from "../../src/groupsets.ts";
-import {
-  BIKES,
-  colorOf,
-  m,
-  onBike,
-  shifters,
-  testLevers,
-} from "./levers-helpers.ts";
+import { BIKES, onBike, shifters, testLevers } from "./levers-helpers.ts";
 
 /** Material which only one kind has */
 const KINDS = {
@@ -21,13 +14,13 @@ const KINDS = {
 test("a flat bar has a shifter for each derailleur, of the right kind", () => {
   const choose = onBike(BIKES[0], "flat");
   for (const { id } of GROUPSETS) {
-    const { content } = choose(id);
+    const { content, materials } = choose(id);
     const { kind, sides } = shifters(id);
     for (const [name, material] of Object.entries(KINDS)) {
-      const color = `#${m[material].color.getHexString()}`;
       const found = new Set<number>();
       content.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || colorOf(o) !== color) return;
+        if (!(o instanceof THREE.Mesh)) return;
+        if (o.material !== materials[material]) return;
         o.updateWorldMatrix(true, false);
         const position = o.geometry.getAttribute("position");
         const p = new THREE.Vector3();

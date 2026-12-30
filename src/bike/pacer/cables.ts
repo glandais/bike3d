@@ -10,6 +10,7 @@ import { barOutlets, shifted } from "../road-cockpit.ts";
 import type { Control } from "../road-model.ts";
 import type { Tube } from "../road/blend.ts";
 import type { Port } from "../road/derailleurs.ts";
+import type { Exits } from "../road/tape.ts";
 import { ROAD_BRAKE_RIM } from "../road/wheel.ts";
 import { at, v3 } from "../shapes.ts";
 import { addMesh, curve, line, mergeMeshes, sweep } from "../tubes.ts";
@@ -87,6 +88,9 @@ const AROUND = 23.5;
 export const frontWire = ({ seatAxis: { x, y } }: BikeGeometry) =>
   v3(-y * AROUND, x * AROUND, 5);
 
+/** Where the housings leave the tape */
+export const EXITS: Exits = { brake: 1.9, shift: 1.1 };
+
 /** Brakes and derailleurs, whose cables are outside of the frame */
 export function createCables(
   m: Materials,
@@ -144,7 +148,7 @@ export function createCables(
   );
 
   // Front brake: behind the other ones, from the left lever
-  const left = outlet(-1, 1.9);
+  const left = outlet(-1, EXITS.brake);
   loom.lay({
     from: left,
     to: { point: front.cable, direction: front.entry.clone().negate() },
@@ -177,7 +181,7 @@ export function createCables(
       m.rubber,
     );
   }
-  const right = outlet(1, 1.9);
+  const right = outlet(1, EXITS.brake);
   loom.lay({
     from: right,
     to: {
@@ -218,7 +222,7 @@ export function createCables(
     const dir = heading(down, stop);
     const outer = side > 0 ? 0 : 9;
     addAdjuster(group, m, down, stop, angle);
-    const start = outlet(side, 1.1, true);
+    const start = outlet(side, EXITS.shift, true);
     loom.lay({
       from: start,
       to: {

@@ -13,6 +13,7 @@ import {
 import { brand } from "../langster/artwork.ts";
 import type { RoadModel } from "../road-model.ts";
 import {
+  STEM_EXITS,
   barOutlets,
   createRoadCockpit,
   createStemHoses,
@@ -157,6 +158,7 @@ export const TARMAC_MODEL: RoadModel = {
       }),
       top: at(headTubeTop(g)),
       base: 10,
+      exits: STEM_EXITS,
       cover: () => createStemBase(m, g, stem),
     });
   },

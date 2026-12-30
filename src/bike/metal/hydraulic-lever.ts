@@ -580,7 +580,7 @@ const NAME: Drawing = {
   name: "hydraulic lever name",
   aspect: 4.4,
   draw: (ctx, w, h) => {
-    ctx.fillStyle = "#131415";
+    ctx.fillStyle = "#c9cbcd";
     ctx.font = `900 ${0.98 * h}px Arial, Helvetica, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -609,7 +609,7 @@ function createLever(m: Materials, side: number): THREE.Group {
     add(sculpt(boss, [-5, 32, -6, 7, 45, 15], 0.7), m.leverBody);
   put(sculpt(cap, [-6, -8, 7, 63, 9, 33], 0.55), RESERVOIR, m.brushed);
   add(sculpt(clamp, [-11, -16, -24, 11, 10, 22], 0.7), m.leverBody);
-  add(sculpt(lever, [-14, 30, -4, 69, 79, 13], 0.65), m.black);
+  add(sculpt(lever, [-14, 30, -4, 69, 79, 13], 0.65), m.leverBlade);
   add(
     sculpt(slab(CAM, 0.6, 8.3, 0.9), [-11, 21, -1, 13, 52, 10], 0.7),
     m.leverBody,

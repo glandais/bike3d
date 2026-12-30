@@ -39,7 +39,7 @@ import {
 import { caliperOf } from "./road/calipers.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
 import { controlsOf } from "./road/hoods.ts";
-import { createRoadHoses } from "./road/hoses.ts";
+import { COVER_EXITS, createRoadHoses } from "./road/hoses.ts";
 import { FrontDerailleurView, RearDerailleurView } from "./road/derailleurs.ts";
 import {
   createCassette,
@@ -732,6 +732,7 @@ export class Bike extends THREE.Group {
       },
       top: at(headTubeTop(g)),
       base: COVER,
+      exits: COVER_EXITS,
       cover: () => createHeadsetCover(m, g, cockpit),
     });
   }

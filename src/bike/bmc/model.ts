@@ -7,7 +7,7 @@ import { at, turned, v3 } from "../shapes.ts";
 import { aligned } from "../tubes.ts";
 import { BAND, BRAND, LINE } from "./artwork.ts";
 import { STEM } from "./cockpit.ts";
-import { createHoses } from "./hoses.ts";
+import { EXITS, createHoses } from "./hoses.ts";
 import { TEAMMACHINE } from "./shape.ts";
 
 /** BMC Teammachine SLR of 2023, cream with black markings */
@@ -70,6 +70,7 @@ export const TEAMMACHINE_MODEL: RoadModel = {
         createStemPart(m, g, cockpit, parts.stem, { base: STEM.base }),
       top: at(headTubeTop(g)),
       base: STEM.base,
+      exits: EXITS,
     }),
   braze: true,
   cables: createHoses,

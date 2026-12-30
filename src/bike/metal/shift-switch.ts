@@ -406,8 +406,8 @@ export function createSwitch(m: Materials, side: number): THREE.Group {
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material) =>
     addMesh(parts, geometry, material);
   add(sculpt(shell, [-31, -16, -22, 17, 45, 16], 0.5), m.switchShell);
-  add(sculpt(electronics, [-32, 4, -33, -10, 38, -19], 0.5), m.molded);
-  add(sculpt(arms, [-12, 4, -43, 27, 57, -19], 0.55), m.molded);
+  add(sculpt(electronics, [-32, 4, -33, -10, 38, -19], 0.5), m.switchShell);
+  add(sculpt(arms, [-12, 4, -43, 27, 57, -19], 0.55), m.switchShell);
   // End of the wire
   add(
     sculpt(
@@ -447,7 +447,7 @@ export function createSwitch(m: Materials, side: number): THREE.Group {
       ),
       material,
     );
-  socket(4.2, 3, 1.9, v3(CAP.x, CAP.y, -12.6), up, m.molded);
+  socket(4.2, 3, 1.9, v3(CAP.x, CAP.y, -12.6), up, m.switchShell);
   addScrew(parts, m, v3(SCREW.x, SCREW.y, -13.4), up, 1.9);
 
   // Bolt of the clamp, from behind
@@ -467,7 +467,7 @@ export function createSwitch(m: Materials, side: number): THREE.Group {
     const pivot = PIVOT.clone().add(move);
     add(
       paddles.clone().translate(pivot.x, pivot.y, pivot.z) as typeof paddles,
-      m.molded,
+      m.switchShell,
     );
     add(
       sculpt(
@@ -475,7 +475,7 @@ export function createSwitch(m: Materials, side: number): THREE.Group {
         [-4, -4, -20, 4, 4, 1],
         0.4,
       ).translate(pivot.x, pivot.y, pivot.z),
-      m.molded,
+      m.switchShell,
     );
     // Clip which holds it below
     add(
