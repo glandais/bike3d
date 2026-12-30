@@ -54,7 +54,7 @@ with its settings, while the camera goes closer to it.
   derailleur, freewheel; tension of both runs
 - Shifts simulated link by link: the derailleurs push the chain sideways, and it
   climbs or falls where the teeth match, without going through the others
-- GPS computer on the handlebar with the speed, the cadence, the distance and
+- GPS computer on the handlebar, after the Garmin Edge 520, with the speed, the cadence, the distance and
   the power of the legs, without wind
 - Rear derailleurs shaped after the real ones, with their cable, wire or battery
 

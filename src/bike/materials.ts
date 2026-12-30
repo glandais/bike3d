@@ -133,6 +133,9 @@ export function createMaterials() {
     hood: uneven(standard("#1d1d1f", 0.74, 0), 0.35, 16),
     skinwall: standard("#b98a55", 0.8, 0),
     screen: standard("#23282b", 0.12, 0),
+    /** Black glass around the screen, and the white case of the computer */
+    glass: standard("#08090a", 0.1, 0),
+    computer: standard("#e4e5e4", 0.42, 0),
     // Aluminium polished like a mirror, brighter than white in the dim studio
     silver: standard(new THREE.Color("#d4d6d8").multiplyScalar(1.15), 0.2),
     /** Thin lines painted around the lugs of the steel frame */

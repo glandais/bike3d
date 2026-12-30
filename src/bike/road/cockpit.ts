@@ -20,6 +20,7 @@ import {
   hollowBlade,
 } from "./blade.ts";
 import { common } from "./forging.ts";
+import { createEdge } from "./edge.ts";
 import type { GpsScreen } from "./gps-screen.ts";
 import {
   barrel,
@@ -768,9 +769,9 @@ export function addComputer(
     sweep(
       curveThrough([
         v3(14, 8, 32),
-        v3(34, 15, 30),
-        v3(48, 17, 12),
-        v3(52, 17, 0),
+        v3(34, 14.4, 30),
+        v3(48, 16.2, 12),
+        v3(52, 16.2, 0),
       ]),
       {
         side: v3(0, 1, 0),
@@ -781,24 +782,24 @@ export function addComputer(
     ),
     m.black,
   );
+  // The computer turns by a quarter in it
   const base = part.solid(
     turned([
       [0, 0],
-      [15, 0],
-      [15, 5],
+      [15.6, 0],
+      [16.4, 0.8],
+      [16.4, 4.6],
+      [16, 5],
       [0, 5],
     ]),
     m.black,
   );
   base.position.set(56, 14.5, 0);
   base.rotation.x = -Math.PI / 2;
-  const body = new RoundedBoxGeometry(86, 15, 50, 4, 5);
-  body.translate(60, 27, 0);
-  part.solid(body, m.rubber);
-  const screen = new RoundedBoxGeometry(66, 1.2, 42, 2, 0.6);
-  screen.translate(64, 34.4, 0);
-  part.solid(screen, m.screen);
-  part.add(gps.createMesh(64, 35.12));
+  const edge = createEdge(m, gps);
+  // Its round base is inside of the mount
+  edge.position.set(56, 17.2, 0);
+  part.add(edge);
 }
 
 /** Center of the stem clamp; base: where the spacers start on this frame */
