@@ -19,10 +19,10 @@ export const UNIT = (REFERENCE / TALL) as number;
 /** Longer arms, in dm: the ones of BODY */
 const SIZES = { scale_uparms: 0.22, scale_lowarms: -0.05 };
 /**
- * How round the back is: turn of each vertebra of the model, from the pelvis to
- * the chest, rad
+ * The low back is almost flat, with the pelvis tipped forwards, and the chest is
+ * a bit round: turn of each vertebra of the model, from the pelvis up, rad
  */
-const ROUND = [0.1, 0.3, 0.55, 0.1];
+const ROUND = [-0.3, 0.1, 0.7, 0.05];
 const BENT = ROUND.reduce((sum, turn) => sum + turn);
 /** Most which a bent spine gets longer, to keep the shoulders in place, dm */
 const LONGER = 0.8;
@@ -63,10 +63,12 @@ const LEG = {
     "transversetarsal",
     "ball",
   ]),
-  usual: [0, 0, -1.2, 1.2, 0, 0, 0],
+  usual: [0, 0, -1.6, 1.2, 0, 0, 0],
 };
 /** How far an arm goes up in front of a round back; the model has 2, rad */
 const RAISE = 2.5;
+/** How far a thigh goes up to a pelvis tipped forwards; the model has 2.5 */
+const FOLD = 3.1;
 /** From the ankle to the ball of the foot, forwards, cm */
 const FOOT = 13.7;
 const FINGERS = ["index", "middle", "ring", "pinky"];
@@ -109,6 +111,7 @@ export class Mover {
     });
     for (const s of ["r", "l"]) {
       rig.data.limits[2 * rig.param[`${s}_uparm_rz`] + 1] = RAISE;
+      rig.data.limits[2 * rig.param[`${s}_upleg_rz`]] = -FOLD;
     }
     for (const [name, size] of Object.entries(SIZES)) this.put(name, size);
     rig.update();

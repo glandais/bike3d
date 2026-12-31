@@ -266,7 +266,7 @@ test("the body goes where the position wants it, and no joint is forced", () => 
     rig.data.params.forEach((name, i) => {
       // The model lets the back and the neck bend less than real riders do
       const [min, max] = /^spine\d_rz_flexible$/.test(name)
-        ? [0, 0.6]
+        ? [-0.31, 0.71]
         : ({ neck_bend: [-0.8, 0.5], head_bend: [-0.55, 0.4] }[name] ??
           rig.data.limits.subarray(2 * i, 2 * i + 2));
       const v = rig.values[i];
@@ -414,6 +414,8 @@ test("both feet follow the pedals over a whole turn", () => {
         near(ankle.distanceTo(leg.ankle), 0, 4, `${text}, ankle ${i}`);
         const knee = model.mover.joint(`${name}_lowleg`);
         near(knee.distanceTo(leg.knee), 0, 25, `${text}, knee ${i}`);
+        // The hips let the thighs go straight up
+        near(knee.z, leg.knee.z, 10, `${text}, knee aside ${i}`);
       }
     }
   });
