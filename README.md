@@ -226,9 +226,10 @@ in mm. Only the body of the rider is a model, see [credits](#credits).
   `metal/` and `carbon/` have what they share
 - `sculpt.ts` makes the forged and moulded parts from distance fields, and
   `stand-ins.ts` the lighter meshes which are drawn instead of the parts
-- `rider/`: position (`pose.ts`), hands on each bar (`grips.ts`), helmet
-  (`helmet.ts`), whose straps lie on the skin (`skull.ts`), glasses (`gear.ts`),
-  and shoes (`shoes.ts`), cut in layers by `peel.ts`
+- `rider/`: position (`pose.ts`), palms on each bar (`grips.ts`), on which the
+  fingers then close (`mhr/fingers.ts`), helmet (`helmet.ts`), whose straps lie on
+  the skin (`skull.ts`), glasses (`gear.ts`), and shoes (`shoes.ts`), cut in layers
+  by `peel.ts`
 - `rider/mhr/`: the body: its skeleton, the inverse kinematics which put it on the
   bike, and its skin. `node tools/rider/bake.ts <folder of humanLab>` makes its
   file from the ones of Human Lab, and cuts the clothes in the skin
