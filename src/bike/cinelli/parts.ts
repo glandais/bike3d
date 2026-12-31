@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { COCKPITS, type Cockpit } from "../../cockpit.ts";
 import { barFit } from "../bar-fit.ts";
 import type { Materials } from "../materials.ts";
-import { addBar, addTape, printTape } from "../metal/bars.ts";
+import { CLAMP_RADIUS, addBar, addTape, printTape } from "../metal/bars.ts";
 import { mergeMeshes } from "../tubes.ts";
 import type { HalfBar } from "../metal/bars.ts";
 import type { PostShape, SaddleShape } from "../metal/seat.ts";
+import { type HalfTube, thinner } from "../rider/bar-place.ts";
 import { type StemShape, tapered } from "../metal/stem.ts";
 import { v3 } from "../shapes.ts";
 import { SMALL_BRAND, WHITE_EMBLEM } from "./artwork.ts";
@@ -117,7 +118,7 @@ export function addDrops(
   m: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-): HalfBar {
+): HalfTube {
   const { usual } = COCKPITS["tipo-pista"];
   const half = BAR.map(barFit(BAR, usual, cockpit));
   const parts = new THREE.Group();
@@ -142,5 +143,10 @@ export function addDrops(
     height: 8,
     pitch: 23,
   });
-  return half;
+  const girth = thinner(
+    CLAMP_RADIUS,
+    [11.9, 40, 88],
+    [TAPE + 0.4, () => TAPED],
+  );
+  return { half, girth };
 }

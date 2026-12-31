@@ -46,7 +46,7 @@ export class RiderModel {
   /** What it sits on, and where its rails are */
   seat: { shape: Seat; at: THREE.Vector3 } | null = null;
   private readonly meta: Meta;
-  private readonly arrays: Arrays;
+  readonly arrays: Arrays;
   /** At rest, cm */
   private readonly rest: Float32Array;
   /** Faces of the moving vertices, in the index */

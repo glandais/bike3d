@@ -1,7 +1,8 @@
 import type * as THREE from "three";
 import type { Materials } from "../materials.ts";
-import { type HalfBar, addBar, addGrips } from "../metal/bars.ts";
+import { CLAMP_RADIUS, type HalfBar, addBar, addGrips } from "../metal/bars.ts";
 import type { LeverShape } from "../metal/brakes.ts";
+import { thinner } from "../rider/bar-place.ts";
 import type { PostShape, SaddleShape } from "../metal/seat.ts";
 import { type StemShape, tapered } from "../metal/stem.ts";
 import { v3 } from "../shapes.ts";
@@ -89,6 +90,13 @@ export const BAR: HalfBar = [
 ];
 
 export const LEVERS: LeverShape = { end: 135, drop: 42 };
+
+/** Half sizes of the bar, then of its grips */
+export const GIRTH = thinner(
+  CLAMP_RADIUS,
+  [11.1, 46, 90],
+  [15.6, (length) => length - 122],
+);
 
 /** Its bare bar and its grips; the levers are put by the bike */
 export function addFlat(

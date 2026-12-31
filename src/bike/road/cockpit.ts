@@ -17,6 +17,7 @@ import {
   type Blade,
   type Ray,
   type Station,
+  bladeSolid,
   etched,
   hollowBlade,
 } from "./blade.ts";
@@ -240,8 +241,21 @@ export function createHandlebar(
     part.add(lever);
   }
   if (gps) addComputer(part, m, gps, !shape.slim);
-  const lever = hood && { hood, bar: shape };
-  part.add(new BarPlace({ half: points, radius: shape.radius(0.5), lever }));
+  let solids: [Solid, Solid] | undefined;
+  const lever = hood && {
+    hood,
+    bar: shape,
+    solids: () => (solids ??= leverSolids(hood, shape)),
+  };
+  const girth = (at: number, length: number): [number, number] => {
+    const t = at / length;
+    if (t < from) return [0, 1].map((k) => bare[k](t / (from + 0.02))) as Pair;
+    // The edges of its turns
+    const r = shape.radius((t - from) / (1 - from)) + 0.7;
+    return [r, r];
+  };
+  const radius = shape.radius(0.5);
+  part.add(new BarPlace({ half: points, radius, girth, lever }));
   return part;
 }
 
@@ -444,14 +458,15 @@ function outlineOf(outline: Pair[], lever: HoodShape["lever"]): Pair[] {
   ];
 }
 
-function leverShapes(shape: HoodShape, bar: BarShape) {
+/** The rubber, with what it covers */
+function hoodSolid(shape: HoodShape, bar: BarShape): Solid {
   const { width: hoodWidth, lean: hoodLean, ribs: grooves, lever } = shape;
   const { edge: radius = () => 11 } = shape;
   const outline = polygonField(outlineOf(seated(shape, bar), lever));
   // Seen from the side, which is asked again by the next cells across
   let [lastX, lastY] = [NaN, NaN];
   let [edge, d, lean, width, rib] = [0, 0, 0, 0, 0];
-  const hood: Solid = (x, y, across) => {
+  return (x, y, across) => {
     if (x !== lastX || y !== lastY) {
       [lastX, lastY] = [x, y];
       edge = radius(x, y);
@@ -464,6 +479,56 @@ function leverShapes(shape: HoodShape, bar: BarShape) {
     // Ribs on both sides of the grip
     return corner(d, h) - edge + (h > edge * 0.6 ? rib : 0);
   };
+}
+
+/**
+ * What a hand touches on a right lever, in its axes, without its details: the
+ * hood, then the blade with its paddles
+ */
+function leverSolids(shape: HoodShape, bar: BarShape): [Solid, Solid] {
+  const { pivot, lever } = shape;
+  const hood = hoodSolid(shape, bar);
+  const { closer } = leverReach(shape, bar);
+  const [sin, cos] = [Math.sin(closer), Math.cos(closer)];
+  const blade = bladeSolid(
+    "pieces" in lever ? lever.blade.stations : plainStations(lever.blade),
+  );
+  const plates =
+    "pieces" in lever
+      ? lever.paddles.map(({ outline, outer, thickness }): Solid => {
+          const flat = slab(polygonField(outline), -thickness, 0, 0.1);
+          return (x, y, z) => flat(x, y, z - outer(x, y));
+        })
+      : [slab(polygonField(lever.buttons), -1, 8, 0.1)];
+  const moving: Solid = (x, y, z) => {
+    // It was turned around its pivot
+    const [dx, dy] = [x - pivot[0], y - pivot[1]];
+    const u = pivot[0] + dx * cos - dy * sin;
+    const v = pivot[1] + dx * sin + dy * cos;
+    let least = blade(u, v, z);
+    for (const plate of plates) least = Math.min(least, plate(u, v, z));
+    return least;
+  };
+  return [hood, moving];
+}
+
+/** A plain blade as the sections of a hollow one */
+const plainStations = (
+  blade: PlainLever["blade"],
+): Pick<Station, "front" | "back" | "across">[] =>
+  blade.map(([x, y, z], i) => {
+    const t = i / (blade.length - 1);
+    const [half, deep] = [11 - 4 * t, 7 - 2.5 * t];
+    return {
+      front: [x + deep, y],
+      back: [x - deep, y],
+      across: [z - half, z + half],
+    };
+  });
+
+function leverShapes(shape: HoodShape, bar: BarShape) {
+  const { lever } = shape;
+  const hood = hoodSolid(shape, bar);
   const bracket = polygonField(shape.bracket);
   const [x0, y0, x1, y1] = around(shape.outline, 5);
   const bounds = [x0, y0, -26, x1, y1, 26] as const;

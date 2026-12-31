@@ -4,7 +4,7 @@ import { type BikeGeometry, deg2rad, headTubeTop } from "../../geometry.ts";
 import { barFit } from "../bar-fit.ts";
 import { createFlatBar } from "../flat-bar.ts";
 import type { Materials } from "../materials.ts";
-import { BarPlace } from "../rider/bar-place.ts";
+import { BarPlace, thinner } from "../rider/bar-place.ts";
 import {
   barrel,
   box,
@@ -205,6 +205,11 @@ export function createQuillCockpit(
       chrome,
     );
   }
-  const place = new BarPlace({ half: drops, radius: 14.2 }, bar);
+  const girth = thinner(
+    BAR_RADIUS,
+    [12.2, 57, 58],
+    [15, (length) => 0.322 * length],
+  );
+  const place = new BarPlace({ half: drops, radius: 14.2, girth }, bar);
   return new THREE.Group().add(mergeMeshes(frame), place);
 }

@@ -36,7 +36,7 @@ const ROUNDS = 5;
 
 export function reachBar(reach: Reach): Reached {
   const { holds, center, hands, lean, hip, scale } = reach;
-  const gripFor = gripOf(holds, hands);
+  const gripFor = gripOf(holds, hands, scale);
   const settle = (out: number): Reached => {
     let forearm = v3(1, -0.4).normalize();
     for (let round = 1; ; round++) {
@@ -49,14 +49,20 @@ export function reachBar(reach: Reach): Reached {
       if (round < ROUNDS) continue;
       // The fists of forearms which lie on the bar go with them
       const by = pose.wrist.clone().sub(grip.wrist);
+      const at = v3();
       const move = (p: THREE.Vector3) => p.clone().add(by);
       return {
         pose,
         grip: {
           wrist: pose.wrist,
-          fingers: grip.fingers.map((path) => path.map(move)),
-          thumb: grip.thumb.map(move),
-          clear: grip.clear && ((p) => move(grip.clear!(p.clone().sub(by)))),
+          knuckles: grip.knuckles.map(move),
+          thumb: move(grip.thumb),
+          palm: grip.palm.clone().translate(by),
+          fingers: grip.fingers.map(({ on, curled }) => ({
+            on: (p) => on(at.copy(p).sub(by)),
+            curled,
+          })),
+          under: (p) => grip.under(at.copy(p).sub(by)),
         },
       };
     }

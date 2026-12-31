@@ -3,14 +3,14 @@ import { type BarSizes, FLAT_SIZES } from "../cockpit.ts";
 import { barFit } from "./bar-fit.ts";
 import type { Held } from "./housings.ts";
 import type { Materials } from "./materials.ts";
-import { type HalfBar, addBar, addGrips } from "./metal/bars.ts";
+import { CLAMP_RADIUS, type HalfBar, addBar, addGrips } from "./metal/bars.ts";
 import {
   type LeverShape,
   addLevers,
   leverCable,
   leverFrame,
 } from "./metal/brakes.ts";
-import { BarPlace } from "./rider/bar-place.ts";
+import { BarPlace, thinner } from "./rider/bar-place.ts";
 import type { GpsScreen } from "./road/gps-screen.ts";
 import type { Shifters } from "./road/hoods.ts";
 import { addComputer } from "./road/mount.ts";
@@ -181,7 +181,12 @@ export function createFlatBar(
     addLevers(parts, finish, center, half, levers, kind);
     parts.add(...createShifters(m, road.shifters, half));
   }
-  const place = new BarPlace({ half, radius: 15.4, flat: true });
+  const girth = thinner(
+    clamp ?? CLAMP_RADIUS,
+    [11.1, 46, 100],
+    [15.4, (whole) => whole - length],
+  );
+  const place = new BarPlace({ half, radius: 15.4, girth, flat: true });
   const group = new THREE.Group().add(mergeMeshes(parts), place);
   if (road) {
     const computer = new Part();

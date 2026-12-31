@@ -38,6 +38,40 @@ export interface Blade {
   length: number;
 }
 
+/** Between the stations of a blade, as if it was full */
+export function bladeSolid(
+  stations: Pick<Station, "front" | "back" | "across">[],
+): Solid {
+  const all = stations.map(({ front, back, across }) => {
+    const deep = Math.hypot(front[0] - back[0], front[1] - back[1]);
+    return {
+      x: (front[0] + back[0]) / 2,
+      y: (front[1] + back[1]) / 2,
+      z: (across[0] + across[1]) / 2,
+      deep: deep / 2,
+      half: (across[1] - across[0]) / 2,
+    };
+  });
+  return (x, y, z) => {
+    let least = Infinity;
+    for (let i = 1; i < all.length; i++) {
+      const [a, b] = [all[i - 1], all[i]];
+      const [ex, ey] = [b.x - a.x, b.y - a.y];
+      const long = Math.hypot(ex, ey);
+      const [dx, dy] = [x - a.x, y - a.y];
+      const s = (dx * ex + dy * ey) / long;
+      const t = Math.min(Math.max(s / long, 0), 1);
+      const mix = (key: keyof typeof a) => a[key] + t * (b[key] - a[key]);
+      const along = Math.max(-s, s - long, 0);
+      const across = Math.abs(dx * ey - dy * ex) / long - mix("deep");
+      const wide = Math.abs(z - mix("z")) - mix("half");
+      const outside = Math.hypot(along, Math.max(across, 0), Math.max(wide, 0));
+      least = Math.min(least, outside || Math.max(across, wide));
+    }
+    return least;
+  };
+}
+
 /** Blade through its stations; ends: length of its rounded top and tip */
 export function hollowBlade(
   stations: Station[],

@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { COCKPITS, type Cockpit } from "../../cockpit.ts";
 import { barFit } from "../bar-fit.ts";
 import type { Materials } from "../materials.ts";
-import { addBar, addTape } from "../metal/bars.ts";
+import { CLAMP_RADIUS, addBar, addTape } from "../metal/bars.ts";
 import { mergeMeshes } from "../tubes.ts";
 import type { HalfBar } from "../metal/bars.ts";
 import type { PostShape, SaddleShape } from "../metal/seat.ts";
+import { type HalfTube, thinner } from "../rider/bar-place.ts";
 import { type StemShape, tapered } from "../metal/stem.ts";
 
 export const POST: PostShape = {
@@ -104,7 +105,7 @@ export function addDrops(
   m: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-): HalfBar {
+): HalfTube {
   const half = BAR.map(barFit(BAR, USUAL, cockpit));
   const parts = new THREE.Group();
   addBar(parts, m, bar, {
@@ -113,13 +114,14 @@ export function addDrops(
     taper: [42, 90],
     bare: "crank",
   });
+  // On the drops only
+  const taped =
+    356 +
+    (cockpit.barWidth - USUAL.barWidth) / 2 +
+    cockpit.barReach -
+    USUAL.barReach;
   addTape(parts, m, bar, half, {
-    // On the drops only
-    from:
-      356 +
-      (cockpit.barWidth - USUAL.barWidth) / 2 +
-      cockpit.barReach -
-      USUAL.barReach,
+    from: taped,
     radius: 13.6,
     turns: 13,
     relief: 0.4,
@@ -127,5 +129,6 @@ export function addDrops(
     plug: "whiteTape",
   });
   group.add(mergeMeshes(parts));
-  return half;
+  const girth = thinner(CLAMP_RADIUS, [11.9, 42, 90], [13.9, () => taped]);
+  return { half, girth };
 }

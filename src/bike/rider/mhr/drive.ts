@@ -3,6 +3,7 @@ import { v3 } from "../../shapes.ts";
 import type { Grip } from "../grips.ts";
 import { type Leg, REFERENCE, type UpperBody } from "../pose.ts";
 import { Chain, type Goal } from "./chain.ts";
+import { Fingers } from "./fingers.ts";
 import type { Rig } from "./rig.ts";
 
 /*
@@ -68,15 +69,9 @@ const LEG = {
 const RAISE = 2.5;
 /** From the ankle to the ball of the foot, forwards, cm */
 const FOOT = 13.7;
-/** Spread of a finger, then its three bends, when it holds something */
-const CURL = [0, 0.7, 0.9, 0.5];
-const THUMB = [0, 0, 0, 0.1, 0.2, 0.2];
 const FINGERS = ["index", "middle", "ring", "pinky"];
 
 const side = (names: string[], of: "r" | "l") => names.map((n) => `${of}_${n}`);
-
-/** A joint, and where it should be */
-type Aim = [joint: string, at: THREE.Vector3];
 
 export class Mover {
   readonly rig: Rig;
@@ -84,8 +79,7 @@ export class Mover {
   unit = UNIT;
   private readonly trunk: Chain;
   private readonly arm: Chain;
-  private readonly fingers: Chain[];
-  private readonly thumb: Chain;
+  private readonly fingers: Fingers;
   private readonly legs: [Chain, Chain];
   /** Parameters of the right side, each with the same one of the left side */
   private readonly pairs: [number, number][];
@@ -101,22 +95,7 @@ export class Mover {
       ]),
     );
     this.arm = new Chain(rig, side(ARM.params, "r"), side(ARM.joints, "r"));
-    this.fingers = FINGERS.map((name) => {
-      const joints = ["1", "2", "3", "_null"].map((n) => name + n);
-      const params = ["1_ry", "1_rz", "2_rz", "3_rz"].map((n) => name + n);
-      return new Chain(rig, side(params, "r"), side(joints, "r"));
-    });
-    this.thumb = new Chain(
-      rig,
-      side(
-        ["thumb0_ry", "thumb0_rz", "thumb1_ry", "thumb1_rz"].concat([
-          "thumb2_rz",
-          "thumb3_rz",
-        ]),
-        "r",
-      ),
-      side(["thumb0", "thumb1", "thumb2", "thumb3", "thumb_null"], "r"),
-    );
+    this.fingers = new Fingers(rig, (name) => this.joint(name));
     const leg = (of: "r" | "l") =>
       new Chain(rig, side(LEG.params, of), side(LEG.joints, of));
     this.legs = [leg("r"), leg("l")];
@@ -171,31 +150,6 @@ export class Mover {
     return { joint: this.rig.joint[name], at: this.at(p), weight };
   }
 
-  /** A finger on the bar; its bones aim further from it if they go through it */
-  private close(
-    chain: Chain,
-    aims: Aim[],
-    usual: number[],
-    { clear }: Grip,
-  ): void {
-    for (let turn = 0; ; turn++) {
-      chain.solve(
-        aims.map(([name, p]) => this.goal(name, p, 1)),
-        usual,
-      );
-      if (!clear || turn === 10) return;
-      let inside = false;
-      for (const [name, aim] of aims) {
-        const p = this.joint(name);
-        const by = clear(p).sub(p);
-        if (by.length() < 1) continue;
-        inside = true;
-        aim.addScaledVector(by, 0.8);
-      }
-      if (!inside) return;
-    }
-  }
-
   /** Makes the bent back as long as wanted, from the hips to the shoulders, mm */
   private lengthen(wanted: number): void {
     const { rig } = this;
@@ -239,11 +193,10 @@ export class Mover {
     this.put("neck_bend", -RAISED[0] * share);
     this.put("head_bend", -RAISED[1] * share);
 
-    const { fingers, thumb } = grip;
     const holding = [
       goal("r_wrist", pose.wrist, 3),
       goal("r_lowarm", pose.elbow, 0.5),
-      ...FINGERS.map((name, i) => goal(`r_${name}1`, fingers[i][0], 1)),
+      ...FINGERS.map((name, i) => goal(`r_${name}1`, grip.knuckles[i], 1)),
     ];
     const from = (start: Record<string, number>) => {
       this.arm.params.forEach((p, i) =>
@@ -259,34 +212,7 @@ export class Mover {
       }));
       left = from(tried.sort((a, b) => a.left - b.left)[0].start);
     }
-    fingers.forEach((path, i) => {
-      const name = `r_${FINGERS[i]}`;
-      this.fingers[i].params.forEach((p, k) => rig.set(p, CURL[k]));
-      rig.update();
-      // Its bones are straight: each one goes to where the path is that far
-      const points = new THREE.CatmullRomCurve3(path).getSpacedPoints(60);
-      const last = points[60].clone().sub(points[59]);
-      let at = 0;
-      let from = this.joint(`${name}1`);
-      const aims = [2, 3, 0].map((n, k): Aim => {
-        const next = n ? `${name}${n}` : `${name}_null`;
-        const long = this.joint(`${name}${k + 1}`).distanceTo(this.joint(next));
-        while (at < 60 && points[at].distanceTo(from) < long) at++;
-        const to = points[at].clone();
-        // Straight on when the path is too short
-        if (at === 60) {
-          const left = long - from.distanceTo(to);
-          to.addScaledVector(last, Math.max(0, left) / last.length());
-        }
-        from = to;
-        return [next, to];
-      });
-      this.close(this.fingers[i], aims, CURL, grip);
-    });
-    this.thumb.params.forEach((p, k) => rig.set(p, THUMB[k]));
-    const tips = ["r_thumb2", "r_thumb3", "r_thumb_null"];
-    const aims = tips.map((name, k): Aim => [name, thumb[k + 1].clone()]);
-    this.close(this.thumb, aims, THUMB, grip);
+    this.fingers.close(grip, scale);
     for (const [r, l] of this.pairs) rig.set(l, rig.values[r]);
     rig.update();
     return left * this.unit;
