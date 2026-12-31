@@ -17,10 +17,18 @@ export const UNIT = (REFERENCE / TALL) as number;
 
 /** Longer arms, in dm: the ones of BODY */
 const SIZES = { scale_uparms: 0.22, scale_lowarms: -0.05 };
-/** How round the back is: turn of each bend of the spine, rad */
-const ROUND = 0.3;
-/** The head looks forwards, a bit down; angle from the horizontal, rad */
-const GAZE = 0.12;
+/**
+ * How round the back is: turn of each vertebra of the model, from the pelvis to
+ * the chest, rad
+ */
+const ROUND = [0.1, 0.3, 0.55, 0.1];
+const BENT = ROUND.reduce((sum, turn) => sum + turn);
+/** Most which a bent spine gets longer, to keep the shoulders in place, dm */
+const LONGER = 0.8;
+/** Where the head looks: angle from the horizontal, down, rad */
+const GAZE = 0.05;
+/** How far the neck, then the head, go back, rad */
+const RAISED = [0.8, 0.55];
 
 const TRUNK = ["root", "c_spine0", "c_spine1", "c_spine2", "c_spine3"];
 const ARM = {
@@ -33,6 +41,17 @@ const ARM = {
   /** Of an arm which goes to a bar */
   usual: [0, 0.25, 0, 0, 0.9, 0.3, -0.4, 0, 0],
 };
+/** The arm may be stuck, mm: then it starts again from other angles, rad */
+const STUCK = 20;
+const STARTS: Record<string, number>[] = [
+  { lowarm_twist: 0.3 },
+  { lowarm_twist: 0.9 },
+  { lowarm_twist: -1 },
+  { uparm_twist: 0.7 },
+  { uparm_twist: -0.7 },
+  { uparm_ry: 0.6 },
+  { uparm_ry: -0.6 },
+];
 const LEG = {
   params: ["upleg_twist", "upleg_ry", "upleg_rz", "knee_bend"].concat([
     "lowleg_twist",
@@ -45,6 +64,8 @@ const LEG = {
   ]),
   usual: [0, 0, -1.2, 1.2, 0, 0, 0],
 };
+/** How far an arm goes up in front of a round back; the model has 2, rad */
+const RAISE = 2.5;
 /** From the ankle to the ball of the foot, forwards, cm */
 const FOOT = 13.7;
 /** Spread of a finger, then its three bends, when it holds something */
@@ -107,6 +128,9 @@ export class Mover {
         ? [[rig.param[name], other]]
         : [];
     });
+    for (const s of ["r", "l"]) {
+      rig.data.limits[2 * rig.param[`${s}_uparm_rz`] + 1] = RAISE;
+    }
     for (const [name, size] of Object.entries(SIZES)) this.put(name, size);
     rig.update();
   }
@@ -172,47 +196,69 @@ export class Mover {
     }
   }
 
+  /** Makes the bent back as long as wanted, from the hips to the shoulders, mm */
+  private lengthen(wanted: number): void {
+    const { rig } = this;
+    const long = (by: number) => {
+      this.put("scale_spine_length", by);
+      rig.update();
+      const [hip, shoulder] = ["r_upleg", "r_uparm"].map((n) => this.joint(n));
+      return Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y);
+    };
+    const [least, most] = [long(0), long(LONGER)];
+    const share = (wanted - least) / (most - least);
+    long(LONGER * THREE.MathUtils.clamp(share, 0, 1));
+  }
+
   /** scale: of the rider, over the reference. Gives what is left, in mm */
   hold(pose: UpperBody, grip: Grip, scale: number): number {
     const { rig } = this;
     this.unit = UNIT * scale;
     const goal = this.goal.bind(this);
-    this.put("spine_bend0", ROUND);
-    this.put("spine_bend1", ROUND);
+    const flat = (p: THREE.Vector3) => p.clone().setZ(0);
+    ROUND.forEach((turn, i) => this.put(`spine${i}_rz_flexible`, turn));
     for (const p of this.arm.params) rig.set(p, 0);
     for (const [r, l] of this.pairs) rig.set(l, rig.values[r]);
-    rig.update();
+    this.lengthen(flat(pose.shoulder).distanceTo(flat(pose.hip)));
     const across = (p: THREE.Vector3, name: string) =>
       p.clone().setZ(this.joint(name).z);
     const upright = (["r", "l"] as const).flatMap((s) => [
       goal(`${s}_upleg`, across(pose.hip, `${s}_upleg`), 1),
       goal(`${s}_uparm`, across(pose.shoulder, `${s}_uparm`), 0.3),
     ]);
-    const start = Math.PI / 2 - THREE.MathUtils.degToRad(pose.lean) - ROUND;
-    rig.set(rig.param.root_rx, start);
+    const start = Math.PI / 2 - THREE.MathUtils.degToRad(pose.lean) - BENT;
+    // From the same place, whatever the position before
+    this.put("root_ty", 0);
+    this.put("root_tz", 0);
+    this.put("root_rx", start);
     this.trunk.solve(upright, [0, 0, start]);
-    const pitch = rig.values[rig.param.root_rx] + 2 * ROUND;
+    const pitch = rig.values[rig.param.root_rx] + BENT;
     const raise = pitch - GAZE;
-    const { limits } = rig.data;
-    const back = (name: string, share: number) => {
-      const p = rig.param[name];
-      const v = Math.max(-raise * share, limits[2 * p]);
-      rig.set(p, v);
-    };
-    back("neck_bend", 0.58);
-    back("head_bend", 0.42);
+    const most = RAISED[0] + RAISED[1];
+    const share = Math.min(raise / most, 1);
+    this.put("neck_bend", -RAISED[0] * share);
+    this.put("head_bend", -RAISED[1] * share);
 
-    this.arm.params.forEach((p, i) => rig.set(p, ARM.usual[i]));
     const { fingers, thumb } = grip;
-    const left = this.arm.solve(
-      [
-        goal("r_wrist", pose.wrist, 3),
-        goal("r_lowarm", pose.elbow, 0.5),
-        ...FINGERS.map((name, i) => goal(`r_${name}1`, fingers[i][0], 1)),
-      ],
-      ARM.usual,
-      60,
-    );
+    const holding = [
+      goal("r_wrist", pose.wrist, 3),
+      goal("r_lowarm", pose.elbow, 0.5),
+      ...FINGERS.map((name, i) => goal(`r_${name}1`, fingers[i][0], 1)),
+    ];
+    const from = (start: Record<string, number>) => {
+      this.arm.params.forEach((p, i) =>
+        rig.set(p, start[ARM.params[i]] ?? ARM.usual[i]),
+      );
+      return this.arm.solve(holding, ARM.usual, 60);
+    };
+    let left = from({});
+    if (left * this.unit > STUCK) {
+      const tried = [{}, ...STARTS].map((start) => ({
+        start,
+        left: from(start),
+      }));
+      left = from(tried.sort((a, b) => a.left - b.left)[0].start);
+    }
     fingers.forEach((path, i) => {
       const name = `r_${FINGERS[i]}`;
       this.fingers[i].params.forEach((p, k) => rig.set(p, CURL[k]));

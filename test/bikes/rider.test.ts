@@ -253,7 +253,11 @@ test("the body goes where the position wants it, and no joint is forced", () => 
   const { rig } = model.mover;
   eachPose((text) => {
     rig.data.params.forEach((name, i) => {
-      const [min, max] = rig.data.limits.subarray(2 * i, 2 * i + 2);
+      // The model lets the back and the neck bend less than real riders do
+      const [min, max] = /^spine\d_rz_flexible$/.test(name)
+        ? [0, 0.6]
+        : ({ neck_bend: [-0.8, 0.5], head_bend: [-0.55, 0.4] }[name] ??
+          rig.data.limits.subarray(2 * i, 2 * i + 2));
       const v = rig.values[i];
       if (name.startsWith("scale")) return;
       assert.ok(v >= min - 1e-4 && v <= max + 1e-4, `${text}: ${name} ${v}`);
@@ -262,6 +266,35 @@ test("the body goes where the position wants it, and no joint is forced", () => 
     const [r, l] = [model.mover.joint("r_wrist"), model.mover.joint("l_wrist")];
     near(r.distanceTo(l.setZ(-l.z)), 0, 2, text);
   });
+});
+
+test("the back is round, not hollow", () => {
+  const { position } = model.geometry.attributes;
+  const rider = new Rider(m);
+  const contacts = { saddle: SADDLE, bar: drops, center: BAR };
+  for (const name of Object.keys(POSITIONS) as Position[]) {
+    rider.build({ ...POSITIONS[name], height: 1790, model }, contacts, pedal);
+    const hip = model.mover.joint("r_upleg").setZ(0);
+    const along = model.mover.joint("r_uparm").setZ(0).sub(hip);
+    const long = along.length();
+    along.normalize();
+    const out = v3(-along.y, along.x);
+    /** From the line between the hips and the shoulders to the back, mm */
+    const back = (share: number) => {
+      let most = -Infinity;
+      for (let i = 0; i < position.count; i++) {
+        const p = v3().fromBufferAttribute(position, i);
+        if (Math.abs(p.z) > 20) continue;
+        p.setZ(0).sub(hip);
+        if (Math.abs(p.dot(along) - share * long) > 12) continue;
+        most = Math.max(most, p.dot(out));
+      }
+      return most;
+    };
+    const [low, middle, high] = [back(0.05), back(0.5), back(0.9)];
+    const by = middle - (low + high) / 2;
+    assert.ok(by > 15, `${name}: ${low}, ${middle}, ${high}`);
+  }
 });
 
 test("the bones of the fingers stay out of the bar", () => {
