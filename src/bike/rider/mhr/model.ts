@@ -44,6 +44,8 @@ export class RiderModel {
   private readonly rest: Float32Array;
   /** Faces of the moving vertices, in the index */
   private readonly near: Uint32Array;
+  /** Attributes which the graphics card still has to take whole */
+  private readonly whole = new Set<THREE.BufferAttribute>();
 
   constructor(file: ArrayBuffer) {
     const { meta, arrays } = unpack<Meta, Arrays>(file);
@@ -58,6 +60,7 @@ export class RiderModel {
       new THREE.BufferAttribute(array, 3, unit);
     const moved = () => {
       const a = attribute(new Float32Array(places.length));
+      a.onUpload(() => this.whole.delete(a));
       return a.setUsage(THREE.DynamicDrawUsage);
     };
     this.geometry.setAttribute("position", moved());
@@ -142,7 +145,9 @@ export class RiderModel {
     this.shade(p, n, legs ? this.near : arrays.index, count);
     for (const a of [position, normal] as THREE.BufferAttribute[]) {
       a.clearUpdateRanges();
-      if (legs) a.addUpdateRange(0, count * 3);
+      // The legs may move before the rest of a new position is drawn
+      if (!legs) this.whole.add(a);
+      if (!this.whole.has(a)) a.addUpdateRange(0, count * 3);
       a.needsUpdate = true;
     }
     if (!legs) this.geometry.computeBoundingSphere();

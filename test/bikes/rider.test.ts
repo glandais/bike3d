@@ -42,6 +42,8 @@ const file = new URL("../../src/bike/rider/mhr/rider.bin", import.meta.url);
 const model = new RiderModel(
   Uint8Array.from(gunzipSync(readFileSync(file))).buffer,
 );
+/** Of a model which was just loaded */
+const LOADED = model.mover.rig.values.slice();
 const near = (a: number, b: number, by: number, text = "") =>
   assert.ok(Math.abs(a - b) <= by, `${text} ${a}, not ${b}`);
 
@@ -295,6 +297,47 @@ test("both feet follow the pedals over a whole turn", () => {
       }
     }
   });
+});
+
+test("a new position is drawn whole, even if the legs move before", () => {
+  const { position, normal } = model.geometry.attributes;
+  for (const a of [position, normal] as THREE.BufferAttribute[]) {
+    model.update();
+    model.update(true);
+    assert.equal(a.updateRanges.length, 0);
+    a.onUploadCallback();
+    model.update(true);
+    assert.equal(a.updateRanges.length, 1);
+    assert.ok(a.updateRanges[0].count < a.array.length);
+  }
+});
+
+test("a position does not depend on the one before", () => {
+  const rider = new Rider(m);
+  const { array } = model.geometry.attributes.position;
+  const names = Object.keys(POSITIONS) as Position[];
+  for (const [text, bar] of Object.entries(bars)) {
+    const contacts = { saddle: SADDLE, bar, center: BAR };
+    const take = (name: Position, height = 1790) => {
+      const spec = { height, ...POSITIONS[name], model };
+      rider.build(spec, contacts, pedal);
+      return Float32Array.from(array);
+    };
+    for (const name of names) {
+      LOADED.forEach((v, i) => model.mover.rig.set(i, v));
+      const alone = take(name, 1789.999);
+      for (const before of names) {
+        if (before === name) continue;
+        take(before, 1600);
+        const after = take(name);
+        const by = after.reduce(
+          (d, v, i) => Math.max(d, Math.abs(v - alone[i])),
+          0,
+        );
+        assert.ok(by < 2, `${text}, ${name} after ${before}: ${by} mm`);
+      }
+    }
+  }
 });
 
 test("neither the skin nor the cloth is torn", () => {
