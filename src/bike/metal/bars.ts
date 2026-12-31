@@ -8,7 +8,7 @@ import { addMesh, aligned, curve, lathe, sweep } from "../tubes.ts";
 /** Half of a bar: forward, up and sideways from the stem */
 export type HalfBar = [x: number, y: number, z: number][];
 
-const CLAMP_RADIUS = 15.9;
+export const CLAMP_RADIUS = 15.9;
 
 export interface BarShape {
   half: HalfBar;

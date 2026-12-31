@@ -4,6 +4,7 @@ import { type BikeGeometry, headTubeTop } from "../geometry.ts";
 import type { BarName, Origin, Parts } from "../parts.ts";
 import {
   BAR as BIG_BLOCK_BAR,
+  GIRTH as BIG_BLOCK_GIRTH,
   LEVERS as BIG_BLOCK_LEVERS,
   STEM as BIG_BLOCK_STEM,
   addFlat as addBigBlockBar,
@@ -31,6 +32,7 @@ import {
   stemFoot,
 } from "./metal/stem.ts";
 import { BAR as PACER_BAR, STEM as PACER_STEM } from "./pacer/cockpit.ts";
+import type { HalfTube, Holds } from "./rider/bar-place.ts";
 import {
   type BarShape,
   CUSTOM_BAR,
@@ -40,6 +42,7 @@ import {
 } from "./road/cockpit.ts";
 import {
   BAR as STEAMROLLER_BAR,
+  GIRTH as STEAMROLLER_GIRTH,
   LEVERS as STEAMROLLER_LEVERS,
   STEM as STEAMROLLER_STEM,
   addFlat as addSteamrollerBar,
@@ -135,7 +138,7 @@ type AddBar = (
   m: Materials,
   bar: THREE.Vector3,
   cockpit: Cockpit,
-) => HalfBar;
+) => HalfTube;
 
 /** Track drops, without levers */
 export const TRACK_DROPS: Partial<Record<BarName, AddBar>> = {
@@ -146,6 +149,7 @@ export const TRACK_DROPS: Partial<Record<BarName, AddBar>> = {
 
 interface FlatBar {
   half: HalfBar;
+  girth: NonNullable<Holds["girth"]>;
   levers: LeverShape;
   add: (
     group: THREE.Group,
@@ -158,10 +162,15 @@ interface FlatBar {
 /** The ones of a bike, with its levers */
 export function flatOf(name: BarName, cockpit: Cockpit): FlatBar | null {
   if (name !== "big-block" && name !== "steamroller") return null;
-  const [half, levers, add] =
+  const [half, girth, levers, add] =
     name === "big-block"
-      ? [BIG_BLOCK_BAR, BIG_BLOCK_LEVERS, addBigBlockBar]
-      : [STEAMROLLER_BAR, STEAMROLLER_LEVERS, addSteamrollerBar];
+      ? [BIG_BLOCK_BAR, BIG_BLOCK_GIRTH, BIG_BLOCK_LEVERS, addBigBlockBar]
+      : [
+          STEAMROLLER_BAR,
+          STEAMROLLER_GIRTH,
+          STEAMROLLER_LEVERS,
+          addSteamrollerBar,
+        ];
   const { usual } = COCKPITS[name];
-  return { half: half.map(barFit(half, usual, cockpit)), levers, add };
+  return { half: half.map(barFit(half, usual, cockpit)), girth, levers, add };
 }

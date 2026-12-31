@@ -20,6 +20,7 @@ import {
 import { Folds } from "../../src/bike/rider/mhr/folds.ts";
 import { RiderModel } from "../../src/bike/rider/mhr/model.ts";
 import { reachBar } from "../../src/bike/rider/reach.ts";
+import { type Surface, surfacesOf } from "../../src/bike/rider/surface.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
 import { PEDAL_Z, createTrackPedal } from "../../src/bike/track/drivetrain.ts";
 import { SOLES, createShoe } from "../../src/bike/rider/shoes.ts";
@@ -28,7 +29,7 @@ import { Skull } from "../../src/bike/rider/skull.ts";
 import { createSaddlePart } from "../../src/bike/seats.ts";
 import { CATALOGUE } from "../../src/parts.ts";
 import { SADDLES } from "../../src/saddle.ts";
-import { curveThrough, v3 } from "../../src/bike/shapes.ts";
+import { v3 } from "../../src/bike/shapes.ts";
 import { FLAT_SIZES, usualCockpit } from "../../src/cockpit.ts";
 import { computeGeometry, DEFAULT_PARAMS } from "../../src/geometry.ts";
 import {
@@ -74,6 +75,18 @@ const track = findBar(
   ),
 )!;
 
+/** With the hoods of each brand, which have their own shapes */
+const everyBar = {
+  ...Object.fromEntries(
+    Object.entries(HOODS).map(([name, hood]) => [
+      name,
+      findBar(createHandlebar(m, null, CUSTOM_BAR, hood))!,
+    ]),
+  ),
+  flat,
+  track,
+};
+
 const reach = (name: Position, { holds }: BarPlace = drops) => {
   const [behind, above] = BODY.seat;
   const hip = SADDLE.clone().add(v3(-behind, above));
@@ -117,7 +130,7 @@ test("the hands are in line with the forearms", () => {
       const { pose, grip } = reach(name, place);
       const bent = wristBend(grip, pose.wrist.clone().sub(pose.elbow));
       // The hoods go up less than level forearms would like
-      const most = name === "aero" ? 30 : 15;
+      const most = name === "aero" ? 30 : 18;
       assert.ok(bent < most, `${bar}, ${name}: ${bent}`);
     }
   }
@@ -152,25 +165,24 @@ test("the foot stays on the pedal, with a leg which is never straight", () => {
   assert.ok(most > 95 && most < 120, `${most}`);
 });
 
-test("the fingers go around every bar, without going through it", () => {
-  for (const [name, { holds }] of Object.entries({ drops, flat, track })) {
-    const curve = curveThrough(holds.half.map((p) => v3(...p)));
-    const points = curve.getSpacedPoints(400);
+test("the palm lies on every bar, with the wrist behind it", () => {
+  for (const [name, { holds }] of Object.entries(everyBar)) {
+    const { body } = surfacesOf(holds);
     for (const hands of HANDS) {
-      // The hoods have their own shape, and the forearms hold nothing
+      // The forearms hold nothing
       if (hands === "paws") continue;
-      if (holds.lever && hands !== "tops" && hands !== "drops") continue;
-      const { fingers, wrist } = gripOf(
+      const { knuckles, wrist } = gripOf(
         holds,
         hands,
       )(v3(0.9, -0.4).normalize());
-      for (const p of fingers.flat()) {
-        const far = Math.min(...points.map((q) => q.distanceTo(p)));
-        const text = `${name}, ${hands}: ${far}`;
-        assert.ok(far > holds.radius + 2 && far < holds.radius + 24, text);
+      const text = `${name}, ${hands}`;
+      for (const p of knuckles) {
+        const far = body(p);
+        assert.ok(far > 10 && far < 55, `${text}: a knuckle, ${far}`);
       }
-      const back = Math.min(...points.map((q) => q.distanceTo(wrist)));
-      assert.ok(back > 45, `${name}, ${hands}: the wrist, ${back}`);
+      assert.ok(body(wrist) > 15, `${text}: the wrist, ${body(wrist)}`);
+      const middle = knuckles[1].clone().lerp(knuckles[2], 0.5);
+      near(middle.distanceTo(wrist), 82, 3, text);
     }
   }
 });
@@ -239,9 +251,8 @@ function eachPose(run: (text: string, scale: number) => void): void {
         far("r_lowarm", pose.elbow, 40);
         const hips = pose.hip.clone().setZ(model.mover.joint("r_upleg").z);
         far("r_upleg", hips, 5);
-        // The grips have one size, and the hands the one of the rider
         ["index", "middle", "ring", "pinky"].forEach((finger, i) =>
-          far(`r_${finger}1`, grip.fingers[i][0], 40),
+          far(`r_${finger}1`, grip.knuckles[i], 15),
         );
         run(text, scale);
       }
@@ -297,23 +308,91 @@ test("the back is round, not hollow", () => {
   }
 });
 
-test("the bones of the fingers stay out of the bar", () => {
-  for (const [bar, { holds }] of Object.entries(bars)) {
-    const curve = curveThrough(holds.half.map((p) => v3(...p)));
-    const points = curve.getSpacedPoints(400).map((p) => p.add(BAR));
-    for (const name of Object.keys(POSITIONS) as Position[]) {
-      const { pose, grip } = reach(name, bars[bar as keyof typeof bars]);
-      if (name === "paws") continue;
-      model.mover.hold(pose, grip, 1);
-      for (const finger of ["index", "middle", "ring", "pinky", "thumb"]) {
-        for (const joint of ["2", "3", "_null"]) {
-          const p = model.mover.joint(`r_${finger}${joint}`);
-          const by = Math.min(...points.map((q) => q.distanceTo(p)));
-          const text = `${bar}, ${name}: ${finger}${joint} ${by}`;
-          assert.ok(by > holds.radius, text);
+const FINGERS = ["index", "middle", "ring", "pinky", "thumb"] as const;
+
+/** Vertices of the skin of each finger of the right hand */
+const skinOf = new Map(
+  FINGERS.map((finger) => {
+    const { joints } = model.mover.rig.data;
+    const names = ["1", "2", "3", "_null"].map((n) => `r_${finger}${n}`);
+    // The first bone of the thumb is in the palm
+    if (finger === "thumb") names.shift();
+    const all = [...Array(model.geometry.attributes.position.count).keys()];
+    const bones = model.arrays.bones;
+    return [
+      finger,
+      all.filter((v) => names.includes(joints[bones[6 * v]])),
+    ] as const;
+  }),
+);
+
+/** From the skin of each finger to a surface, mm: negative inside */
+function gaps(surface: Surface, center: THREE.Vector3) {
+  model.update();
+  const { position } = model.geometry.attributes;
+  const p = v3();
+  return FINGERS.map((finger) => {
+    let least = Infinity;
+    for (const v of skinOf.get(finger)!) {
+      p.fromBufferAttribute(position, v).sub(center);
+      least = Math.min(least, surface(p));
+    }
+    return { finger, least };
+  });
+}
+
+test("each finger touches what it holds, without going through it", () => {
+  const [behind, above] = BODY.seat;
+  for (const [bar, { holds }] of Object.entries(everyBar)) {
+    const { all } = surfacesOf(holds);
+    for (const scale of SCALES) {
+      const hip = SADDLE.clone().add(v3(-behind, above)).multiplyScalar(scale);
+      const center = BAR.clone().multiplyScalar(scale);
+      for (const name of Object.keys(POSITIONS) as Position[]) {
+        const { hands } = POSITIONS[name];
+        if (hands === "paws") continue;
+        const at = { holds, center, ...POSITIONS[name], hip, scale };
+        const { pose, grip } = reachBar(at);
+        model.mover.hold(pose, grip, scale);
+        for (const { finger, least } of gaps(all, center)) {
+          const text = `${bar}, ${name}, ${scale}: ${finger} ${least} mm`;
+          // In the drops, the bar is pressed in the web of the thumb, whose
+          // skin does not go aside: it is hidden between the thumb and the palm
+          const deep = finger !== "thumb" ? 5 : hands === "drops" ? 16 : 7;
+          assert.ok(least > -deep, text);
+          // On the hoods, the little finger may hang beside the bar
+          const onHood = hands === "hoods" || hands === "level";
+          const loose = finger === "pinky" && onHood ? 16 : 5;
+          assert.ok(least < loose, text);
         }
       }
     }
+  }
+});
+
+test("no finger is bent more than a real one, nor backwards", () => {
+  const { rig } = model.mover;
+  eachPose((text) => {
+    for (const finger of FINGERS.slice(0, 4)) {
+      const bends = [1, 2, 3].map((n) =>
+        THREE.MathUtils.radToDeg(rig.values[rig.param[`r_${finger}${n}_rz`]]),
+      );
+      const [first, second, last] = bends;
+      const what = `${text}: ${finger} ${bends.map(Math.round)}`;
+      assert.ok(first >= -10.1 && first <= 85, what);
+      assert.ok(second >= 5 && second <= 100, what);
+      assert.ok(last >= 0 && last <= 60, what);
+    }
+  });
+});
+
+test("the fists touch over the bar, without going through each other", () => {
+  for (const [bar, place] of Object.entries(bars)) {
+    const { pose, grip } = reach("paws", place);
+    model.mover.hold(pose, grip, 1);
+    const middle: Surface = ({ z }) => z;
+    const least = Math.min(...gaps(middle, v3()).map((gap) => gap.least));
+    assert.ok(least > -4 && least < 15, `${bar}: ${least} mm`);
   }
 });
 

@@ -95,6 +95,8 @@ interface Held {
 
 /** Elbows a bit outside of the shoulders, down and backwards */
 export const ELBOW_OUT = 0.42;
+/** From the middle of the bike to the wrist, when both fists touch, mm */
+const APART = 84;
 /** How far the level forearms may go inwards and outwards, rad */
 const LEVEL_OUT = [-0.4, 0.6] as const;
 
@@ -124,7 +126,7 @@ export function poseUpperBody(held: Held): UpperBody {
     if (hands === "paws" && held.rest) {
       // It lies on the bar near the elbow, and the hands are close together
       const inwards = Math.asin(
-        clamp((held.rest.z - 45) / (0.75 * fore), 0, 1),
+        clamp((held.rest.z - APART * scale) / (0.75 * fore), 0, 1),
       );
       const dir = v3(Math.cos(inwards), 0, -Math.sin(inwards));
       elbow = held.rest.clone().addScaledVector(dir, -0.25 * fore);

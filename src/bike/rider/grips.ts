@@ -1,62 +1,82 @@
 import * as THREE from "three";
 import type { Hands } from "../../rider.ts";
-import { curveThrough, v3 } from "../shapes.ts";
+import { v3 } from "../shapes.ts";
 import type { Holds } from "./bar-place.ts";
+import { type Axes, KNUCKLES, type Palm, layPalm } from "./hand.ts";
+import {
+  type Surface,
+  type Surfaces,
+  barPoints,
+  leverPlace,
+  surfacesOf,
+} from "./surface.ts";
 
 /*
- * Right hand on a bar, from the middle of its stem clamp: the same size for all
- * the riders, as the bars and the levers are drawn for a usual adult hand
+ * Right hand on a bar, from the middle of its stem clamp: where its palm lies.
+ * The fingers then close on the surface: see `mhr/fingers.ts`
  */
 
-type Path = THREE.Vector3[];
-
-export interface Grip {
-  wrist: THREE.Vector3;
-  /** From the index to the little finger, each from its knuckle to its tip */
-  fingers: Path[];
-  /** From the palm to its tip */
-  thumb: Path;
+export interface Grip extends Palm {
+  /**
+   * What each finger closes on, from the index to the little finger. curled: it
+   * goes under it, instead of over what is in front
+   */
+  fingers: { on: Surface; curled: boolean }[];
+  /** The same for the thumb */
+  under: Surface;
+  /** Where the end of the thumb would like to be */
+  thumb: THREE.Vector3;
+  /** The thumb closes behind it: its normal goes to the back of the hand */
+  palm: THREE.Plane;
   /** Middle of a forearm which lies on the bar */
   rest?: THREE.Vector3;
-  /** Moves a point of the inside of a finger out of the bar, if it is in it */
-  clear?: (p: THREE.Vector3) => THREE.Vector3;
 }
 
-export const FINGER = 8.4;
-/** Between the middles of two fingers */
-const PITCH = 19;
-/** From the middle of a bar to the wrist */
-const PALM = 74;
-/** From the wrist to the middle of the knuckles, along a bar or a hood */
-const HAND = 84;
-/** How far the wrist goes along a bar, to stay in line with the forearm */
-const SLIDE = 30;
 /** How far the hand turns around a bar from its usual place, degrees */
 const TURN = 40;
+/**
+ * How far it turns on a bar to stay in line with the forearm: the bar goes from
+ * the root of the index to the heel of the hand, and less the other way, degrees
+ */
+const SLANT = [-10, 24] as const;
+/** Where a bar goes through the palm: behind the knuckles, mm */
+const ROOT = 15;
+/** From the middle of the hand to the thumb, along a bar, mm */
+const BESIDE = 34;
+/** Usual thickness of the palm there, mm */
+const THICK = 17;
 
-const { clamp, degToRad } = THREE.MathUtils;
+const { clamp, degToRad, radToDeg } = THREE.MathUtils;
 
 /** A hand on its place, for the direction of its forearm, towards the wrist */
 export type GripFor = (forearm: THREE.Vector3) => Grip;
 
 /** Angle between a forearm and the back of its hand, degrees: 0 is straight */
 export function wristBend(
-  { wrist, fingers }: Pick<Grip, "wrist" | "fingers">,
+  { wrist, knuckles }: Palm,
   forearm: THREE.Vector3,
 ): number {
-  const knuckles = fingers[1][0].clone().lerp(fingers[2][0], 0.5);
-  return THREE.MathUtils.radToDeg(knuckles.sub(wrist).angleTo(forearm));
+  const middle = v3();
+  for (const p of knuckles) middle.addScaledVector(p, 1 / knuckles.length);
+  return radToDeg(middle.sub(wrist).angleTo(forearm));
 }
 
-/**
- * Around a bar: along it from the index to the little finger, and usually
- * towards the wrist, which goes in line with the forearm as far as it can
- */
+/** Of a tube around which the hand is closed */
+interface Tube {
+  p: THREE.Vector3;
+  /** From the index to the little finger */
+  along: THREE.Vector3;
+  radius: number;
+  /** Further along it, on the other side of the hand from the little finger */
+  beside: THREE.Vector3;
+}
+
+/** Around a bar; back: usually towards the wrist, which follows the forearm */
 function around(
-  center: THREE.Vector3,
-  along: THREE.Vector3,
+  { p, along, radius, beside }: Tube,
   back: THREE.Vector3,
-  radius: number,
+  surface: Surface,
+  scale: number,
   forearm: THREE.Vector3,
 ): Grip {
   const d = along.clone().normalize();
@@ -70,261 +90,208 @@ function around(
   );
   const most = degToRad(TURN);
   const w = usual.applyAxisAngle(d, clamp(turn, -most, most));
-  const slope = -forearm.dot(d) / Math.max(0.2, -forearm.dot(w));
-  const slide = clamp(PALM * slope, -SLIDE, SLIDE);
   // Up for a hand on the tops, outwards for one in the drops
-  const u = w.clone().cross(d);
-  /** angle: from the back of the hand to the fingers, degrees */
-  const on = (s: number, angle: number, r: number) => {
-    const a = degToRad(angle);
-    return center
-      .clone()
-      .addScaledVector(d, s)
-      .addScaledVector(u, r * Math.cos(a))
-      .addScaledVector(w, -r * Math.sin(a));
+  const out = w.clone().cross(d);
+  const slope = Math.atan2(-forearm.dot(d), Math.max(0.2, -forearm.dot(w)));
+  const slant = clamp(slope, degToRad(SLANT[0]), degToRad(SLANT[1]));
+  const axes: Axes = {
+    forwards: w.clone().negate().applyAxisAngle(out, slant),
+    index: d.clone().negate().applyAxisAngle(out, slant),
+    back: out,
   };
-  const r = radius + FINGER;
-  return {
-    wrist: center
-      .clone()
-      .addScaledVector(w, PALM)
-      .addScaledVector(d, slide)
-      .addScaledVector(u, radius + 12),
-    fingers: [-1.5, -0.5, 0.5, 1.5].map((i) =>
-      [-12, 28, 65, 105, 145, 185, 225].map((a, k) =>
-        on(i * PITCH, a, r + (k ? 0 : 5)),
-      ),
-    ),
-    thumb: [
-      on(-1.9 * PITCH, -62, r + 20),
-      on(-2.2 * PITCH, -100, r + 4),
-      on(-2.1 * PITCH, -145, r),
-      on(-1.8 * PITCH, -185, r),
-    ],
-  };
-}
-
-/** Where the wrist can be behind the knuckles: up, and outwards */
-interface Room {
-  up: [number, number];
-  out: [number, number];
-  /** Around a bar, the wrist only has to be this far: it can be beside it */
-  far?: number;
-}
-
-/** The wrist in line with the forearm, in the axes of a place, if it has room */
-function behind(
-  fingers: Path[],
-  forearm: THREE.Vector3,
-  { up, out, far = 0 }: Room,
-): THREE.Vector3 {
-  const knuckles = fingers[1][0].clone().lerp(fingers[2][0], 0.5);
-  const z = clamp(knuckles.z - HAND * forearm.z, ...out);
-  const over = Math.sqrt(Math.max(0, far ** 2 - z ** 2));
-  const y = clamp(knuckles.y - HAND * forearm.y, Math.max(up[0], over), up[1]);
-  const [dy, dz] = [y - knuckles.y, z - knuckles.z];
-  return v3(knuckles.x - Math.sqrt(HAND ** 2 - dy ** 2 - dz ** 2), y, z);
-}
-
-/** On the hood of a lever, from the middle of the palm, in its axes */
-const ON_HOOD = {
-  fingers: [
-    [
-      [32, 16, 26],
-      [50, 0, 30],
-      [67, -18, 24],
-      [76, -30, 8],
-      [73, -37, -8],
-    ],
-    [
-      [25, 5, 31],
-      [40, -14, 34],
-      [57, -33, 27],
-      [68, -46, 10],
-      [65, -53, -6],
-    ],
-    [
-      [14, -6, 32],
-      [23, -26, 33],
-      [27, -42, 20],
-      [21, -50, 2],
-    ],
-    [
-      [1, -14, 29],
-      [6, -32, 29],
-      [8, -46, 17],
-      [4, -51, 1],
-    ],
-  ],
-  thumb: [
-    [-20, 14, -14],
-    [4, 6, -29],
-    [26, -5, -29],
-    [42, -16, -25],
-  ],
-};
-/** The palm lies on the hood and on the bar behind it */
-const HOOD_ROOM: Room = { up: [19, 52], out: [2, 30] };
-
-function onHood({ hood, bar }: NonNullable<Holds["lever"]>): GripFor {
-  const lever = new THREE.Object3D();
-  lever.position.set(...bar.lever);
-  lever.rotation.set(-(bar.tilt ?? 0), 0, bar.angle + (hood.pitch ?? 0));
-  lever.updateMatrix();
-  const back = lever.quaternion.clone().invert();
-  const [x, y] = hood.palm;
-  const place = (p: THREE.Vector3) =>
-    p.clone().add(v3(x, y)).applyMatrix4(lever.matrix);
-  const fingers = ON_HOOD.fingers.map((path) => path.map((p) => v3(...p)));
-  return (forearm) => ({
-    wrist: place(
-      behind(fingers, forearm.clone().applyQuaternion(back), HOOD_ROOM),
-    ),
-    fingers: fingers.map((path) => path.map(place)),
-    thumb: ON_HOOD.thumb.map((p) => place(v3(...p))),
-  });
+  const far = radius / scale + THICK;
+  const laid = layPalm(axes, [[-ROOT, 0, -far], p], surface, scale);
+  // Under the bar, beside the index
+  const thumb = beside
+    .clone()
+    .addScaledVector(w, 0.2 * (radius + 9))
+    .addScaledVector(out, -(radius + 9));
+  const fingers = KNUCKLES.map(() => ({ on: surface, curled: false }));
+  const side = new THREE.Plane().setFromNormalAndCoplanarPoint(out, thumb);
+  side.constant -= 6;
+  return { ...laid, fingers, under: surface, thumb, palm: side };
 }
 
 /**
- * On the bend of a track bar, which goes forwards under the palm: along the bar
- * from the middle of the hand, and around it, from its top to the outside, deg
+ * On something which goes forwards under the palm, between the thumb and the
+ * fingers, as the hood of a lever: how the hand turns on it, towards the outside,
+ * then how much its back leans outwards, degrees
  */
-const ON_BEND = {
-  knuckles: [
-    [34, 8],
-    [24, 42],
-    [10, 76],
-    [-6, 108],
-  ],
-  /** From the knuckle to the tip */
-  finger: [
-    [0, 0],
-    [16, 18],
-    [27, 45],
-    [32, 75],
-    [31, 100],
-  ],
-  thumb: [
-    [-16, -35],
-    [6, -72],
-    [26, -98],
-    [44, -110],
-  ],
-};
+const TURNED = { usual: 32, range: [24, 44] } as const;
+const LEANT = { usual: 55, range: [38, 72] } as const;
+/** Degrees of the wrist for 1 degree from these usual angles */
+const HABIT = 0.35;
+/** Where its axis goes through the hand, under its skin */
+const SADDLE = [-34, 14] as const;
 
-/** at: on the points of a bar, which are at the same distance */
-function onBend(points: Path, at: number, radius: number): GripFor {
-  const step = points[0].distanceTo(points[1]);
-  /** Forwards along the bar, up, and outwards */
-  const axes = (i: number) => {
-    const d = points[i + 1]
-      .clone()
-      .sub(points[i - 1])
-      .normalize();
-    const out = v3(0, 0, 1).addScaledVector(d, -d.z).normalize();
-    return { d, up: out.clone().cross(d), out };
-  };
-  const on = ([s, angle]: number[], r: number) => {
-    const i = clamp(Math.round(at + s / step), 1, points.length - 2);
-    const { up, out } = axes(i);
-    const a = degToRad(angle);
-    return points[i]
-      .clone()
-      .addScaledVector(up, r * Math.cos(a))
-      .addScaledVector(out, r * Math.sin(a));
-  };
-  const r = radius + FINGER;
-  const fingers = ON_BEND.knuckles.map(([s, a]) =>
-    ON_BEND.finger.map(([t, b], k) => on([s + t, a + b], r + (k ? 0 : 5))),
-  );
-  const { d, up, out } = axes(at);
-  const frame = new THREE.Matrix4()
-    .makeBasis(d, up, out)
-    .setPosition(points[at]);
+interface Beam {
+  /** Forwards, up and outwards; from the place of the middle of the palm */
+  frame: THREE.Matrix4;
+  /** From its axis to its top */
+  height: number;
+  /** Wished place of the end of the thumb, in these axes, for a usual rider */
+  thumb: THREE.Vector3;
+}
+
+function astride(
+  { frame, height, thumb }: Beam,
+  surfaces: Surfaces,
+  scale: number,
+): GripFor {
+  const { body, all } = surfaces;
+  const blade = body !== all;
   const back = frame.clone().invert();
-  const inside = fingers.map((path) =>
-    path.map((p) => p.clone().applyMatrix4(back)),
+  const axesFor = (turned: number, leant: number): Axes => {
+    const [t, l] = [degToRad(turned), degToRad(leant)];
+    const out = v3(0, Math.cos(l), Math.sin(l));
+    const level = v3(0, Math.sin(l), -Math.cos(l));
+    return {
+      forwards: v3(Math.cos(t)).addScaledVector(level, -Math.sin(t)),
+      index: v3(Math.sin(t)).addScaledVector(level, Math.cos(t)),
+      back: out,
+    };
+  };
+  const center = v3().applyMatrix4(frame);
+  const outwards = v3(0, 0, 1).transformDirection(frame);
+  const inner = new THREE.Plane().setFromNormalAndCoplanarPoint(
+    outwards,
+    center,
   );
-  const room: Room = { up: [0, radius + 50], out: [-10, 66], far: radius + 14 };
-  return (forearm) => ({
-    wrist: behind(
-      inside,
-      forearm.clone().transformDirection(back),
-      room,
-    ).applyMatrix4(frame),
-    fingers,
-    thumb: ON_BEND.thumb.map((p, k) => on(p, r + [12, 5, 0, 0][k])),
-  });
+  inner.constant += 12;
+  const end = thumb.clone().multiplyScalar(scale).applyMatrix4(frame);
+  return (forearm) => {
+    const from = forearm.clone().transformDirection(back);
+    let [best, least] = [[0, 0], Infinity];
+    for (let t = TURNED.range[0]; t <= TURNED.range[1]; t++) {
+      for (let l = LEANT.range[0]; l <= LEANT.range[1]; l++) {
+        const bent = radToDeg(axesFor(t, l).forwards.angleTo(from));
+        const odd = Math.hypot(t - TURNED.usual, l - LEANT.usual);
+        const cost = bent + HABIT * odd;
+        if (cost < least) [best, least] = [[t, l], cost];
+      }
+    }
+    const { forwards, index, back: out } = axesFor(best[0], best[1]);
+    const axes: Axes = {
+      forwards: forwards.transformDirection(frame),
+      index: index.transformDirection(frame),
+      back: out.transformDirection(frame),
+    };
+    const far = height / scale + 30;
+    const laid = layPalm(axes, [[...SADDLE, -far], center], body, scale);
+    // Two fingers on the blade, if any; the others under the hood, behind it
+    const fingers = KNUCKLES.map((_, i) => {
+      const curled = blade && i > 1;
+      return { on: curled ? body : all, curled };
+    });
+    return { ...laid, fingers, under: all, thumb: end, palm: inner };
+  };
+}
+
+/** From the top of a hood to its axis */
+const HOOD = 18;
+
+function onHood(
+  lever: NonNullable<Holds["lever"]>,
+  surfaces: Surfaces,
+  scale: number,
+): GripFor {
+  const [x, y] = lever.hood.palm;
+  const lean = lever.hood.lean(x, y);
+  const frame = leverPlace(lever).multiply(
+    new THREE.Matrix4().makeTranslation(x, y - HOOD, lean),
+  );
+  return astride(
+    { frame, height: HOOD, thumb: v3(42, 2, -27) },
+    surfaces,
+    scale,
+  );
+}
+
+/** On the bend of a track bar, which goes forwards under the palm */
+function onBend(
+  points: THREE.Vector3[],
+  at: number,
+  radius: number,
+  surfaces: Surfaces,
+  scale: number,
+): GripFor {
+  const frame = new THREE.Matrix4().setPosition(points[at]);
+  const thumb = v3(34, -10, -23);
+  return astride({ frame, height: radius, thumb }, surfaces, scale);
 }
 
 /** Height of the axis of a forearm above the bar where it lies */
 const FOREARM = 40;
+/** Radius of the void in a relaxed fist */
+const FIST = 11;
 
-export function gripOf(
-  { half, radius, flat, lever }: Holds,
-  hands: Hands,
-): GripFor {
-  const curve = curveThrough(half.map((p) => v3(...p)));
-  const points = curve.getSpacedPoints(300);
-  const end = points[points.length - 1];
+/** scale: of the rider, over the reference */
+export function gripOf(holds: Holds, hands: Hands, scale = 1): GripFor {
+  const { half, radius, girth, flat, lever } = holds;
+  const points = barPoints(holds);
   const step = points[0].distanceTo(points[1]);
-  /** The last point before a condition */
-  const until = (stop: (p: THREE.Vector3) => boolean) => {
-    const i = points.findIndex(stop);
+  const surfaces = surfacesOf(holds, points);
+  const end = points[points.length - 1];
+  /** The first point after a condition */
+  const from = (start: (p: THREE.Vector3) => boolean): Tube => {
+    const i = points.findIndex(start);
     const at = Math.min(Math.max(i < 0 ? 300 : i, 1), 299);
     const along = points[at + 1]
       .clone()
       .sub(points[at - 1])
       .normalize();
-    return { p: points[at], along };
+    const up = girth?.(at * step, 300 * step)[1] ?? radius;
+    const inside = Math.max(0, Math.round(at - (BESIDE * scale) / step));
+    return { p: points[at], along, radius: up, beside: points[inside] };
   };
-  const front = Math.max(...points.map(({ x }) => x));
-  const clear = (q: THREE.Vector3) => {
-    const near = points.reduce((a, b) =>
-      b.distanceTo(q) < a.distanceTo(q) ? b : a,
-    );
-    const out = q.clone().sub(near);
-    const far = Math.max(out.length(), radius + FINGER);
-    return near.clone().addScaledVector(out.normalize(), far);
-  };
+  const front = Math.max(...half.map(([x]) => x));
   // The end of the tops, where the bend starts
-  const corner = flat ? end.z : until(({ x }) => x > 0.12 * front).p.z;
+  const corner = flat ? end.z : from(({ x }) => x > 0.12 * front).p.z;
 
   if (hands === "paws") {
-    const rest = until(({ z }) => z > Math.min(0.75 * corner, 105)).p.clone();
+    const { p, radius } = from(({ z }) => z > Math.min(0.75 * corner, 105));
+    const rest = p.clone();
     rest.y += radius + FOREARM;
     // Closed on nothing: it only gives the shape of the hand
-    return (forearm) => ({
-      ...around(v3(), v3(0, -1), v3(-1), 9, forearm),
-      rest,
-    });
+    const beside = v3(0, 14);
+    const tube = { p: v3(), along: v3(0, -1), radius: FIST, beside };
+    const fist: Surface = (q) => Math.hypot(q.x, q.z) - FIST;
+    // The thumb lies on the fingers
+    const under: Surface = (q) => fist(q) - 17 * scale;
+    return (forearm) => {
+      const grip = around(tube, v3(-1), fist, scale, forearm);
+      return { ...grip, under, thumb: v3(14, 8, -30), rest };
+    };
   }
+  const hold = (tube: Tube, back: THREE.Vector3): GripFor => {
+    return (forearm) => around(tube, back, surfaces.body, scale, forearm);
+  };
   if (flat && hands !== "tops") {
-    const { p, along } = until(({ z }) => z > end.z - 46);
-    return (forearm) => around(p, along, v3(-1, 0.55), radius, forearm);
+    // The little finger is just before the end of the grip
+    return hold(
+      from(({ z }) => z > end.z - 5 - 41 * scale),
+      v3(-1, 0.55),
+    );
   }
   if (hands === "tops") {
     // On a flat bar, between the stem and the levers, which are after the grips
     const z = flat ? Math.max(end.z - 215, 72) : Math.min(corner - 38, 125);
-    const { p, along } = until((q) => q.z > z);
-    return (forearm) => ({
-      ...around(p, along, v3(-1, 0.55), radius, forearm),
-      clear,
-    });
+    return hold(
+      from((q) => q.z > z),
+      v3(-1, 0.55),
+    );
   }
   if (hands === "drops") {
-    const { p, along } = until(({ y }) => y < 0.74 * end.y);
-    // The bar is not straight there: the thumb would go through its bend
-    return (forearm) => {
-      const grip = around(p, along, v3(-1, 0.25), radius, forearm);
-      return { ...grip, clear, thumb: grip.thumb.map(clear) };
-    };
+    return hold(
+      from(({ y }) => y < 0.74 * end.y),
+      v3(-1, 0.25),
+    );
   }
-  if (lever) return onHood(lever);
-  // The same place of a track bar, without levers: where it starts to go down
+  if (lever) return onHood(lever, surfaces, scale);
+  // The same place of a track bar, without levers: where it goes forwards
   const i = points.findIndex(
-    ({ x, y }, i) => x > 0.5 * front && points[i + 1].y - y < -0.12 * step,
+    ({ x, z }, i) => x > 0.2 * front && points[i + 1].z - z < 0.6 * step,
   );
-  const bend = onBend(points, clamp(i, 1, points.length - 2), radius);
-  return (forearm) => ({ ...bend(forearm), clear });
+  const at = clamp(i, 1, points.length - 2);
+  return onBend(points, at, radius, surfaces, scale);
 }

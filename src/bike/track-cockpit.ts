@@ -46,13 +46,14 @@ export function createTrackCockpit(
     const pieces = new THREE.Group();
     flat.add(pieces, m, bar, flat.half);
     if (brakes) addLevers(pieces, m, bar, flat.half, flat.levers);
-    const { half } = flat;
-    const place = new BarPlace({ half, radius: 15.4, flat: true }, bar);
+    const { half, girth } = flat;
+    const holds = { half, radius: 15.4, girth, flat: true };
+    const place = new BarPlace(holds, bar);
     return group.add(mergeMeshes(pieces), place);
   }
   if (cockpit.kind === "drop" && addDrops) {
-    const half = addDrops(group, m, bar, cockpit);
-    return group.add(new BarPlace({ half, radius: 14.5 }, bar));
+    const { half, girth } = addDrops(group, m, bar, cockpit);
+    return group.add(new BarPlace({ half, radius: 14.5, girth }, bar));
   }
   const other =
     cockpit.kind === "flat"
