@@ -74,10 +74,13 @@ export function ellipse(a: Size, b: Size = a, n = 2): Section {
   ];
 }
 
+/** Always the same, or for a position along the curve */
+type Side = THREE.Vector3 | ((t: number) => THREE.Vector3);
+
 export interface SweepOptions {
   section: Section;
   /** Direction of the section "side" axis; default: minimal twist frames */
-  side?: THREE.Vector3;
+  side?: Side;
   segments?: number;
   radial?: number;
 }
@@ -85,14 +88,18 @@ export interface SweepOptions {
 function sweepFrames(
   curve: THREE.Curve<THREE.Vector3>,
   segments: number,
-  side?: THREE.Vector3,
+  side?: Side,
 ) {
   const minimalTwist = side ? undefined : curve.computeFrenetFrames(segments);
   return Array.from({ length: segments + 1 }, (_, i) => {
     const t = i / segments;
     const tangent = curve.getTangentAt(t);
-    const s = side
-      ? side.clone().addScaledVector(tangent, -side.dot(tangent)).normalize()
+    const wanted = typeof side === "function" ? side(t) : side;
+    const s = wanted
+      ? wanted
+          .clone()
+          .addScaledVector(tangent, -wanted.dot(tangent))
+          .normalize()
       : minimalTwist!.normals[i];
     return { t, center: curve.getPointAt(t), s, up: s.clone().cross(tangent) };
   });

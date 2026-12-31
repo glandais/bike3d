@@ -13,9 +13,11 @@ import {
   angleAt,
   poseLeg,
 } from "./pose.ts";
-import { addGlasses, addHelmet, createShoe } from "./gear.ts";
+import { addGlasses, createShoe } from "./gear.ts";
+import { addHelmet } from "./helmet.ts";
 import type { RiderModel } from "./mhr/model.ts";
 import { reachBar } from "./reach.ts";
+import { Skull } from "./skull.ts";
 
 /** What is asked to the rider of a bike */
 export interface RiderSpec {
@@ -83,7 +85,7 @@ export class Rider extends THREE.Group {
     this.spec = { ...spec };
     const scale = this.scaling;
     this.body ??= this.dress(model);
-    this.gear ??= this.equip();
+    this.gear ??= this.equip(model);
     const { head, shoes } = this.gear;
     const { holds } = bar;
     const asked = [hands, lean, height];
@@ -132,11 +134,18 @@ export class Rider extends THREE.Group {
     return body;
   }
 
-  private equip(): { head: Part; shoes: [Part, Part] } {
+  private equip({ geometry, layers }: RiderModel): {
+    head: Part;
+    shoes: [Part, Part];
+  } {
     const m = this.materials;
     const head = new Part();
-    addHelmet(head, m);
-    addGlasses(head, m);
+    const { start, count } = geometry.groups[layers.indexOf("skin")];
+    const skin = geometry.index!.array.subarray(start, start + count);
+    const { array } = geometry.attributes.place;
+    const skull = new Skull(array, skin, HEAD);
+    addHelmet(head, m, skull);
+    addGlasses(head, m, skull);
     return { head, shoes: [createShoe(m, 1), createShoe(m, -1)] };
   }
 

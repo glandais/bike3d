@@ -249,7 +249,14 @@ export const skin = (): THREE.MeshPhysicalMaterial =>
     `float flush = grainAt(vPlace / 34.0 + 300.0) - 0.5;
 float spots = grainAt(vPlace / 5.0 + 300.0) - 0.5;
 diffuseColor.rgb *= vec3(1.0) + flush * vec3(0.10, 0.22, 0.24)
-  + spots * vec3(0.05, 0.09, 0.10);`,
+  + spots * vec3(0.05, 0.09, 0.10);
+// The hair is dark: strands, which let the skin be seen where it is short
+float hair = 1.0 - smoothstep(0.06, 0.3, dot(vColor.rgb, vec3(0.4, 0.4, 0.2)));
+vec3 strand = vec3(0.7, 8.0, 1.4);
+float lock = grainAt(vPlace / strand + 300.0) - 0.5;
+lock *= 1.0 - smoothstep(0.3, 0.8, length(fwidth(vPlace / strand)));
+diffuseColor.rgb *= 1.0 + 1.5 * hair * lock;`,
     `normal = grainTilt(normal, 0.9, 0.07);
-normal = grainTilt(normal, 13.0, 0.28);`,
+normal = grainTilt(normal, 13.0, 0.28 * (1.0 - hair));
+normal = grainTilt(normal, strand, 0.5 * hair);`,
   );

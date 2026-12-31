@@ -210,6 +210,9 @@ export function createMaterials() {
     riderShorts: knit("#101113", 0.62, 0.06),
     riderShoe: standard("#b9b9b6", 0.5, 0),
     riderHelmet: standard("#bcbbb7", 0.4, 0),
+    /** Foam under the shell of the helmet, and its woven straps */
+    foam: standard("#141516", 0.9, 0),
+    riderStrap: standard("#1b1c1e", 0.85, 0),
     /** Dark lens of its glasses, with a coating which reflects some colors */
     riderLens: new THREE.MeshPhysicalMaterial({
       color: "#0b0c10",

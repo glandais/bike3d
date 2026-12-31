@@ -20,6 +20,7 @@ import {
 import { RiderModel } from "../../src/bike/rider/mhr/model.ts";
 import { reachBar } from "../../src/bike/rider/reach.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
+import { Skull } from "../../src/bike/rider/skull.ts";
 import { curveThrough, v3 } from "../../src/bike/shapes.ts";
 import { FLAT_SIZES, usualCockpit } from "../../src/cockpit.ts";
 import { computeGeometry, DEFAULT_PARAMS } from "../../src/geometry.ts";
@@ -338,6 +339,36 @@ test("a position does not depend on the one before", () => {
       }
     }
   }
+});
+
+test("the straps lie flat on the skin, and the cradle touches the nape", () => {
+  const { start, count } = model.geometry.groups[model.layers.indexOf("skin")];
+  const skin = model.geometry.index!.array.subarray(start, start + count);
+  const { position, place } = model.geometry.attributes;
+  const middle = v3(36, 1633);
+  const rest = new Skull(place.array, skin, middle);
+  const strap = rest.wrap([v3(27, 24, 82), v3(-6, -80, 68)], 1.2);
+  strap.path.forEach((p, i) => {
+    const over = rest.over(p);
+    if (!over || over.high > 3) return;
+    assert.ok(over.high > 0.5, `in the skin: ${over.high}`);
+    assert.ok(over.out.dot(strap.outs[i]) > 0.85, `on its edge at ${i}`);
+  });
+  // What the helmet holds follows the head, whatever the neck does
+  eachPose((text, scale) => {
+    if (scale !== 1) return;
+    model.update();
+    const back = model.mover.follow("c_head").invert();
+    for (let i = 0; i < place.count; i++) {
+      const [x, y] = [place.getZ(i) - 36, place.getY(i) - 1633];
+      if (y < -45 || Math.abs(place.getX(i)) > 95 || x > 10) continue;
+      const at = new THREE.Vector3()
+        .fromBufferAttribute(position as THREE.BufferAttribute, i)
+        .applyMatrix4(back);
+      const by = at.distanceTo(v3(x + 36, y + 1633, -place.getX(i)));
+      assert.ok(by < 4, `${text}: the skull slides by ${by} mm`);
+    }
+  });
 });
 
 test("neither the skin nor the cloth is torn", () => {

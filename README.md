@@ -178,8 +178,9 @@ in mm. Only the body of the rider is a model, see [credits](#credits).
 - `src/cockpit.ts`: stems and bars, and what each bike accepts; `src/saddle.ts`:
   saddle height
 - `src/rider.ts`: positions and height of the rider; `src/bike/rider/` has the
-  position (`pose.ts`), the hands on each bar (`grips.ts`), the helmet and the
-  shoes (`gear.ts`), and in `mhr/` the body: its skeleton, the inverse kinematics
+  position (`pose.ts`), the hands on each bar (`grips.ts`), the helmet (`helmet.ts`),
+  whose straps lie on the skin (`skull.ts`), the glasses and the shoes
+  (`gear.ts`), and in `mhr/` the body: its skeleton, the inverse kinematics
   which put it on the bike, and its skin. `tools/rider/bake.ts` makes its file
   from the ones of Human Lab, and cuts the clothes in the skin
 - `src/groupsets.ts`: road drivetrains of the market

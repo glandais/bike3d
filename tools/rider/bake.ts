@@ -15,6 +15,7 @@ import { HOLDERS } from "../../src/bike/rider/mhr/model.ts";
 import { pack } from "../../src/bike/rider/mhr/pack.ts";
 import { Rig, type RigData } from "../../src/bike/rider/mhr/rig.ts";
 import { dress } from "./clothes.ts";
+import { growHair, holdSkull, isFace } from "./hair.ts";
 import { samplePoses } from "./poses.ts";
 import { Surface, type Triangle, type Vertex } from "./surface.ts";
 
@@ -251,7 +252,7 @@ const skinOf = (m: number, blood: number): number[] => {
   const red = [0.055, 0.78, 0.62].map((k) => Math.exp(-k * b));
   return [0.985, 0.855, 0.765].map((v, i) => v * melanin[i] * red[i]);
 };
-const HAIR = [0.045, 0.028, 0.018];
+const BROWS = [0.045, 0.028, 0.018];
 const maps = [
   { a: image("body_a"), c: image("body_c") },
   { a: image("arm_a"), c: image("arm_c") },
@@ -277,10 +278,12 @@ parts.forEach((d, k) => {
       Math.max(0, 1.2 * (blood - 0.42) + 0.42) + 0.55 * lip,
     );
     if (w) {
-      const dark = clamp(hair * 1.1);
+      const o = (starts[k] + d.vmap[i]) * 3;
+      const p = [0, 1, 2].map((c) => places[o + c]);
+      const dark = isFace(p) ? clamp(hair * 1.1) : 0;
       const rough = clamp(stubble * 1.2) * 0.4;
       color = color.map((x, q) => x * (1 - rough) + rough * 0.16);
-      color = color.map((x, q) => x * (1 - dark) + dark * HAIR[q]);
+      color = color.map((x, q) => x * (1 - dark) + dark * BROWS[q]);
     }
     tint.set(color, (starts[k] + d.vmap[i]) * 3);
   }
@@ -313,7 +316,10 @@ const triangles = parts.flatMap((d, k) =>
       ) as Triangle,
   ),
 );
-const dressed = dress(new Surface(vertices, triangles));
+const whole = new Surface(vertices, triangles);
+growHair(whole);
+holdSkull(whole, rigData.joints.indexOf("c_head"));
+const dressed = dress(whole);
 /** The ones which the legs move come first */
 const isMoving = ({ p, w }: Vertex) =>
   p[1] < 112 &&
