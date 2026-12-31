@@ -24,7 +24,7 @@ export const BODY = {
   shoulder: 186,
   hip: 88,
   /** Of the hips above the saddle, and behind the middle of its clamp */
-  seat: [15, 64],
+  seat: [15, 76],
   /** Of the ankle: above the sole, and behind the axle of the pedal */
   ankle: [125, 70],
 } as const;
