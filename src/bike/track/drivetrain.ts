@@ -484,12 +484,12 @@ function addToeClip(
         v3(35, 3, PEDAL_Z + side * 9),
         v3(46, 4, PEDAL_Z + side * 12),
         v3(68, 7, PEDAL_Z + side * 21),
-        v3(88, 16, PEDAL_Z + side * 26),
-        v3(98, 30, PEDAL_Z + side * 23),
-        v3(94, 45, PEDAL_Z + side * 18),
-        v3(74, 56, PEDAL_Z + side * 14),
-        v3(44, 64, PEDAL_Z + side * 9),
-        v3(16, 70, PEDAL_Z + side * 5),
+        v3(89, 16, PEDAL_Z + side * 26),
+        v3(99, 32, PEDAL_Z + side * 23),
+        v3(94, 52, PEDAL_Z + side * 18),
+        v3(74, 64.5, PEDAL_Z + side * 14),
+        v3(44, 70, PEDAL_Z + side * 9),
+        v3(16, 79, PEDAL_Z + side * 5),
       ],
       32,
     );
@@ -552,7 +552,7 @@ function addToeClip(
   addMesh(
     pedal,
     sweep(
-      line(v3(98.6, 29, PEDAL_Z - 22), v3(98.6, 29, PEDAL_Z + 22)),
+      line(v3(99.6, 31, PEDAL_Z - 22), v3(99.6, 31, PEDAL_Z + 22)),
       () => [4.5, 0.8],
       { ...flat, ref: v3(0.15, 1) },
     ),
@@ -561,7 +561,7 @@ function addToeClip(
   addMesh(
     pedal,
     sweep(
-      line(v3(34, 66.8, PEDAL_Z), v3(1, 72.4, PEDAL_Z), 6),
+      line(v3(34, 72.6, PEDAL_Z), v3(5, 83, PEDAL_Z), 6),
       () => [8.5, 0.9],
       across,
     ),
@@ -579,24 +579,32 @@ function addStrap(
   chrome: THREE.Material,
   leather: THREE.Material,
 ): void {
-  const x = 8;
+  const x = 13;
+  /** Of its outer side, where the buckle is */
+  const OUT = PEDAL_Z + 51.5;
   const ring = curve(
     [
       v3(x, -10.5, PEDAL_Z),
       v3(x, -9.5, PEDAL_Z - 26),
-      v3(x, -1, PEDAL_Z - 39),
-      v3(x, 22, PEDAL_Z - 43),
-      v3(x, 48, PEDAL_Z - 36),
-      v3(x, 66, PEDAL_Z - 18),
-      v3(x, 70.5, PEDAL_Z),
-      v3(x, 66, PEDAL_Z + 20),
-      v3(x, 52, PEDAL_Z + 36),
-      v3(x, 24, PEDAL_Z + 45),
-      v3(x, -1, PEDAL_Z + 42),
+      v3(x, -1, PEDAL_Z - 43),
+      v3(x, 20, PEDAL_Z - 48.6),
+      v3(x, 36, PEDAL_Z - 48.6),
+      v3(x, 50, PEDAL_Z - 45.4),
+      v3(x, 60, PEDAL_Z - 39.6),
+      v3(x, 68.6, PEDAL_Z - 30.4),
+      v3(x, 75, PEDAL_Z - 17),
+      v3(x, 77.8, PEDAL_Z),
+      v3(x, 75.4, PEDAL_Z + 18),
+      v3(x, 69, PEDAL_Z + 32),
+      v3(x, 60, PEDAL_Z + 42.5),
+      v3(x, 50, PEDAL_Z + 48.6),
+      v3(x, 36, PEDAL_Z + 51.5),
+      v3(x, 22, PEDAL_Z + 51.5),
+      v3(x, -1, PEDAL_Z + 46),
       v3(x, -9.5, PEDAL_Z + 28),
       v3(x, -10.5, PEDAL_Z),
     ],
-    56,
+    72,
   );
   const wide = { sides: 8, roundness: 0.4, ref: v3(1) };
   addMesh(
@@ -606,12 +614,7 @@ function addStrap(
   );
   // The free end of the strap hangs from the buckle
   const tail = curve(
-    [
-      v3(x, 34, PEDAL_Z + 45),
-      v3(x, 46, PEDAL_Z + 45),
-      v3(x, 62, PEDAL_Z + 52),
-      v3(x, 78, PEDAL_Z + 63),
-    ],
+    [v3(x, 34, OUT), v3(x, 46, OUT), v3(x, 62, OUT + 7), v3(x, 78, OUT + 18)],
     24,
   );
   addMesh(
@@ -619,7 +622,7 @@ function addStrap(
     sweep(tail, () => [5, 1], wide),
     leather,
   );
-  const buckle = v3(x, 36, PEDAL_Z + 45);
+  const buckle = v3(x, 36, OUT);
   for (const dx of [-6.4, 6.4]) {
     addMesh(
       pedal,
@@ -637,11 +640,7 @@ function addStrap(
   // Steel tab holding the buckle, riveted on the strap
   addMesh(
     pedal,
-    sweep(
-      line(v3(x, 7, PEDAL_Z + 45.1), v3(x, 29, PEDAL_Z + 47)),
-      () => [5.8, 1],
-      wide,
-    ),
+    sweep(line(v3(x, 7, OUT + 0.1), v3(x, 29, OUT + 2)), () => [5.8, 1], wide),
     chrome,
   );
   const rivet = lathe(
@@ -654,7 +653,7 @@ function addStrap(
     20,
   );
   const out = v3(0, -0.09, 1).normalize();
-  addMesh(pedal, aligned(rivet, v3(x, 15, PEDAL_Z + 46.7), out), chrome);
+  addMesh(pedal, aligned(rivet, v3(x, 15, OUT + 1.7), out), chrome);
   // Toothed roller, which bites the strap
   const teeth = (_: number, a: number): [number, number] => {
     const r = Math.round((a * 12) / Math.PI) % 2 ? 3 : 2.3;

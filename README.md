@@ -57,8 +57,10 @@ and pedals, whatever the dimensions.
 - Usual positions: touring, courier, endurance, sport, drops, aero
 - The height which suits the saddle, or another one; the bend of the knees tells
   whether the saddle is well set
-- Helmet, glasses, jersey with its zip and its pockets, shorts, socks and
-  shoes; the bands of the clothes have the color of the bike
+- Helmet, glasses, jersey with its zip and its pockets, shorts and socks;
+  the bands of the clothes have the color of the bike
+- Shoes which suit the pedals: after the Shimano RC910 with SPD-SL ones, its
+  RX910 with lugs with SPD ones, and without a cleat in toe clips
 
 ### Road drivetrain
 
@@ -179,8 +181,8 @@ in mm. Only the body of the rider is a model, see [credits](#credits).
   saddle height
 - `src/rider.ts`: positions and height of the rider; `src/bike/rider/` has the
   position (`pose.ts`), the hands on each bar (`grips.ts`), the helmet (`helmet.ts`),
-  whose straps lie on the skin (`skull.ts`), the glasses and the shoes
-  (`gear.ts`), and in `mhr/` the body: its skeleton, the inverse kinematics
+  whose straps lie on the skin (`skull.ts`), the glasses
+  (`gear.ts`), the shoes (`shoes.ts`, cut in layers by `peel.ts`), and in `mhr/` the body: its skeleton, the inverse kinematics
   which put it on the bike, and its skin. `tools/rider/bake.ts` makes its file
   from the ones of Human Lab, and cuts the clothes in the skin
 - `src/groupsets.ts`: road drivetrains of the market

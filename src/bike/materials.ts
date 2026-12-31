@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { knit, skin, turnedMetal, uneven } from "./finishes.ts";
+import { knit, shoeSkin, skin, turnedMetal, uneven } from "./finishes.ts";
 
 const standard = (
   color: THREE.ColorRepresentation,
@@ -207,8 +207,23 @@ export function createMaterials() {
     /** Rider on the bike; the bands of its clothes have the paint */
     riderSkin: skin(),
     riderJersey: knit("#a9a8a4", 0.72, 0.25),
+    /** As the jersey, for what does not bend with the body */
+    riderSock: standard("#a9a8a4", 0.8, 0),
     riderShorts: knit("#101113", 0.62, 0.06),
-    riderShoe: standard("#b9b9b6", 0.5, 0),
+    /** Shoes: microfibre with its holes, for the road and for gravel, then the
+        rough coat of the second one, their heel cups, dials and gold letters */
+    roadShoe: shoeSkin("road"),
+    gravelShoe: shoeSkin("gravel"),
+    shoeCoat: shoeSkin("coat"),
+    shoePanel: shoeSkin("plain"),
+    heelCup: new THREE.MeshPhysicalMaterial({
+      color: "#141517",
+      roughness: 0.34,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.2,
+    }),
+    dial: standard("#111214", 0.55, 0),
+    cleat: standard("#d8b21c", 0.55, 0),
     riderHelmet: standard("#bcbbb7", 0.4, 0),
     /** Foam under the shell of the helmet, and its woven straps */
     foam: standard("#141516", 0.9, 0),

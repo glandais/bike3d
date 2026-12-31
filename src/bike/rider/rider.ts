@@ -13,10 +13,11 @@ import {
   angleAt,
   poseLeg,
 } from "./pose.ts";
-import { addGlasses, createShoe } from "./gear.ts";
+import { addGlasses } from "./gear.ts";
 import { addHelmet } from "./helmet.ts";
 import type { RiderModel } from "./mhr/model.ts";
 import { reachBar } from "./reach.ts";
+import { type ShoeKind, createShoe, SOLES } from "./shoes.ts";
 import { Skull } from "./skull.ts";
 
 /** What is asked to the rider of a bike */
@@ -28,6 +29,8 @@ export interface RiderSpec {
   lean: number;
   /** Loaded once, when it is wanted */
   model: RiderModel;
+  /** Which suit the pedals; default: for the road */
+  shoes?: ShoeKind;
 }
 
 /** What the bike gives to the body, in its axes */
@@ -59,7 +62,10 @@ export class Rider extends THREE.Group {
   private key = "";
   private body: THREE.Mesh | null = null;
   /** What it wears and which does not bend */
-  private gear: { head: Part; shoes: [Part, Part] } | null = null;
+  private head: Part | null = null;
+  /** Right, then left, for each kind which was worn */
+  private readonly pairs = new Map<ShoeKind, [Part, Part]>();
+  private shoes: [Part, Part] | null = null;
   private pose: UpperBody | null = null;
   private spec: RiderSpec | null = null;
   posture: Posture | null = null;
@@ -85,8 +91,11 @@ export class Rider extends THREE.Group {
     this.spec = { ...spec };
     const scale = this.scaling;
     this.body ??= this.dress(model);
-    this.gear ??= this.equip(model);
-    const { head, shoes } = this.gear;
+    this.head ??= this.equip(model);
+    const { head } = this;
+    const shoes = this.pair(spec.shoes ?? "road");
+    if (this.shoes !== shoes) this.key = "";
+    this.shoes = shoes;
     const { holds } = bar;
     const asked = [hands, lean, height];
     const key = JSON.stringify([
@@ -111,6 +120,7 @@ export class Rider extends THREE.Group {
         .decompose(head.position, head.quaternion, head.scale);
     }
     for (const shoe of shoes) shoe.scale.setScalar(scale);
+    this.clear();
     this.add(this.body, head, ...shoes);
     this.posture = this.measure(pedal);
   }
@@ -134,10 +144,17 @@ export class Rider extends THREE.Group {
     return body;
   }
 
-  private equip({ geometry, layers }: RiderModel): {
-    head: Part;
-    shoes: [Part, Part];
-  } {
+  private pair(kind: ShoeKind): [Part, Part] {
+    const m = this.materials;
+    const shoes = this.pairs.get(kind) ?? [
+      createShoe(m, kind, 1),
+      createShoe(m, kind, -1),
+    ];
+    this.pairs.set(kind, shoes);
+    return shoes;
+  }
+
+  private equip({ geometry, layers }: RiderModel): Part {
     const m = this.materials;
     const head = new Part();
     const { start, count } = geometry.groups[layers.indexOf("skin")];
@@ -146,7 +163,7 @@ export class Rider extends THREE.Group {
     const skull = new Skull(array, skin, HEAD);
     addHelmet(head, m, skull);
     addGlasses(head, m, skull);
-    return { head, shoes: [createShoe(m, 1), createShoe(m, -1)] };
+    return head;
   }
 
   private measure(pedal: PedalAt): Posture {
@@ -168,15 +185,15 @@ export class Rider extends THREE.Group {
     const scale = this.scaling;
     const side = i ? -1 : 1;
     const hip = this.pose!.hip.clone().setZ(side * BODY.hip * scale);
-    return poseLeg(hip, pedal, foot, scale);
+    return poseLeg(hip, pedal, foot, scale, SOLES[this.spec!.shoes ?? "road"]);
   }
 
   /** The skeleton of a leg, and its shoe; the body waits */
   private stretch(i: number, pedal: THREE.Vector3, angle: number): void {
-    if (!this.spec || !this.gear) return;
+    if (!this.spec || !this.shoes) return;
     const leg = this.leg(i, pedal, angle);
     this.spec.model.mover.step(i, leg);
-    const shoe = this.gear.shoes[i];
+    const shoe = this.shoes[i];
     shoe.position.copy(leg.ankle);
     shoe.rotation.z = leg.foot;
   }
@@ -190,8 +207,8 @@ export class Rider extends THREE.Group {
 
   /** Each one moves alone, with its name in a model */
   get nodes(): [name: string, node: THREE.Object3D][] {
-    if (!this.spec || !this.gear || !this.body) return [];
-    const { head, shoes } = this.gear;
+    if (!this.spec || !this.head || !this.shoes || !this.body) return [];
+    const { head, shoes } = this;
     return [
       ["Rider", this.body],
       ["Helmet", head],

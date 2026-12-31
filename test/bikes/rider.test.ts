@@ -20,6 +20,8 @@ import {
 import { RiderModel } from "../../src/bike/rider/mhr/model.ts";
 import { reachBar } from "../../src/bike/rider/reach.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
+import { PEDAL_Z, createTrackPedal } from "../../src/bike/track/drivetrain.ts";
+import { SOLES, createShoe } from "../../src/bike/rider/shoes.ts";
 import { Skull } from "../../src/bike/rider/skull.ts";
 import { curveThrough, v3 } from "../../src/bike/shapes.ts";
 import { FLAT_SIZES, usualCockpit } from "../../src/cockpit.ts";
@@ -369,6 +371,69 @@ test("the straps lie flat on the skin, and the cradle touches the nape", () => {
       assert.ok(by < 4, `${text}: the skull slides by ${by} mm`);
     }
   });
+});
+
+test("the shoes suit the pedals, and stand on them", () => {
+  for (const kind of ["road", "gravel", "plain"] as const) {
+    const boxes = ([1, -1] as const).map((side) => {
+      const shoe = createShoe(m, kind, side);
+      shoe.traverse((o) => {
+        const { geometry } = o as THREE.Mesh;
+        if (!geometry) return;
+        assert.ok(
+          [...geometry.attributes.position.array].every(Number.isFinite),
+          `${kind}: ${o.id}`,
+        );
+      });
+      return new THREE.Box3().setFromObject(shoe);
+    });
+    const [right, left] = boxes;
+    // Size 43, and as wide on both feet
+    near(right.max.x - right.min.x, 283, 6, kind);
+    near(right.max.z, -left.min.z, 0.5, kind);
+    near(right.min.z, -left.max.z, 0.5, kind);
+    // Away from the crank arm, which is 50 mm from the middle of the shoe
+    assert.ok(right.min.z > -50, `${kind}: ${right.min.z}`);
+    // The cleat goes down to the pedal, 10 mm above its axle
+    const lowest = -BODY.ankle[1] - SOLES[kind];
+    const over = right.min.y - lowest;
+    assert.ok(over > 6 && over < 12, `${kind}: ${over}`);
+  }
+});
+
+test("the shoe lies on the cage of a toe clip pedal, inside its strap", () => {
+  const points = (o: THREE.Object3D) => {
+    const out: THREE.Vector3[] = [];
+    o.updateMatrixWorld(true);
+    o.traverse((mesh) => {
+      const { position } = (mesh as THREE.Mesh).geometry?.attributes ?? {};
+      for (let i = 0; i < (position?.count ?? 0); i++) {
+        const p = new THREE.Vector3().fromBufferAttribute(position, i);
+        out.push(p.applyMatrix4(mesh.matrixWorld));
+      }
+    });
+    return out;
+  };
+  // Both around the axle, in the middle of the pedal
+  const shoe = points(createShoe(m, "plain", 1)).map((p) =>
+    p.sub(v3(BODY.ankle[0], -BODY.ankle[1] - SOLES.plain)),
+  );
+  const pedal = points(createTrackPedal(m).view).map((p) =>
+    p.sub(v3(0, 0, PEDAL_Z)),
+  );
+  const most = (all: THREE.Vector3[], x: number, by: 1 | -1) =>
+    Math.max(
+      ...all
+        .filter((p) => Math.abs(p.x - x) < 3 && Math.abs(p.z) < 14)
+        .map((p) => by * p.y),
+    );
+  const cage = 11.5;
+  for (const x of [-32, 32]) near(-most(shoe, x, -1), cage, 0.5, `${x}`);
+  // The clip passes over the toes, and in front of them
+  assert.ok(most(pedal, 32, 1) > most(shoe, 32, 1));
+  assert.ok(most(pedal, 13, 1) > most(shoe, 13, 1));
+  const front = (all: THREE.Vector3[]) => Math.max(...all.map((p) => p.x));
+  assert.ok(front(pedal) - front(shoe) > 5);
 });
 
 test("neither the skin nor the cloth is torn", () => {

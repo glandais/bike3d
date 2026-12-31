@@ -174,7 +174,7 @@ export interface Leg {
   foot: number;
 }
 
-/** From the axle of a pedal to the sole of the shoe, mm */
+/** From the axle of a clipless pedal to the sole of the shoe, mm */
 export const SOLE = 19;
 /** The toes go down to reach a pedal which is too low, rad */
 const STRETCH = 0.02;
@@ -185,9 +185,10 @@ export function poseLeg(
   pedal: THREE.Vector3,
   foot: number,
   scale: number,
+  sole: number = SOLE,
 ): Leg {
   const [thigh, shin] = [BODY.thigh * scale, BODY.shin * scale];
-  const [behind, above] = [BODY.ankle[0] * scale, BODY.ankle[1] * scale + SOLE];
+  const [behind, above] = [BODY.ankle[0] * scale, BODY.ankle[1] * scale + sole];
   const ankleAt = (angle: number) => {
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
     return v3(

@@ -260,3 +260,77 @@ diffuseColor.rgb *= 1.0 + 1.5 * hair * lock;`,
 normal = grainTilt(normal, 13.0, 0.28 * (1.0 - hair));
 normal = grainTilt(normal, strand, 0.5 * hair);`,
   );
+
+/**
+ * Holes of the shoes, from the place on the shoe, mm (x: from the ankle to the
+ * toes): short cuts along hexagons, or round ones which get smaller away from
+ * the middle of their band. They are on both sides of the foot.
+ */
+const HOLES = {
+  road: `vec2 spot = vPlace.xy;
+float along = (spot.x - 113.0) / 64.0;
+float band = 1.0 - abs(spot.y + 43.0 - 20.0 * along * along) / 14.0;
+band = min(band, 1.6 * (1.0 - abs(along)));
+vec2 cell = spot / 7.6;
+vec2 grid = vec2(1.0, 1.732);
+vec2 a = mod(cell, grid) - 0.5 * grid;
+vec2 b = mod(cell - 0.5 * grid, grid) - 0.5 * grid;
+vec2 g = dot(a, a) < dot(b, b) ? a : b;
+float turn = mod(atan(g.y, g.x) + 0.5236, 1.0472) - 0.5236;
+float r = length(g);
+float cut = max(0.42 - r * cos(turn), abs(r * sin(turn)) - 0.19);
+float soft = max(0.02, fwidth(cell.x) + fwidth(cell.y));
+float hole = (1.0 - smoothstep(-soft, soft, cut)) * smoothstep(0.0, 0.15, band);
+hole *= 1.0 - smoothstep(0.25, 0.6, soft);`,
+  gravel: `vec2 spot = vPlace.xy;
+float along = (spot.x - 118.0) / 72.0;
+float band = 1.0 - abs(spot.y + 36.0 - 17.0 * along * along) / 16.0;
+band = min(band, 1.6 * (1.0 - abs(along)));
+vec2 cell = spot / 3.8;
+vec2 a = fract(cell) - 0.5;
+vec2 b = fract(cell - 0.5) - 0.5;
+float r = min(length(a), length(b));
+float soft = max(0.03, 0.7 * (fwidth(cell.x) + fwidth(cell.y)));
+float size = 0.27 * smoothstep(-0.1, 0.7, band);
+float hole = (1.0 - smoothstep(size - soft, size + soft, r)) * step(0.0, band);
+hole *= 1.0 - smoothstep(0.25, 0.6, soft);`,
+  coat: "float hole = 0.0;",
+  plain: "float hole = 0.0;",
+};
+
+/** Matt black microfibre of a shoe, with its holes, or its rough coat */
+export function shoeSkin(kind: keyof typeof HOLES): THREE.MeshStandardMaterial {
+  const coat = kind === "coat";
+  const material = new THREE.MeshStandardMaterial({
+    color: coat ? "#111214" : "#1f2022",
+    roughness: coat ? 0.42 : 0.56,
+    metalness: 0,
+  });
+  material.onBeforeCompile = (shader: Shader) => {
+    shader.vertexShader = after(
+      after(
+        shader.vertexShader,
+        "common",
+        "varying vec3 vPlace;\nvarying float vUp;",
+      ),
+      "begin_vertex",
+      "vPlace = position;\nvUp = normal.y;",
+    );
+    shader.fragmentShader = after(
+      after(
+        after(shader.fragmentShader, "common", `${GRAIN}\nvarying float vUp;`),
+        "color_fragment",
+        `${HOLES[kind]}
+// They are drawn from the side
+hole *= 1.0 - smoothstep(0.6, 0.8, abs(vUp));
+diffuseColor.rgb *= 1.0 - 0.9 * hole;`,
+      ),
+      "normal_fragment_maps",
+      coat
+        ? "normal = grainTilt(normal, 1.5, 0.5);"
+        : "normal = grainTilt(normal, 1.3, 0.07);",
+    );
+  };
+  material.customProgramCacheKey = () => `shoe ${kind}`;
+  return material;
+}

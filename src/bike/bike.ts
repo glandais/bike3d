@@ -41,6 +41,7 @@ import { caliperOf } from "./road/calipers.ts";
 import { findBar } from "./rider/bar-place.ts";
 import { type Contacts, type PedalAt, Rider } from "./rider/rider.ts";
 import type { Posture, RiderSpec } from "./rider/rider.ts";
+import type { ShoeKind } from "./rider/shoes.ts";
 import { GpsScreen } from "./road/gps-screen.ts";
 import { controlsOf } from "./road/hoods.ts";
 import { COVER_EXITS, createRoadHoses } from "./road/hoses.ts";
@@ -272,6 +273,12 @@ function part<T>(
   };
 }
 
+/** What the rider wears for each pedal */
+const SHOES: Record<Parts["pedals"], ShoeKind> = {
+  toeclips: "plain",
+  clipless: "road",
+  spd: "gravel",
+};
 /** From the face of the crank arm to the middle of the shoe */
 const SHOE: Record<Parts["pedals"], number> = {
   toeclips: PEDAL_Z - CRANK_FACE,
@@ -366,7 +373,9 @@ export class Bike extends THREE.Group {
     this.frontWheel.position.copy(at(g.f));
     if (style === "track") this.placeTrack(spec);
     else this.placeRoad(spec);
-    this.rider.build(spec.rider, this.contacts(spec), this.pedalOf(spec));
+    const shoes = SHOES[partsOf(spec).pedals];
+    const rider = spec.rider && { ...spec.rider, shoes };
+    this.rider.build(rider, this.contacts(spec), this.pedalOf(spec));
     this.rearDerailleur.visible = style === "road";
     this.frontDerailleur.visible = style === "road";
 
