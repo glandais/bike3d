@@ -56,6 +56,12 @@ export type PedalAt = (crank: number) => { p: THREE.Vector3; foot: number };
 /** Middle of the head in the body at rest, where the helmet is drawn, mm */
 const HEAD = v3(36, 1633);
 
+/**
+ * Angles of the cranks at which the body shades itself. Odd, so that each one is
+ * seen from all around: see viewDirection
+ */
+const TURNS = 7;
+
 /** Someone on the bike, whose legs follow the pedals */
 export class Rider extends THREE.Group {
   private readonly materials: Materials;
@@ -68,6 +74,7 @@ export class Rider extends THREE.Group {
   private shoes: [Part, Part] | null = null;
   private pose: UpperBody | null = null;
   private spec: RiderSpec | null = null;
+  private pedalAt: PedalAt | null = null;
   posture: Posture | null = null;
 
   constructor(materials: Materials) {
@@ -89,6 +96,7 @@ export class Rider extends THREE.Group {
     const { saddle, bar, center } = contacts;
     const { hands, lean, height, model } = spec;
     this.spec = { ...spec };
+    this.pedalAt = pedal;
     const scale = this.scaling;
     this.body ??= this.dress(model);
     this.head ??= this.equip(model);
@@ -203,6 +211,36 @@ export class Rider extends THREE.Group {
     if (!this.spec) return;
     pedals.forEach(({ p, foot }, i) => this.stretch(i, p, foot));
     this.spec.model.update(true);
+  }
+
+  /** The body, which bends, and what changes its shape but for the pedalling */
+  get bending(): { mesh: THREE.Mesh; key: string } | null {
+    return this.spec && this.body && { mesh: this.body, key: this.key };
+  }
+
+  /** Copies of the body all along a turn of the cranks; it stays where it is */
+  turnOfBody(): THREE.BufferGeometry[] {
+    const { spec, pedalAt } = this;
+    if (!spec || !pedalAt) return [];
+    const { mover, geometry } = spec.model;
+    const { rig } = mover;
+    const values = rig.values.slice();
+    // Not the one of the body, which would be thrown away with them
+    const index = geometry.index!.clone();
+    const copies = Array.from({ length: TURNS }, (_, k) => {
+      for (const i of [0, 1]) {
+        const { p, foot } = pedalAt((2 * Math.PI * k) / TURNS + i * Math.PI);
+        mover.step(i, this.leg(i, p.setZ(i ? -p.z : p.z), foot));
+      }
+      spec.model.update(true);
+      const copy = new THREE.BufferGeometry().setIndex(index);
+      for (const name of ["position", "normal"])
+        copy.setAttribute(name, geometry.getAttribute(name).clone());
+      return copy;
+    });
+    values.forEach((value, param) => rig.set(param, value));
+    spec.model.update(true);
+    return copies;
   }
 
   /** Each one moves alone, with its name in a model */

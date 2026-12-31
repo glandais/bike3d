@@ -17,6 +17,7 @@ import {
   angleAt,
   poseLeg,
 } from "../../src/bike/rider/pose.ts";
+import { Folds } from "../../src/bike/rider/mhr/folds.ts";
 import { RiderModel } from "../../src/bike/rider/mhr/model.ts";
 import { reachBar } from "../../src/bike/rider/reach.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
@@ -459,4 +460,94 @@ test("neither the skin nor the cloth is torn", () => {
     }
     assert.equal(torn, 0, `${text}: ${torn} edges`);
   });
+});
+
+test("the skin folds behind the knees without a tangle", () => {
+  const { position, normal, place } = model.geometry.attributes;
+  const index = model.geometry.index!;
+  const read = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) =>
+    [0, 1, 2].map(() => new THREE.Vector3()).map((v) => ({ a, v }));
+  const [p, n] = [read(position), read(normal)];
+  const behind: number[] = [];
+  for (let t = 0; t < index.count; t += 3) {
+    const i = index.getX(t);
+    const [y, z] = [place.getY(i), place.getZ(i)];
+    if (y > 400 && y < 540 && z < -20) behind.push(t);
+  }
+  assert.ok(behind.length > 200);
+  const face = new THREE.Vector3();
+  let tangled = 0;
+  const { pose: upper, grip } = reach("sport");
+  model.mover.hold(upper, grip, 1);
+  for (let turn = 0; turn < 360; turn += 15) {
+    [1, -1].forEach((side, i) => {
+      const at = pedal((turn * Math.PI) / 180 + i * Math.PI);
+      const hip = upper.hip.clone().setZ(side * BODY.hip);
+      const place = at.p.setZ(side * at.p.z);
+      model.mover.step(i, poseLeg(hip, place, at.foot, 1));
+    });
+    model.update();
+    const over = behind.filter((t) => {
+      for (let k = 0; k < 3; k++) {
+        for (const { a, v } of [p[k], n[k]])
+          v.fromBufferAttribute(a, index.getX(t + k));
+      }
+      const [a, b, c] = p.map(({ v }) => v);
+      face.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      // Its corners are lit as the faces around it
+      return n.some(({ v }) => face.dot(v) < 0.3);
+    });
+    tangled += over.length;
+  }
+  // The calf touches the thigh when the knee is the most bent. The joints alone
+  // would turn over 12 faces on average, on both legs
+  assert.ok(tangled / 24 < 8, `${tangled / 24} faces`);
+});
+
+test("the back of the knee keeps its flesh", () => {
+  const { place } = model.geometry.attributes;
+  const rest = Float32Array.from(place.array, (v) => v / 10);
+  const p = rest.slice();
+  new Folds(rest, Uint32Array.from(model.geometry.index!.array), 17414).smooth(
+    p,
+    1,
+  );
+  const moved = Array.from({ length: p.length / 3 }, (_, i) =>
+    Math.hypot(...[0, 1, 2].map((c) => 10 * (p[3 * i + c] - rest[3 * i + c]))),
+  ).filter((d) => d > 0);
+  moved.sort((a, b) => a - b);
+  assert.ok(moved.length > 200);
+  assert.ok(moved[moved.length >> 1] < 4, `${moved[moved.length >> 1]} mm`);
+  // Neither the knee cap nor the cloth moves
+  for (let i = 0; i < p.length / 3; i++) {
+    if (rest[3 * i + 2] > 1 || rest[3 * i + 1] > 57)
+      assert.equal(p[3 * i + 1], rest[3 * i + 1]);
+  }
+});
+
+test("the shade of the body comes from a whole turn, and nothing moves", () => {
+  const rider = new Rider(m);
+  const contacts = { saddle: SADDLE, bar: drops, center: BAR };
+  const spec = { ...POSITIONS.sport, height: REFERENCE, model };
+  rider.build(spec, contacts, pedal);
+  const { position } = model.geometry.attributes;
+  const before = Float32Array.from(position.array);
+  const sport = rider.bending!.key;
+  const copies = rider.turnOfBody();
+  position.array.forEach((v, i) => {
+    if (Math.abs(v - before[i]) > 0.01) assert.fail(`${i}: ${v}`);
+  });
+  const texts = copies.map(({ attributes }) =>
+    [...attributes.position.array.slice(0, 300)].join(),
+  );
+  assert.equal(new Set(texts).size, copies.length);
+  for (const copy of copies) {
+    assert.equal(copy.attributes.position.count, position.count);
+    // To throw them away leaves the body on the graphics card
+    assert.notEqual(copy.index, model.geometry.index);
+    assert.notEqual(copy.attributes.position, position);
+  }
+  // Another position has another shade
+  rider.build({ ...spec, ...POSITIONS.aero }, contacts, pedal);
+  assert.notEqual(rider.bending!.key, sport);
 });

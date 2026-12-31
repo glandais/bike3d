@@ -493,7 +493,16 @@ export class Bike extends THREE.Group {
       ...[this.rearDerailleur, this.frontDerailleur].filter((o) => o.visible),
       ...this.rider.nodes.map(([, node]) => node),
     ];
-    return [group(fixed, wheels), ...moving.map((slot) => group([slot]))];
+    const { bending } = this.rider;
+    return [
+      group(fixed, wheels),
+      ...moving.map((slot) => {
+        const alone = group([slot]);
+        if (slot !== bending?.mesh) return alone;
+        const poses = () => this.rider.turnOfBody();
+        return { ...alone, key: alone.key + bending.key, poses };
+      }),
+    ];
   }
 
   /**

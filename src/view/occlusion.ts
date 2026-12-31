@@ -42,23 +42,28 @@ export function viewDirection(i: number): THREE.Vector3 {
   return new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a));
 }
 
-interface Job {
+/** The parts at one moment */
+interface Moment {
   scene: THREE.Scene;
   bounds: THREE.Sphere;
   /** Of the vertices, one after the other */
   places: THREE.DataTexture;
   normals: THREE.DataTexture;
-  sum: THREE.WebGLRenderTarget;
 }
 
 interface Fade {
   attribute: THREE.BufferAttribute;
+  /** Before, and once it has appeared */
+  from: Uint8Array;
   full: Uint8Array;
   age: number;
 }
 
-const trianglesOf = ({ index, attributes }: THREE.BufferGeometry) =>
-  (index ?? attributes.position).count / 3;
+const trianglesIn = ({ children }: THREE.Scene) =>
+  (children as THREE.Mesh[]).reduce((sum, { geometry }) => {
+    const { index, attributes } = geometry;
+    return sum + (index ?? attributes.position).count / 3;
+  }, 0);
 
 /**
  * Shade between the parts: the share of the surroundings which each vertex does
@@ -184,19 +189,73 @@ void main() {
     this.depth = null;
   }
 
-  private *compute({ receivers, occluders }: Shaded): Generator<number, void> {
+  private *compute(shaded: Shaded): Generator<number, void> {
+    const { receivers, occluders, poses } = shaded;
+    const count = receivers.reduce(
+      (sum, r) => sum + r.geometry.attributes.position.count,
+      0,
+    );
+    const lines = Math.ceil(count / LINE);
+    const target = (type: THREE.TextureDataType) =>
+      new THREE.WebGLRenderTarget(LINE, lines, {
+        type,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        depthBuffer: false,
+      });
+    // What bends would have moved between two views
+    const copies = poses?.() ?? [];
+    const moments: Moment[] = [];
+    const sum = target(THREE.HalfFloatType);
+    const bytes = target(THREE.UnsignedByteType);
+    try {
+      if (!poses) moments.push(yield* this.moment(receivers, occluders, lines));
+      for (const geometry of copies) {
+        const { matrixWorld } = receivers[0];
+        const shape = [{ geometry, matrixWorld }];
+        moments.push(yield* this.moment(shape, shape, lines));
+      }
+      if (!moments.length) return;
+      for (let i = 0; i < VIEWS; i++) {
+        this.view(moments[i % moments.length], sum, i);
+        yield trianglesIn(moments[i % moments.length].scene);
+      }
+      this.result.uniforms.sum.value = sum.texture;
+      this.pass(this.result, bytes, false);
+      const pixels = new Uint8Array(4 * LINE * lines);
+      let arrived = false;
+      this.renderer
+        .readRenderTargetPixelsAsync(bytes, 0, 0, LINE, lines, pixels)
+        .then(() => (arrived = true))
+        // Without the shade, the parts are as they were
+        .catch(() => (pixels.fill(0), (arrived = true)));
+      while (!arrived) yield Infinity;
+      yield* this.shade(receivers, pixels);
+    } finally {
+      for (const { places, normals } of moments) {
+        places.dispose();
+        normals.dispose();
+      }
+      for (const o of [sum, bytes, ...copies]) o.dispose();
+    }
+  }
+
+  /** Copies where the vertices are */
+  private *moment(
+    receivers: Shaded["occluders"],
+    occluders: Shaded["occluders"],
+    lines: number,
+  ): Generator<number, Moment> {
     const scene = new THREE.Scene();
     scene.matrixWorldAutoUpdate = false;
     scene.overrideMaterial = this.solid;
     const box = new THREE.Box3();
-    let triangles = 0;
     for (const { geometry, matrixWorld } of occluders) {
       const copy = new THREE.Mesh(geometry, this.solid);
       copy.matrixAutoUpdate = copy.matrixWorldAutoUpdate = false;
       copy.matrixWorld.copy(matrixWorld);
       copy.frustumCulled = false;
       scene.add(copy);
-      triangles += trianglesOf(geometry);
     }
     // They may move until the last vertex is copied
     const placed = receivers.map(({ geometry, matrixWorld }) => ({
@@ -209,8 +268,6 @@ void main() {
       yield 0;
     }
 
-    const sizes = receivers.map((r) => r.geometry.attributes.position.count);
-    const lines = Math.ceil(sizes.reduce((a, b) => a + b, 0) / LINE);
     const places = new Float32Array(LINE * lines * 4);
     const normals = new Int8Array(LINE * lines * 4);
     let at = 0;
@@ -250,40 +307,12 @@ void main() {
       map.needsUpdate = true;
       return map;
     };
-    const target = (type: THREE.TextureDataType) =>
-      new THREE.WebGLRenderTarget(LINE, lines, {
-        type,
-        minFilter: THREE.NearestFilter,
-        magFilter: THREE.NearestFilter,
-        depthBuffer: false,
-      });
-    const job: Job = {
+    return {
       scene,
       bounds: box.getBoundingSphere(new THREE.Sphere()),
       places: texture(places, THREE.FloatType),
       normals: texture(normals, THREE.ByteType),
-      sum: target(THREE.HalfFloatType),
     };
-    const bytes = target(THREE.UnsignedByteType);
-    try {
-      for (let i = 0; i < VIEWS; i++) {
-        this.view(job, i);
-        yield triangles;
-      }
-      this.result.uniforms.sum.value = job.sum.texture;
-      this.pass(this.result, bytes, false);
-      const pixels = new Uint8Array(4 * LINE * lines);
-      let arrived = false;
-      this.renderer
-        .readRenderTargetPixelsAsync(bytes, 0, 0, LINE, lines, pixels)
-        .then(() => (arrived = true))
-        // Without the shade, the parts are as they were
-        .catch(() => (pixels.fill(0), (arrived = true)));
-      while (!arrived) yield Infinity;
-      yield* this.shade(receivers, pixels);
-    } finally {
-      for (const o of [job.places, job.normals, job.sum, bytes]) o.dispose();
-    }
   }
 
   private *shade(
@@ -302,14 +331,15 @@ void main() {
         (geometry.getAttribute(HIDDEN) as THREE.BufferAttribute | undefined) ??
         new THREE.BufferAttribute(new Uint8Array(count), 1, true);
       geometry.setAttribute(HIDDEN, attribute);
-      fades.push({ attribute, full, age: 0 });
+      const from = (attribute.array as Uint8Array).slice();
+      fades.push({ attribute, from, full, age: 0 });
       yield 0;
     }
     this.fades.push(...fades);
   }
 
   /** What a direction sees of the parts */
-  private view(job: Job, index: number): void {
+  private view(job: Moment, sum: THREE.WebGLRenderTarget, index: number): void {
     const { renderer, eye, look } = this;
     if (!this.depth) {
       const depthTexture = new THREE.DepthTexture(
@@ -343,7 +373,7 @@ void main() {
       eye.projectionMatrix,
       eye.matrixWorldInverse,
     );
-    this.pass(look, job.sum, index === 0);
+    this.pass(look, sum, index === 0);
   }
 
   private pass(
@@ -367,14 +397,15 @@ void main() {
     renderer.autoClear = autoClear;
   }
 
-  /** The shade appears little by little */
+  /** The shade appears little by little, or takes the place of another one */
   private fade(dt: number): boolean {
     const changed = this.fades.length > 0;
     for (const fade of this.fades) {
       fade.age = Math.min(fade.age + dt, FADE);
       const share = THREE.MathUtils.smoothstep(fade.age, 0, FADE);
       const { array } = fade.attribute;
-      for (let i = 0; i < array.length; i++) array[i] = fade.full[i] * share;
+      for (let i = 0; i < array.length; i++)
+        array[i] = fade.from[i] + (fade.full[i] - fade.from[i]) * share;
       fade.attribute.needsUpdate = true;
     }
     this.fades = this.fades.filter(({ age }) => age < FADE);

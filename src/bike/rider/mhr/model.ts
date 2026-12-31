@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type CorrectiveData, Correctives } from "./correctives.ts";
 import { Mover } from "./drive.ts";
+import { Folds } from "./folds.ts";
 import { unpack } from "./pack.ts";
 import { Rig, type RigData } from "./rig.ts";
 
@@ -38,6 +39,7 @@ export class RiderModel {
   readonly geometry = new THREE.BufferGeometry();
   readonly layers: string[];
   private readonly correctives: Correctives;
+  private readonly folds: Folds;
   private readonly meta: Meta;
   private readonly arrays: Arrays;
   /** At rest, cm */
@@ -84,6 +86,7 @@ export class RiderModel {
       if (least < meta.moving) near.push(index[i], index[i + 1], index[i + 2]);
     }
     this.near = Uint32Array.from(near);
+    this.folds = new Folds(this.rest, this.near, meta.moving);
   }
 
   /** The bikes to draw are compared as texts, and there is only one model */
@@ -142,6 +145,7 @@ export class RiderModel {
       p[i + 1] = b * k;
       p[i + 2] = -a * k;
     }
+    this.folds.smooth(p, unit);
     this.shade(p, n, legs ? this.near : arrays.index, count);
     for (const a of [position, normal] as THREE.BufferAttribute[]) {
       a.clearUpdateRanges();

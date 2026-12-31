@@ -6,6 +6,11 @@ export interface Shaded {
   key: string;
   receivers: THREE.Mesh[];
   occluders: { geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }[];
+  /**
+   * The only receiver changes its shape as it moves: some of its shapes, whose
+   * shades are mixed. They are thrown away once it is done.
+   */
+  poses?: () => THREE.BufferGeometry[];
 }
 
 /** Part of the surroundings which a vertex does not see, 0 when it is missing */
