@@ -39,6 +39,7 @@ import {
 } from "./road/cockpit.ts";
 import { caliperOf } from "./road/calipers.ts";
 import { findBar } from "./rider/bar-place.ts";
+import { seatOf } from "./rider/seat.ts";
 import { type Contacts, type PedalAt, Rider } from "./rider/rider.ts";
 import type { Posture, RiderSpec } from "./rider/rider.ts";
 import type { ShoeKind } from "./rider/shoes.ts";
@@ -414,7 +415,9 @@ export class Bike extends THREE.Group {
     const { above } = SADDLES[partsOf(spec).saddle];
     const saddle = this.saddle.position.clone();
     saddle.y += above;
-    return { saddle, bar, center };
+    const shape = seatOf(this.saddle);
+    const seat = shape && { shape, at: this.saddle.position.clone() };
+    return { saddle, bar, center, seat };
   }
 
   /** The right pedal, in the middle of the shoe */

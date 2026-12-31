@@ -3,6 +3,8 @@ import { type CorrectiveData, Correctives } from "./correctives.ts";
 import { Mover } from "./drive.ts";
 import { Folds } from "./folds.ts";
 import { unpack } from "./pack.ts";
+import type { Seat } from "../seat.ts";
+import { Sitting } from "./sitting.ts";
 import { Rig, type RigData } from "./rig.ts";
 
 /** Joints which hold a vertex, at most */
@@ -40,6 +42,9 @@ export class RiderModel {
   readonly layers: string[];
   private readonly correctives: Correctives;
   private readonly folds: Folds;
+  private readonly sitting: Sitting;
+  /** What it sits on, and where its rails are */
+  seat: { shape: Seat; at: THREE.Vector3 } | null = null;
   private readonly meta: Meta;
   private readonly arrays: Arrays;
   /** At rest, cm */
@@ -87,6 +92,7 @@ export class RiderModel {
     }
     this.near = Uint32Array.from(near);
     this.folds = new Folds(this.rest, this.near, meta.moving);
+    this.sitting = new Sitting(this.rest, this.near, meta.moving);
   }
 
   /** The bikes to draw are compared as texts, and there is only one model */
@@ -146,6 +152,8 @@ export class RiderModel {
       p[i + 2] = -a * k;
     }
     this.folds.smooth(p, unit);
+    const { seat } = this;
+    if (seat) this.sitting.sit(p, seat.shape, seat.at);
     this.shade(p, n, legs ? this.near : arrays.index, count);
     for (const a of [position, normal] as THREE.BufferAttribute[]) {
       a.clearUpdateRanges();

@@ -23,7 +23,11 @@ import { reachBar } from "../../src/bike/rider/reach.ts";
 import { type PedalAt, Rider } from "../../src/bike/rider/rider.ts";
 import { PEDAL_Z, createTrackPedal } from "../../src/bike/track/drivetrain.ts";
 import { SOLES, createShoe } from "../../src/bike/rider/shoes.ts";
+import { type Seat, seatOf } from "../../src/bike/rider/seat.ts";
 import { Skull } from "../../src/bike/rider/skull.ts";
+import { createSaddlePart } from "../../src/bike/seats.ts";
+import { CATALOGUE } from "../../src/parts.ts";
+import { SADDLES } from "../../src/saddle.ts";
 import { curveThrough, v3 } from "../../src/bike/shapes.ts";
 import { FLAT_SIZES, usualCockpit } from "../../src/cockpit.ts";
 import { computeGeometry, DEFAULT_PARAMS } from "../../src/geometry.ts";
@@ -550,4 +554,48 @@ test("the shade of the body comes from a whole turn, and nothing moves", () => {
   // Another position has another shade
   rider.build({ ...spec, ...POSITIONS.aero }, contacts, pedal);
   assert.notEqual(rider.bending!.key, sport);
+});
+
+test("the rider sits on every saddle, not in it", () => {
+  const rider = new Rider(m);
+  const { position } = model.geometry.attributes;
+  /** Vertices which are inside, and the deepest one */
+  const inside = (shape: Seat, at: THREE.Vector3) => {
+    let [count, most] = [0, 0];
+    for (let i = 0; i < position.count; i++) {
+      const p = v3().fromBufferAttribute(position, i).sub(at);
+      const left = shape.width(p.x) - Math.abs(p.z);
+      const deep = shape.top(p.x, p.z) - p.y;
+      if (left <= 1 || deep <= 1 || deep > 60) continue;
+      count++;
+      most = Math.max(most, Math.min(left, deep));
+    }
+    return { count, most };
+  };
+  for (const name of CATALOGUE.saddle) {
+    const shape = seatOf(createSaddlePart(m, name))!;
+    // It is as high as its rules tell, and as wide as a saddle
+    near(shape.top(-SADDLES[name].setback, 20), SADDLES[name].above, 8, name);
+    near(shape.width(-85), 70, 8, name);
+    const at = SADDLE.clone().sub(v3(0, SADDLES[name].above));
+    for (const position of ["touring", "aero"] as const) {
+      for (const height of [1650, 1790, 1950]) {
+        const spec = { ...POSITIONS[position], height, model };
+        const contacts = { saddle: SADDLE, bar: drops, center: BAR };
+        rider.build(spec, { ...contacts, seat: { shape, at } }, pedal);
+        for (let turn = 0; turn < 4; turn++) {
+          rider.pedal(
+            [1, -1].map((side, i) => {
+              const { p, foot } = pedal((turn / 2 + i) * Math.PI);
+              return { p: p.setZ(side * p.z), foot };
+            }),
+          );
+          const { count, most } = inside(shape, at);
+          const text = `${name}, ${position}, ${height}: ${count}, ${most} mm`;
+          assert.ok(count < 10 && most < 4, text);
+        }
+      }
+    }
+  }
+  model.seat = null;
 });

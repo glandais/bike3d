@@ -59,6 +59,8 @@ and pedals, whatever the dimensions.
   whether the saddle is well set
 - Helmet, glasses, jersey with its zip and its pockets, shorts and socks;
   the bands of the clothes have the color of the bike
+- The body sits on the chosen saddle: its flesh takes the shape of the top, and
+  the thighs go around the nose
 - Shoes which suit the pedals: after the Shimano RC910 with SPD-SL ones, its
   RX910 with lugs with SPD ones, and without a cleat in toe clips
 

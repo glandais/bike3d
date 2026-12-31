@@ -17,6 +17,7 @@ import { addGlasses } from "./gear.ts";
 import { addHelmet } from "./helmet.ts";
 import type { RiderModel } from "./mhr/model.ts";
 import { reachBar } from "./reach.ts";
+import type { Seat } from "./seat.ts";
 import { type ShoeKind, createShoe, SOLES } from "./shoes.ts";
 import { Skull } from "./skull.ts";
 
@@ -40,6 +41,8 @@ export interface Contacts {
   bar: BarPlace;
   /** Where the bar is, from its middle */
   center: THREE.Vector3;
+  /** Shape of the saddle, and where the middle of its rails is */
+  seat?: { shape: Seat; at: THREE.Vector3 } | null;
 }
 
 /** Angles of the body, degrees: 180 is a straight limb */
@@ -93,7 +96,7 @@ export class Rider extends THREE.Group {
       this.spec = this.posture = null;
       return;
     }
-    const { saddle, bar, center } = contacts;
+    const { saddle, bar, center, seat } = contacts;
     const { hands, lean, height, model } = spec;
     this.spec = { ...spec };
     this.pedalAt = pedal;
@@ -106,8 +109,10 @@ export class Rider extends THREE.Group {
     this.shoes = shoes;
     const { holds } = bar;
     const asked = [hands, lean, height];
+    if (model.seat?.shape !== seat?.shape) this.key = "";
+    model.seat = seat ?? null;
     const key = JSON.stringify([
-      ...[asked, saddle, center, holds.half, holds.lever],
+      ...[asked, saddle, center, holds.half, holds.lever, seat?.at],
     ]);
     if (key !== this.key) {
       this.key = key;
